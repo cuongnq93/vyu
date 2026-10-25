@@ -2,23 +2,57 @@ package app.sill.android.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.sill.android.R
+import app.sill.android.session.StreamClient
+import app.sill.android.session.UiState
 
-/** The connect screen. For now its title alone; Task 7 makes it connect. */
+/** The connect screen (spec §11): the status line, the Macs on this network (Task 10), and an address to connect to. */
 @Composable
-fun ConnectScreen() {
+fun ConnectScreen(state: UiState, client: StreamClient) {
+    var address by rememberSaveable { mutableStateOf("") }
     Scaffold { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(24.dp)) {
+        Column(
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+        ) {
             Text(stringResource(R.string.app_title), style = MaterialTheme.typography.displaySmall)
-            Text(stringResource(R.string.connect_intro), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
+            Text(state.status ?: stringResource(R.string.connect_intro), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.connect_by_address), Modifier.padding(top = 32.dp), style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+                value = address,
+                onValueChange = { address = it },
+                label = { Text(stringResource(R.string.address_label)) },
+                placeholder = { Text(stringResource(R.string.address_placeholder)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { client.connectAddress(address) }),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+            Button(onClick = { client.connectAddress(address) }, enabled = address.isNotBlank(), modifier = Modifier.padding(top = 12.dp)) {
+                Text(stringResource(R.string.connect))
+            }
         }
     }
 }

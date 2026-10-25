@@ -2,4 +2,51 @@
 <resources>
     <string name="app_title">Sill</string>
     <string name="connect_intro">Stream your Mac’s windows to this device.</string>
+    <string name="connect_by_address">Connect by address</string>
+    <string name="address_label">Address</string>
+    <string name="address_placeholder">192.168.1.20:7455</string>
+    <string name="connect">Connect</string>
+    <string name="cancel">Cancel</string>
+    <string name="pair">Pair</string>
+    <string name="desktop">Desktop</string>
+    <string name="disconnect">Disconnect</string>
+
+    <string name="status_bad_address">That doesn’t look like an address. Try 192.168.1.20:7455.</string>
+    <string name="status_no_such_host">Couldn’t find %1$s.</string>
+    <string name="status_connecting">Connecting to %1$s…</string>
+    <string name="status_unreachable">Couldn’t reach %1$s.</string>
+    <string name="status_no_answer">%1$s didn’t answer.</string>
+    <string name="status_not_that_mac">This isn’t the %1$s this device paired with.</string>
+    <string name="status_may_not_know">%1$s may no longer know this device. Connect again to pair it.</string>
+    <string name="status_disconnected">Disconnected from %1$s.</string>
+
+    <string name="pair_title">Pair with %1$s</string>
+    <string name="pair_asking">Asking %1$s to show its code…</string>
+    <string name="pair_enter_code">Enter the 12-digit code %1$s shows.</string>
+    <string name="pair_code_length">The code has 12 digits.</string>
+    <string name="pair_code_typo">That code has a typo. Check it against your Mac.</string>
+    <string name="pair_wrong_code">Wrong code. Check it against your Mac.</string>
+    <plurals name="pair_wrong_code_tries">
+        <item quantity="one">Wrong code. %d try left.</item>
+        <item quantity="other">Wrong code. %d tries left.</item>
+    </plurals>
+    <string name="pair_open_on_mac">%1$s didn’t show a code. On the Mac, choose Pair iPhone or iPad… from the Sill menu, then try again.</string>
+    <string name="pair_locked">Unlock %1$s, then try again.</string>
+    <string name="pair_expired">The code from %1$s expired. Connect again for a new one.</string>
+    <string name="pair_stopped">%1$s stopped pairing. Connect again to start over.</string>
+    <string name="pair_closed">%1$s isn’t pairing now. Connect again to start over.</string>
+    <string name="pair_busy">%1$s is pairing with another device. Try again in a moment.</string>
+    <string name="pair_incomplete">Pairing didn’t complete. Try again.</string>
+
+    <string name="end_disconnected">%1$s disconnected. Sill will reconnect when it can reach it.</string>
+    <string name="end_quit">%1$s quit Sill. This device reconnects when it’s back.</string>
+    <string name="end_removed">%1$s removed this device. To use it again, pair it again.</string>
+    <string name="end_remote_off">%1$s turned off Remote Access.</string>
+    <string name="end_internet_off">%1$s stopped accepting connections from the internet. Connect through your VPN.</string>
+    <string name="end_busy">%1$s is already serving 8 devices.</string>
+    <string name="end_pairing_required">%1$s now asks devices to pair. Connect again to pair this device.</string>
+    <string name="end_update">Update Sill on this device to keep using %1$s.</string>
+    <string name="end_update_version">Update Sill on this device to keep using %1$s. It needs version %2$s or later.</string>
+    <string name="end_closed_reconnect">%1$s closed the connection. Sill will reconnect when it can.</string>
+    <string name="end_closed">%1$s closed the connection. Connect again to try.</string>
 </resources>
