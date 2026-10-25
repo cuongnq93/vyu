@@ -60,6 +60,7 @@ class LiveSession private constructor(
     private val window = LinkWindow()
     @Volatile private var worstRttMs = 0L
     private var lastSecondNs = System.nanoTime() // timer thread only
+    private var ticks = 0 // timer thread only
     private val writer = Executors.newSingleThreadExecutor(named("sill-write"))
     private val timer = Executors.newSingleThreadScheduledExecutor(named("sill-timer"))
 
@@ -100,7 +101,7 @@ class LiveSession private constructor(
                     Kind.PONG -> pong(m.payload)
                     Kind.TICK -> Unit
                     Kind.FRAME -> {
-                        window.frame(((StreamMessage.now() - m.header.timestamp) * 1000).roundToInt())
+                        window.frame((StreamMessage.now() - m.header.timestamp) * 1000)
                         listener.onMessage(m)
                     }
                     else -> listener.onMessage(m)
@@ -121,8 +122,10 @@ class LiveSession private constructor(
             return
         }
         send(Kind.PING, ByteBuffer.allocate(8).putDouble(now / 1e9).array())
-        val elapsed = (now - lastSecondNs) / 1e9
-        if (elapsed >= 1.0) {
+        // Every 4th tick (4 x PING_MS = 1 s), not the first tick past 1.0 s: fixed-rate ticks start
+        // late by varying amounts, which made about half the windows 1.25 s long.
+        if (++ticks % TICKS_PER_SECOND == 0) {
+            val elapsed = (now - lastSecondNs) / 1e9
             lastSecondNs = now
             val second = window.close(elapsed)
             if (second.rttMaxMs >= 0) worstRttMs = second.rttMaxMs.toLong()
@@ -152,6 +155,7 @@ class LiveSession private constructor(
 
     companion object {
         const val PING_MS = 250L
+        private const val TICKS_PER_SECOND = (1000 / PING_MS).toInt()
         const val LIVENESS_FLOOR_MS = 6_000L
         private const val MAX_RTT_MS = 60_000
 

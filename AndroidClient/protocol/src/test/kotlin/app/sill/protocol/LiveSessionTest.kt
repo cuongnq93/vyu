@@ -158,4 +158,24 @@ class LiveSessionTest {
             assertNull(heard.ended.poll(500, TimeUnit.MILLISECONDS))
         }
     }
+
+    @Test fun statsGoOutOnceASecondNotEveryOtherTickLate() {
+        TestMacServer().use { mac ->
+            mac.acceptOnce { s ->
+                val r = s.reader()
+                while (true) {
+                    val m = r.next() ?: break
+                    if (m.header.kind == Kind.PING) s.write(Kind.PONG, m.payload)
+                }
+            }
+            val heard = Heard()
+            val session = open(mac, heard)
+            session.start()
+            // Every 4th tick closes a window, so 1 s apart: 3 by 3.0 s, with 0.6 s of slack for a
+            // slow start or a busy machine. The old rule (first tick past 1.0 s) gave 2 in that time.
+            Thread.sleep(3_600)
+            session.stop()
+            assertTrue("seconds: ${heard.seconds.size}", heard.seconds.size >= 3)
+        }
+    }
 }
