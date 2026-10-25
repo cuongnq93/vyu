@@ -137,7 +137,10 @@ class StreamClient(
 
     private var reconnect: Reconnect? = null
 
-    /** The Mac whose session the background closed (onStop), reconnected in front (onStart). */
+    /**
+     * The Mac whose session the background closed (onStop), or whose dial a code check or a lookup
+     * finishing in the background held back ([open]): dialed again in front (onStart).
+     */
     private var resume: Target? = null
     private var foreground = false
     private var found: List<NsdBrowser.Found> = emptyList()
@@ -256,16 +259,25 @@ class StreamClient(
         toConnect(name?.let { res.getString(R.string.status_disconnected, it) })
     }
 
-    /** The activity is in front (onStart): a session the background closed comes back (spec §8). */
+    /**
+     * The activity is in front (onStart): a session the background closed comes back under the stream
+     * screen's line (spec §8); a dial the background held back goes from the connect screen.
+     */
     fun onForeground() {
         foreground = true
         val t = resume
         resume = null
-        if (t != null) {
-            Log.i(TAG, "lifecycle: in front again; reconnecting to ${t.name}")
-            startReconnect(t, 0)
-        } else {
-            updateBrowsing()
+        when {
+            t == null -> updateBrowsing()
+            _state.value.stream != null -> {
+                Log.i(TAG, "lifecycle: in front again; reconnecting to ${t.name}")
+                startReconnect(t, 0)
+            }
+            else -> {
+                Log.i(TAG, "lifecycle: in front again; dialing ${t.name}")
+                updateBrowsing()
+                open(t)
+            }
         }
     }
 
@@ -396,8 +408,19 @@ class StreamClient(
 
     // The session (spec §8).
 
-    /** [reconnecting]: a reconnect's dial, under the stream screen's line rather than the connect screen's status. */
+    /**
+     * [reconnecting]: a reconnect's dial, under the stream screen's line rather than the connect
+     * screen's status. Nothing dials in the background (spec §8): a code check or an address lookup
+     * that finishes after onStop leaves its Mac to [onForeground]. The first launch's address hook
+     * (onCreate, before onStart) is no exception in practice: its lookup comes back to the main
+     * thread after the launch has run onStart; were it ever sooner, onStart would dial it.
+     */
     private fun open(target: Target, reconnecting: Boolean = false) {
+        if (!foreground) {
+            resume = target
+            Log.i(TAG, "session: ${target.name} is dialed once the app is in front")
+            return
+        }
         stopLive()
         val l = Live(target)
         live = l
