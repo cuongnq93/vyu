@@ -119,7 +119,7 @@ wait_log "session: connected to" 30 2
 echo "5. The host restarts: the app dials again by itself"
 old_port="$home_port"
 stop_host
-wait_log "reconnect: dial 1" 15
+wait_log "reconnect: dial 1" 15 2
 HOST_DIR="$work/home" start_host home2
 reverse "$old_port" "$home_port"
 wait_log "session: connected to" 60 3
@@ -134,7 +134,7 @@ unset SILL_TEST_SERVICE_TYPE
 reverse "$home_port"
 adb shell am force-stop "$app"
 adb logcat -c
-adb shell am start -n "$activity" --es sillServiceType _silltest._tcp --ez sillDialLoopback true --es sillTapRow "Sill test" >/dev/null
+adb shell am start -n "$activity" --es sillServiceType _silltest._tcp --ez sillDialLoopback true --es sillTapRow "'Sill test'" >/dev/null
 if wait_quietly "nsd: found Sill test" 20; then
     echo "  ok: the app listed the test host"
     wait_log "session: dialing" 10

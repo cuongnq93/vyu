@@ -568,6 +568,11 @@ class StreamClient(
             // continues the reconnect's schedule; starting it over would dial again at once, every time.
             if (!connected && r != null) return dialFailed(r)
             // The plain loss says "Reconnecting…"; a goodbye's own words stay over the picture.
+            // A dial made from the connect screen stays there: no empty stream screen.
+            if (!connected && r == null && _state.value.stream == null) {
+                stopReconnect()
+                return toConnect(words)
+            }
             return startReconnect(t, outcome.firstDialDelayMs, if (outcome.words == GoodbyePolicy.Words.DISCONNECTED) null else words)
         }
         stopReconnect()
@@ -690,8 +695,10 @@ class StreamClient(
         val r = reconnect
         if (r != null) {
             val listed = found.any { sameMac(it, r.target) }
-            if (listed && !r.listed && live == null && foreground) {
+            // Only once the first scheduled dial has run: the quit wait and the back-off stand until then.
+            if (listed && !r.listed && r.dials > 0 && live == null && foreground) {
                 Log.i(TAG, "reconnect: ${r.target.name} is listed again")
+                r.dials = 0 // a row listed afresh starts the schedule again, as iOS does
                 scheduleDial(r, 0)
             }
             r.listed = listed
