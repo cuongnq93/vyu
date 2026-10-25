@@ -447,10 +447,10 @@ class StreamClient(
             (error is ClosedAfterHandshakeException || (l.session != null && error !is NoAnswerException))
         if (dropped) {
             if (!suspicion.dropped()) return open(t)
-            t.mac?.let { suspected.add(it.macID) }
+            suspected.add(t.mac.macID)
             return toConnect(res.getString(R.string.status_may_not_know, t.name))
         }
-        if (!connected) {
+        if (!connected && l.goodbye == null) {
             return toConnect(res.getString(if (error is NoAnswerException) R.string.status_no_answer else R.string.status_unreachable, t.name))
         }
         val outcome = GoodbyePolicy.outcome(l.goodbye, saved = t.mac != null)
