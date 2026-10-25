@@ -549,7 +549,7 @@ class StreamClient(
         val dropped = !connected && l.goodbye == null && t.mac != null &&
             (error is ClosedAfterHandshakeException || (l.session != null && error !is NoAnswerException))
         if (dropped) {
-            if (suspicion.dropped()) {
+            if (suspicion.dropped(t.mac.macID)) {
                 stopReconnect()
                 suspected.add(t.mac.macID)
                 return toConnect(res.getString(R.string.status_may_not_know, t.name))

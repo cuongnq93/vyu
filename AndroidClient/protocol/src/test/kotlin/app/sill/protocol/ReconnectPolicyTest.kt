@@ -28,9 +28,18 @@ class ReconnectPolicyTest {
 
     @Test fun twoDropsInARowRaiseTheSuspicion() {
         val s = RefusalSuspicion()
-        assertFalse(s.dropped())
-        assertTrue(s.dropped())
+        assertFalse(s.dropped("A"))
+        assertTrue(s.dropped("A"))
         s.connected()
-        assertFalse(s.dropped())
+        assertFalse(s.dropped("A"))
+    }
+
+    @Test fun oneMacsDropSaysNothingAboutAnother() {
+        val s = RefusalSuspicion()
+        assertFalse(s.dropped("A"))
+        assertFalse(s.dropped("B"))
+        assertTrue(s.dropped("B"))
+        assertFalse(s.dropped("A"))
+        assertFalse(s.dropped("B"))
     }
 }

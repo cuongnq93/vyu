@@ -30,20 +30,30 @@ object ReconnectPolicy {
 
 /**
  * A real Mac refuses a key it no longer knows by closing the connection right after the handshake,
- * with no alert to read (plan 1's results). Two such drops in a row from a saved Mac read as "it may
- * no longer know this device": the app offers to pair again. Never a reason to mark it revoked.
+ * with no alert to read (plan 1's results). Two such drops in a row from the same saved Mac read as
+ * "it may no longer know this device": the app offers to pair again. Never a reason to mark it
+ * revoked, and one Mac's drop says nothing about another.
  */
 class RefusalSuspicion {
+    private var mac: String? = null
     private var drops = 0
 
-    /** A pinned handshake ended before the first window list; true once that has happened [THRESHOLD] times in a row. */
-    fun dropped(): Boolean {
+    /**
+     * A pinned handshake to [macID] ended before the first window list; true once that Mac has done so
+     * [THRESHOLD] times in a row. A drop from another Mac starts the count again, for that Mac.
+     */
+    fun dropped(macID: String): Boolean {
+        if (macID != mac) {
+            mac = macID
+            drops = 0
+        }
         drops++
         return drops >= THRESHOLD
     }
 
     /** A window list came: the count starts again. */
     fun connected() {
+        mac = null
         drops = 0
     }
 
