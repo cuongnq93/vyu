@@ -41,10 +41,10 @@ start_host() {
         sleep 0.25
     done
     grep -q 'Pair with' "$work/$name.log" || { echo "FAIL: the host printed no code"; cat "$work/$name.log"; exit 1; }
-    code="$(grep -o 'Pair with [0-9 ]*[0-9]' "$work/$name.log" | head -1 | sed 's/Pair with //; s/ //g')"
-    link="$(grep -o 'sill://pair?[^ ]*' "$work/$name.log" | head -1)"
+    code="$(grep -o 'Pair with [0-9 ]*[0-9]' "$work/$name.log" | head -1 | sed 's/Pair with //; s/ //g' || true)"
+    link="$(grep -o 'sill://pair?[^ ]*' "$work/$name.log" | head -1 || true)"
     remote_port="$(grep -o 'Remote access: listening on port [0-9]*' "$work/$name.log" | grep -o '[0-9]*$' || true)"
-    home_port="$(lsof -nP -a -p "$host_pid" -iTCP -sTCP:LISTEN | awk 'NR>1 {sub(/.*:/, "", $9); print $9}' | grep -vx "${remote_port:-none}" | head -1)"
+    home_port="$(lsof -nP -a -p "$host_pid" -iTCP -sTCP:LISTEN | awk 'NR>1 {sub(/.*:/, "", $9); print $9}' | grep -vx "${remote_port:-none}" | head -1 || true)"
     local problem=""
     [ -n "$code" ] || problem="no pairing code"
     [ -n "$home_port" ] || problem="no home door port"
