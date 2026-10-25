@@ -7,9 +7,11 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
 import app.sill.android.TAG
+import app.sill.protocol.policy.ResolveQueue
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,14 +19,17 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * The Macs on this network (spec §6): NsdManager browses Sill's service type and resolves each
  * service for its address, port and TXT record. Android 14 and later keep a resolved service up to
- * date (registerServiceInfoCallback); before that each is resolved once, one at a time, as
- * resolveService allows. All bookkeeping runs on one thread of its own.
+ * date (registerServiceInfoCallback; one that fails to register is tried again when discovery next
+ * reports it); before that each is resolved once, one at a time, as resolveService allows, by
+ * ResolveQueue's rules (a refused resolve tried again, an unanswered one left behind). Browsing
+ * that fails to start is tried again while it is wanted. All bookkeeping runs on one thread of its
+ * own, and every callback checks the generation it belongs to.
  */
 class NsdBrowser(context: Context) {
     data class Found(val name: String, val host: InetAddress, val port: Int, val txt: Map<String, String?>)
 
     private val nsd = context.getSystemService(NsdManager::class.java)
-    private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "sill-nsd").apply { isDaemon = true } }
+    private val executor = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "sill-nsd").apply { isDaemon = true } }
     private val _found = MutableStateFlow<List<Found>>(emptyList())
     val found: StateFlow<List<Found>> = _found.asStateFlow()
 
@@ -32,16 +37,24 @@ class NsdBrowser(context: Context) {
     @Volatile var serviceType = SERVICE_TYPE
 
     // On the executor.
+    /** Between [start] and [stop]: a browse that fails to start is tried again. */
+    private var wanted = false
     private var listener: NsdManager.DiscoveryListener? = null
     private var generation = 0
+    private var startFailures = 0
     private val byName = LinkedHashMap<String, Found>()
     private val watches = HashMap<String, Any>() // Android 14+: NsdManager.ServiceInfoCallback by service name
-    private val toResolve = ArrayDeque<NsdServiceInfo>()
-    private var resolving = false
+    private var queue = newQueue() // before Android 14
 
-    fun start() = executor.execute { if (listener == null) begin() }
+    fun start() = executor.execute {
+        wanted = true
+        if (listener == null) begin()
+    }
 
-    fun stop() = executor.execute { end() }
+    fun stop() = executor.execute {
+        wanted = false
+        end()
+    }
 
     private fun begin() {
         generation++
@@ -49,13 +62,14 @@ class NsdBrowser(context: Context) {
         val l = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(serviceType: String) {
                 Log.i(TAG, "nsd: browsing $serviceType")
+                executor.execute { if (generation == gen) startFailures = 0 }
             }
 
             override fun onDiscoveryStopped(serviceType: String) {}
 
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 Log.w(TAG, "nsd: browsing failed ($errorCode)")
-                executor.execute { if (generation == gen) listener = null }
+                executor.execute { if (generation == gen) startFailed(gen) }
             }
 
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
@@ -72,6 +86,16 @@ class NsdBrowser(context: Context) {
         nsd.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, l)
     }
 
+    /** NsdManager has let go of the listener; while the browser is wanted, it browses again after a back-off. */
+    private fun startFailed(gen: Int) {
+        listener = null
+        if (!wanted) return
+        val wait = START_RETRY_MS[minOf(startFailures, START_RETRY_MS.size - 1)]
+        startFailures++
+        Log.i(TAG, "nsd: browsing again in ${wait / 1000} s")
+        executor.schedule(Runnable { if (wanted && listener == null && generation == gen) begin() }, wait, TimeUnit.MILLISECONDS)
+    }
+
     private fun end() {
         val l = listener ?: return
         listener = null
@@ -82,8 +106,8 @@ class NsdBrowser(context: Context) {
         }
         if (Build.VERSION.SDK_INT >= 34) for (w in watches.values) Api34.unwatch(nsd, w)
         watches.clear()
-        toResolve.clear()
-        resolving = false
+        // A resolve still in flight cannot be cancelled before Android 14: the next generation's are refused until it answers, and retried.
+        queue = newQueue()
         byName.clear()
         publish()
     }
@@ -92,29 +116,44 @@ class NsdBrowser(context: Context) {
         if (Build.VERSION.SDK_INT >= 34) {
             Api34.watch(this, info, gen)
         } else {
-            toResolve.addLast(info)
-            resolveNext(gen)
+            act(queue.found(info), gen)
+        }
+    }
+
+    /** Before Android 14: what the queue says to do, for generation [gen]. */
+    private fun act(actions: List<ResolveQueue.Action<NsdServiceInfo>>, gen: Int) {
+        for (a in actions) when (a) {
+            is ResolveQueue.Action.Resolve -> resolve(a.item, a.serial, gen)
+            is ResolveQueue.Action.Retry -> executor.schedule(
+                Runnable { if (generation == gen) act(queue.retryDue(a.name, a.token), gen) },
+                a.delayMs,
+                TimeUnit.MILLISECONDS,
+            )
+            is ResolveQueue.Action.GaveUp -> Log.i(TAG, "nsd: gave up resolving ${a.name} until it is found again")
         }
     }
 
     @Suppress("DEPRECATION")
-    private fun resolveNext(gen: Int) {
-        if (resolving) return
-        val info = toResolve.removeFirstOrNull() ?: return
-        resolving = true
+    private fun resolve(info: NsdServiceInfo, serial: Int, gen: Int) {
+        val name = info.serviceName
+        executor.schedule(Runnable {
+            if (generation == gen && queue.inFlight(serial) != null) {
+                Log.i(TAG, "nsd: no answer resolving $name in ${ResolveQueue.WATCHDOG_MS / 1000} s; moving on")
+                act(queue.watchdog(serial), gen)
+            }
+        }, ResolveQueue.WATCHDOG_MS, TimeUnit.MILLISECONDS)
         nsd.resolveService(info, object : NsdManager.ResolveListener {
             override fun onServiceResolved(resolvedInfo: NsdServiceInfo) = executor.execute {
                 if (generation != gen) return@execute
-                resolving = false
-                resolved(resolvedInfo, listOfNotNull(resolvedInfo.host))
-                resolveNext(gen)
+                // A late answer (the watchdog moved on) still counts, unless the service has gone since.
+                if (queue.isPresent(name)) resolved(resolvedInfo, listOfNotNull(resolvedInfo.host))
+                act(queue.resolved(serial, name), gen)
             }
 
             override fun onResolveFailed(failedInfo: NsdServiceInfo, errorCode: Int) = executor.execute {
                 if (generation != gen) return@execute
-                resolving = false
-                Log.i(TAG, "nsd: could not resolve ${failedInfo.serviceName} ($errorCode)")
-                resolveNext(gen)
+                Log.i(TAG, "nsd: could not resolve $name ($errorCode)")
+                act(queue.failed(serial, errorCode), gen)
             }
         })
     }
@@ -130,7 +169,7 @@ class NsdBrowser(context: Context) {
     }
 
     private fun lost(name: String) {
-        toResolve.removeAll { it.serviceName == name }
+        queue.lost(name)
         if (Build.VERSION.SDK_INT >= 34) watches.remove(name)?.let { Api34.unwatch(nsd, it) }
         if (byName.remove(name) != null) {
             Log.i(TAG, "nsd: lost $name")
@@ -147,11 +186,13 @@ class NsdBrowser(context: Context) {
         fun watch(b: NsdBrowser, info: NsdServiceInfo, gen: Int) {
             if (b.watches.containsKey(info.serviceName)) return
             val callback = object : NsdManager.ServiceInfoCallback {
+                // These run on b.executor, as registered.
                 override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
                     Log.i(TAG, "nsd: could not watch ${info.serviceName} ($errorCode)")
+                    // Forgotten, so the next onServiceFound watches it again.
+                    if (b.generation == gen && b.watches[info.serviceName] === this) b.watches.remove(info.serviceName)
                 }
 
-                // These run on b.executor, as registered.
                 override fun onServiceUpdated(updated: NsdServiceInfo) {
                     if (b.generation == gen) b.resolved(updated, updated.hostAddresses)
                 }
@@ -176,5 +217,10 @@ class NsdBrowser(context: Context) {
 
     companion object {
         const val SERVICE_TYPE = "_sill._tcp"
+
+        /** Browsing that failed to start begins again after these, the last repeated. */
+        private val START_RETRY_MS = listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 30_000L)
+
+        private fun newQueue() = ResolveQueue<NsdServiceInfo> { it.serviceName }
     }
 }
