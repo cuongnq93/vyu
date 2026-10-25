@@ -2,6 +2,8 @@ package app.sill.android.identity
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.util.Log
+import app.sill.android.TAG
 import app.sill.protocol.Hex
 import app.sill.protocol.pairing.Spki
 import app.sill.protocol.tls.DeviceCredentials
@@ -35,6 +37,10 @@ class KeystoreCredentials private constructor(
         private const val NOT_BEFORE_MS = 1_767_225_600_000L // 2026-01-01T00:00:00Z
         private const val NOT_AFTER_MS = 253_402_300_799_000L // 9999-12-31T23:59:59Z
 
+        /** A keystore error on reading the key is tried again this many times, after 100, then 200 ms. */
+        private const val READ_RETRIES = 2
+        private const val READ_RETRY_MS = 100L
+
         /**
          * The device key, made now if there is none or if its entry no longer reads (made again: every
          * Mac pairs again). Serialized, so two first calls make one key.
@@ -43,22 +49,42 @@ class KeystoreCredentials private constructor(
         fun load(): Loaded {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
             if (store.containsAlias(ALIAS)) {
-                read(store)?.let { return Loaded(it, created = false) }
+                readSaved(store)?.let { return Loaded(it, created = false) }
                 store.deleteEntry(ALIAS)
             }
             generate()
             return Loaded(read(store) ?: error("the keystore did not keep the key it made"), created = true)
         }
 
-        private fun read(store: KeyStore): KeystoreCredentials? = try {
+        /**
+         * The saved key. A keystore error can pass, and making a new key costs every pairing, so the
+         * read is tried again after a short wait before it counts as lost; an entry that is no key of
+         * this kind is lost at once. Says once why a new key is made (the error's kind, nothing of the key).
+         */
+        private fun readSaved(store: KeyStore): KeystoreCredentials? {
+            var error: Exception? = null
+            for (attempt in 0..READ_RETRIES) {
+                if (attempt > 0) Thread.sleep(READ_RETRY_MS * attempt)
+                try {
+                    read(store)?.let { return it }
+                    error = null
+                    break
+                } catch (e: GeneralSecurityException) {
+                    error = e
+                } catch (e: ProviderException) {
+                    error = e
+                }
+            }
+            Log.w(TAG, "identity: the device key does not read (${error?.javaClass?.simpleName ?: "not a key entry"}); making a new one")
+            return null
+        }
+
+        /** The key; null when the entry is no key of this kind. Throws the keystore's errors. */
+        private fun read(store: KeyStore): KeystoreCredentials? {
             val entry = store.getEntry(ALIAS, null) as? KeyStore.PrivateKeyEntry
             val certificate = entry?.certificate as? X509Certificate
             val fingerprint = certificate?.publicKey?.let { Spki.fingerprint(it) }
-            if (entry == null || certificate == null || fingerprint == null) null else KeystoreCredentials(certificate, entry.privateKey, fingerprint)
-        } catch (e: GeneralSecurityException) {
-            null
-        } catch (e: ProviderException) {
-            null
+            return if (entry == null || certificate == null || fingerprint == null) null else KeystoreCredentials(certificate, entry.privateKey, fingerprint)
         }
 
         private fun generate() {
