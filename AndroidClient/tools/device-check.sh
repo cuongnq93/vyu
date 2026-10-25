@@ -115,6 +115,8 @@ check "$work/home.log" "Client left" "the host saw the session close"
 adb shell am start -n "$activity" >/dev/null
 wait_log "lifecycle: in front again" 10
 wait_log "session: connected to" 30 2
+sleep 3
+shot 4-back
 
 echo "5. The host restarts: the app dials again by itself"
 old_port="$home_port"
