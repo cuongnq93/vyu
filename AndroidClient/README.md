@@ -8,7 +8,8 @@ A Kotlin client for Sill's Mac host, for Android foldables first. The design is
 - `protocol` — the wire format, the JSON payloads, pairing's codes and proofs, and TLS 1.3 with pinned
   keys, as `Sources/StreamProtocol` has them. Plain Kotlin/JVM: its tests run on the Mac.
 - `cli` — a JVM client for end-to-end checks against a real Sill host.
-- `app` — the Android app (a TLS spike for now).
+- `app` — the Android app: Compose and Material 3; `StreamClient` (dial, pair, session, reconnect),
+  `HevcDecoder` (MediaCodec), touch and keyboard input, `NsdBrowser`.
 
 ## Build and test
 
@@ -23,18 +24,26 @@ The end-to-end script starts `SillHost --synthetic --pairing` with `SILL_TEST_LO
 `SILL_TEST_SOFTWARE_ENCODER=1` and `SILL_TEST_NO_ROUTER=1`: a test pattern on 127.0.0.1 alone, never
 the hardware encoder, its input logged and never posted.
 
-## The keystore spike (app)
-
-`app` is, for now, `SpikeActivity`: it pairs with a Sill host and runs a session with this device's
-key in AndroidKeyStore. It was verified on a Nokia 5.4 (Android 12) over USB, against a test host on
-the Mac (`SillHost --synthetic --pairing`, loopback only). `adb reverse` makes the phone's
-127.0.0.1:PORT reach the Mac's loopback:
+## The app
 
     ./gradlew :app:assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk
-    adb reverse tcp:PORT tcp:PORT
-    adb shell am start -n app.sill.android/.SpikeActivity --es target 127.0.0.1:PORT --es code CODE
-    adb logcat -d -s SillSpike        # ends with SPIKE OK …
 
-`--es code` is needed only on the first run: the pin is kept after that.
+The app finds Macs running Sill on this network, or connects to an address (`host:port`; 7455 when the
+port is left out). An unpaired Mac shows its 12-digit code when asked; type it on the pairing card. A
+session shows the Desktop or a window picked in the bar; tap to click, drag with one finger, hold
+still to right-click, scroll with two fingers; Keyboard brings up the soft keyboard, and a Bluetooth
+keyboard types too (Ctrl is ⌃, Alt ⌥, the Meta key ⌘). Back disconnects. Leaving the app closes the
+session; coming back reconnects. Lost at home, it reconnects by itself.
 
-An emulator works too: it reaches the Mac's loopback at 10.0.2.2:PORT, with no `adb reverse`.
+## Checking on a device
+
+`tools/device-check.sh` builds Sill check (`-Psill.testHooks=true`: application ID
+`app.sill.android.check`, beside any installed Sill, and the TEST ONLY launch extras in
+`TestHooks.kt`), installs it on the device attached over USB, clears its data, and runs it against a
+test `SillHost --synthetic --pairing` on this Mac through `adb reverse`: pairing by address, the
+session, the picture, touch and typing (the host logs each event and posts none), the background and
+back, the host restarting, and the rows when the device shares this Mac's Wi-Fi. Screenshots go to
+`build/device-check/`. It never touches Sill.app. A normal build ignores every test extra.
+
+The app logs with the tag `Sill` (`adb logcat -s Sill:I`); a line never holds a pairing code, a proof
+or a key.
