@@ -74,4 +74,10 @@ check "$work/home.log" "Client connected" "the host served the session"
 sleep 2
 shot 1-stream
 
+echo "2. The picture"
+wait_log "video: configured 1512x948" 20
+wait_log "frames rendered" 20
+wait_log "stream: picture on screen at" 10
+sleep 3
+shot 2-picture
 echo "All device checks passed."

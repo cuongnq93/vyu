@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
             SillTheme {
                 val state by client.state.collectAsStateWithLifecycle()
                 val stream = state.stream
-                if (stream != null) StreamScreen(stream, client) else ConnectScreen(state, client)
+                if (stream != null) StreamScreen(stream, client, graph.decoder) else ConnectScreen(state, client)
                 state.pairing?.let { PairingCard(it, client) }
                 TestCode(hooks, state.pairing, client)
             }

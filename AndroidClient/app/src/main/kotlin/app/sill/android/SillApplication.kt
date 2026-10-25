@@ -4,7 +4,7 @@ import android.app.Application
 import app.sill.android.identity.DeviceIdentity
 import app.sill.android.session.DeviceInfo
 import app.sill.android.session.StreamClient
-import app.sill.android.session.VideoSink
+import app.sill.android.video.HevcDecoder
 import app.sill.protocol.saved.SavedMacsFile
 import app.sill.protocol.tls.DeviceCredentials
 
@@ -23,5 +23,7 @@ class AppGraph(app: Application) {
     /** Made at the first launch (the keystore can take a second); a new key forgets every saved Mac. */
     val credentials: DeviceCredentials = DeviceIdentity.load(store)
 
-    val client = StreamClient(app, credentials, store, device, VideoSink.None)
+    val decoder = HevcDecoder()
+
+    val client = StreamClient(app, credentials, store, device, decoder)
 }
