@@ -31,9 +31,11 @@ start_host() {
     local name="$1"
     shift
     local flags=" $* "
-    mkdir -m 700 "$work/$name"
+    # The identity folder is the host's own name's, or an existing one (HOST_DIR) to keep its identity.
+    local dir="${HOST_DIR:-$work/$name}"
+    [ -d "$dir" ] || mkdir -m 700 "$dir"
     SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 SILL_TEST_INPUT_LOG=1 \
-        SILL_TEST_POINTER_PATH="$work/pointer.path" SILL_TEST_REMOTE_DIR="$work/$name" \
+        SILL_TEST_POINTER_PATH="$work/pointer.path" SILL_TEST_REMOTE_DIR="$dir" \
         "$root/.build/release/SillHost" --synthetic --pairing "$@" > "$work/$name.log" 2>&1 &
     host_pid=$!
     for _ in $(seq 1 60); do
@@ -97,6 +99,28 @@ check "$work/session-remote.out" '^WINDOWLIST ' "a window list arrived"
 check "$work/session-remote.out" '^TAPPED ' "the tap was sent"
 check "$work/session-remote.out" '^SUMMARY ' "the remote session ran"
 check "$work/session-remote.out" '^MACINFO verified=true' "kind 18 verified against the session's own key"
+stop_host
+
+echo "3. A key the Mac never paired is refused"
+# A new device key beside round 1's saved Mac (its pin), against the same host identity: the Mac
+# has one paired device and this is not it.
+mkdir -m 700 "$work/device-stranger"
+cp "$work/device-home/macs.json" "$work/device-stranger/macs.json"
+HOST_DIR="$work/home" start_host home3
+set +e
+"$cli" session "127.0.0.1:$home_port" --state "$work/device-stranger" --seconds 5 > "$work/session-stranger.out" 2>&1
+stranger_status=$?
+set -e
+echo "  the CLI saw (exit $stranger_status):"
+sed 's/^/    /' "$work/session-stranger.out"
+[ "$stranger_status" -ne 0 ] || { echo "FAIL: a stranger's session exited 0"; exit 1; }
+if grep -q 'Client connected' "$work/home3.log"; then echo "FAIL: the host registered the stranger"; cat "$work/home3.log"; exit 1; fi
+echo "  ok: the stranger's session failed and the host never registered it"
+if grep -q '^REFUSED-KEY' "$work/session-stranger.out"; then
+    echo "  ok: the CLI named it REFUSED-KEY (the real host's alert reached peerRefusedOurKey)"
+else
+    echo "  NOTE: no REFUSED-KEY: the real host's refusal did not surface as a TLS alert (see the output above)"
+fi
 stop_host
 
 echo "All end-to-end checks passed."
