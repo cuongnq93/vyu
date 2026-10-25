@@ -207,8 +207,9 @@ class HevcDecoder : VideoSink {
         }
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, size.width, size.height).apply {
             setByteBuffer("csd-0", ByteBuffer.wrap(AnnexB.csd(p)))
-            setInteger(MediaFormat.KEY_MAX_WIDTH, size.width)
-            setInteger(MediaFormat.KEY_MAX_HEIGHT, size.height)
+            // No KEY_MAX_WIDTH or KEY_MAX_HEIGHT: the size is the cropped one, below the coded size
+            // (1512x948 coded as 1512x952), which some decoders mishandle; new parameter sets
+            // configure a new codec anyway.
             setInteger(MediaFormat.KEY_PRIORITY, 0)
             // A Retina keyframe is 1-2 MB; the decoder's default input buffer would drop it.
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(2 * 1024 * 1024, size.width * size.height))
