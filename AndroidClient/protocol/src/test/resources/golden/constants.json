@@ -1,0 +1,96 @@
+{
+  "caps" : {
+    "client" : 1048576,
+    "frame" : 33554432,
+    "otherHost" : 4194304,
+    "pairing" : 4096
+  },
+  "choices" : {
+    "bitrate" : [
+      4000000,
+      8000000,
+      15000000,
+      25000000,
+      40000000,
+      80000000,
+      150000000
+    ],
+    "captureScale" : [
+      2,
+      1
+    ],
+    "maxFPS" : [
+      60,
+      120
+    ]
+  },
+  "dialTimeout" : 10,
+  "kinds" : {
+    "appIcon" : 4,
+    "appList" : 5,
+    "changeSettings" : 17,
+    "clientStats" : 12,
+    "clipboard" : 32,
+    "cursorShape" : 14,
+    "fetchMenu" : 27,
+    "frame" : 1,
+    "gesture" : 28,
+    "goodbye" : 22,
+    "hello" : 23,
+    "hostSettings" : 16,
+    "input" : 8,
+    "launchApp" : 7,
+    "macInfo" : 18,
+    "macMenu" : 24,
+    "macPointer" : 26,
+    "pairingWanted" : 21,
+    "pairRequest" : 19,
+    "pairResult" : 20,
+    "parameterSets" : 0,
+    "ping" : 10,
+    "pong" : 11,
+    "pressMenuItem" : 25,
+    "selectSource" : 6,
+    "thumbnail" : 3,
+    "tick" : 13,
+    "viewport" : 9,
+    "windowCommand" : 15,
+    "windowList" : 2
+  },
+  "pairingALPN" : "sill-pair/1",
+  "pairingRounds" : 600000,
+  "pairRequestVersion" : 1,
+  "presets" : [
+    {
+      "bitrate" : 4000000,
+      "name" : "Low"
+    },
+    {
+      "bitrate" : 8000000,
+      "name" : "Efficient"
+    },
+    {
+      "bitrate" : 15000000,
+      "name" : "Balanced"
+    },
+    {
+      "bitrate" : 25000000,
+      "name" : "High"
+    },
+    {
+      "bitrate" : 40000000,
+      "name" : "Pro"
+    },
+    {
+      "bitrate" : 80000000,
+      "name" : "Ultra"
+    },
+    {
+      "bitrate" : 150000000,
+      "name" : "Extreme"
+    }
+  ],
+  "protocol" : 1,
+  "serverName" : "sill",
+  "sessionALPN" : "sill/1"
+}

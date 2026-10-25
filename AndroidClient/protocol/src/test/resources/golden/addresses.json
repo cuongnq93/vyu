@@ -1,0 +1,475 @@
+[
+  {
+    "input" : "100.101.102.103",
+    "ok" : {
+      "host" : "100.101.102.103",
+      "kind" : "ipv4",
+      "port" : null,
+      "text" : "100.101.102.103"
+    }
+  },
+  {
+    "input" : " 100.1.1.1 ",
+    "ok" : {
+      "host" : "100.1.1.1",
+      "kind" : "ipv4",
+      "port" : null,
+      "text" : "100.1.1.1"
+    }
+  },
+  {
+    "failure" : "ipv4",
+    "input" : "100.1"
+  },
+  {
+    "failure" : "ipv4",
+    "input" : "1.2.3"
+  },
+  {
+    "failure" : "ipv4",
+    "input" : "0x64.0x65.1.2"
+  },
+  {
+    "failure" : "ipv4",
+    "input" : "0x1"
+  },
+  {
+    "failure" : "ipv4",
+    "input" : "0X1A.2"
+  },
+  {
+    "failure" : "ipv4",
+    "input" : "1.0x2"
+  },
+  {
+    "input" : "0x",
+    "ok" : {
+      "host" : "0x",
+      "kind" : "name",
+      "port" : null,
+      "text" : "0x"
+    }
+  },
+  {
+    "input" : "0xg.com",
+    "ok" : {
+      "host" : "0xg.com",
+      "kind" : "name",
+      "port" : null,
+      "text" : "0xg.com"
+    }
+  },
+  {
+    "failure" : "ipv4",
+    "input" : "0xffffffff"
+  },
+  {
+    "failure" : "ipv4",
+    "input" : "01.2.3.4"
+  },
+  {
+    "failure" : "ipv4",
+    "input" : "1.2.3.04"
+  },
+  {
+    "failure" : "ipv4",
+    "input" : "256.1.1.1"
+  },
+  {
+    "input" : "0.0.0.0",
+    "ok" : {
+      "host" : "0.0.0.0",
+      "kind" : "ipv4",
+      "port" : null,
+      "text" : "0.0.0.0"
+    }
+  },
+  {
+    "failure" : "ipv4",
+    "input" : "1.2.3.4."
+  },
+  {
+    "failure" : "ipv4",
+    "input" : "999"
+  },
+  {
+    "failure" : "ipv4",
+    "input" : "123.456"
+  },
+  {
+    "failure" : "name",
+    "input" : "1..2"
+  },
+  {
+    "input" : "1.2.3.4:7455",
+    "ok" : {
+      "host" : "1.2.3.4",
+      "kind" : "ipv4",
+      "port" : 7455,
+      "text" : "1.2.3.4:7455"
+    }
+  },
+  {
+    "failure" : "port",
+    "input" : "1.2.3.4:0"
+  },
+  {
+    "failure" : "port",
+    "input" : "1.2.3.4:65536"
+  },
+  {
+    "failure" : "port",
+    "input" : "1.2.3.4:"
+  },
+  {
+    "input" : "1.2.3.4:07455",
+    "ok" : {
+      "host" : "1.2.3.4",
+      "kind" : "ipv4",
+      "port" : 7455,
+      "text" : "1.2.3.4:7455"
+    }
+  },
+  {
+    "failure" : "port",
+    "input" : "1.2.3.4:abc"
+  },
+  {
+    "input" : "mac-mini.tail1234.ts.net",
+    "ok" : {
+      "host" : "mac-mini.tail1234.ts.net",
+      "kind" : "name",
+      "port" : null,
+      "text" : "mac-mini.tail1234.ts.net"
+    }
+  },
+  {
+    "input" : "Mac-Mini.Local.",
+    "ok" : {
+      "host" : "Mac-Mini.Local.",
+      "kind" : "name",
+      "port" : null,
+      "text" : "Mac-Mini.Local."
+    }
+  },
+  {
+    "input" : "localhost",
+    "ok" : {
+      "host" : "localhost",
+      "kind" : "name",
+      "port" : null,
+      "text" : "localhost"
+    }
+  },
+  {
+    "input" : "localhost:7455",
+    "ok" : {
+      "host" : "localhost",
+      "kind" : "name",
+      "port" : 7455,
+      "text" : "localhost:7455"
+    }
+  },
+  {
+    "failure" : "name",
+    "input" : "-bad.com"
+  },
+  {
+    "failure" : "name",
+    "input" : "bad-.com"
+  },
+  {
+    "failure" : "name",
+    "input" : "a_b.com"
+  },
+  {
+    "failure" : "name",
+    "input" : "a..b"
+  },
+  {
+    "failure" : "name",
+    "input" : ".com"
+  },
+  {
+    "input" : "a.123",
+    "ok" : {
+      "host" : "a.123",
+      "kind" : "name",
+      "port" : null,
+      "text" : "a.123"
+    }
+  },
+  {
+    "input" : "1e3.example",
+    "ok" : {
+      "host" : "1e3.example",
+      "kind" : "name",
+      "port" : null,
+      "text" : "1e3.example"
+    }
+  },
+  {
+    "input" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+    "ok" : {
+      "host" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+      "kind" : "name",
+      "port" : null,
+      "text" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com"
+    }
+  },
+  {
+    "failure" : "name",
+    "input" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com"
+  },
+  {
+    "input" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "ok" : {
+      "host" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "kind" : "name",
+      "port" : null,
+      "text" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    }
+  },
+  {
+    "failure" : "name",
+    "input" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  {
+    "failure" : "name",
+    "input" : "café.com"
+  },
+  {
+    "input" : "fd7a:115c:a1e0::1234",
+    "ok" : {
+      "host" : "fd7a:115c:a1e0::1234",
+      "kind" : "ipv6",
+      "port" : null,
+      "text" : "[fd7a:115c:a1e0::1234]"
+    }
+  },
+  {
+    "input" : "FD7A:115C:A1E0:0:0:0:0:1234",
+    "ok" : {
+      "host" : "fd7a:115c:a1e0::1234",
+      "kind" : "ipv6",
+      "port" : null,
+      "text" : "[fd7a:115c:a1e0::1234]"
+    }
+  },
+  {
+    "input" : "[fd7a::1]:7455",
+    "ok" : {
+      "host" : "fd7a::1",
+      "kind" : "ipv6",
+      "port" : 7455,
+      "text" : "[fd7a::1]:7455"
+    }
+  },
+  {
+    "input" : "[fd7a::1]",
+    "ok" : {
+      "host" : "fd7a::1",
+      "kind" : "ipv6",
+      "port" : null,
+      "text" : "[fd7a::1]"
+    }
+  },
+  {
+    "input" : "fd7a::1:7455",
+    "ok" : {
+      "host" : "fd7a::1:7455",
+      "kind" : "ipv6",
+      "port" : null,
+      "text" : "[fd7a::1:7455]"
+    }
+  },
+  {
+    "failure" : "malformed",
+    "input" : "[fd7a::1]x"
+  },
+  {
+    "failure" : "ipv6",
+    "input" : "[fd7a::1"
+  },
+  {
+    "failure" : "ipv6",
+    "input" : "[1.2.3.4]"
+  },
+  {
+    "failure" : "zone",
+    "input" : "fe80::1%en0"
+  },
+  {
+    "input" : "::ffff:10.0.0.1",
+    "ok" : {
+      "host" : "10.0.0.1",
+      "kind" : "ipv4",
+      "port" : null,
+      "text" : "10.0.0.1"
+    }
+  },
+  {
+    "input" : "::1",
+    "ok" : {
+      "host" : "::1",
+      "kind" : "ipv6",
+      "port" : null,
+      "text" : "[::1]"
+    }
+  },
+  {
+    "input" : "::",
+    "ok" : {
+      "host" : "::",
+      "kind" : "ipv6",
+      "port" : null,
+      "text" : "[::]"
+    }
+  },
+  {
+    "input" : "1:2:3:4:5:6:7:8",
+    "ok" : {
+      "host" : "1:2:3:4:5:6:7:8",
+      "kind" : "ipv6",
+      "port" : null,
+      "text" : "[1:2:3:4:5:6:7:8]"
+    }
+  },
+  {
+    "input" : "1:0:0:2:0:0:0:3",
+    "ok" : {
+      "host" : "1:0:0:2::3",
+      "kind" : "ipv6",
+      "port" : null,
+      "text" : "[1:0:0:2::3]"
+    }
+  },
+  {
+    "input" : "2001:db8:0:0:1:0:0:1",
+    "ok" : {
+      "host" : "2001:db8::1:0:0:1",
+      "kind" : "ipv6",
+      "port" : null,
+      "text" : "[2001:db8::1:0:0:1]"
+    }
+  },
+  {
+    "input" : "2001:db8::1:0:0:1",
+    "ok" : {
+      "host" : "2001:db8::1:0:0:1",
+      "kind" : "ipv6",
+      "port" : null,
+      "text" : "[2001:db8::1:0:0:1]"
+    }
+  },
+  {
+    "input" : "::1.2.3.4",
+    "ok" : {
+      "host" : "::1.2.3.4",
+      "kind" : "ipv6",
+      "port" : null,
+      "text" : "[::1.2.3.4]"
+    }
+  },
+  {
+    "input" : "::0.0.0.2",
+    "ok" : {
+      "host" : "::2",
+      "kind" : "ipv6",
+      "port" : null,
+      "text" : "[::2]"
+    }
+  },
+  {
+    "input" : "1:2:3:4:5:6:1.2.3.4",
+    "ok" : {
+      "host" : "1:2:3:4:5:6:102:304",
+      "kind" : "ipv6",
+      "port" : null,
+      "text" : "[1:2:3:4:5:6:102:304]"
+    }
+  },
+  {
+    "failure" : "ipv6",
+    "input" : "1:2:3:4:5:6:7:8:9"
+  },
+  {
+    "failure" : "ipv6",
+    "input" : "1::2::3"
+  },
+  {
+    "failure" : "ipv6",
+    "input" : "gggg::1"
+  },
+  {
+    "failure" : "ipv6",
+    "input" : "12345::1"
+  },
+  {
+    "failure" : "ipv4",
+    "input" : "1:"
+  },
+  {
+    "failure" : "malformed",
+    "input" : ":1"
+  },
+  {
+    "input" : "1::",
+    "ok" : {
+      "host" : "1::",
+      "kind" : "ipv6",
+      "port" : null,
+      "text" : "[1::]"
+    }
+  },
+  {
+    "input" : "::01.2.3.4",
+    "ok" : {
+      "host" : "::1.2.3.4",
+      "kind" : "ipv6",
+      "port" : null,
+      "text" : "[::1.2.3.4]"
+    }
+  },
+  {
+    "input" : "[::ffff:1.2.3.4]:80",
+    "ok" : {
+      "host" : "1.2.3.4",
+      "kind" : "ipv4",
+      "port" : 80,
+      "text" : "1.2.3.4:80"
+    }
+  },
+  {
+    "failure" : "pairingLink",
+    "input" : "sill://pair?v=1"
+  },
+  {
+    "failure" : "pairingLink",
+    "input" : "SILL:x"
+  },
+  {
+    "failure" : "malformed",
+    "input" : "a b"
+  },
+  {
+    "failure" : "empty",
+    "input" : ""
+  },
+  {
+    "failure" : "empty",
+    "input" : "   "
+  },
+  {
+    "failure" : "malformed",
+    "input" : "a\tb"
+  },
+  {
+    "failure" : "malformed",
+    "input" : "host"
+  },
+  {
+    "failure" : "malformed",
+    "input" : "a b"
+  }
+]

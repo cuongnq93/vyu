@@ -1,0 +1,80 @@
+[
+  {
+    "input" : "  iPad\n\tPro  ",
+    "label" : "iPad Pro",
+    "label9" : "iPad Pro",
+    "label300" : "iPad Pro"
+  },
+  {
+    "input" : "a‮b",
+    "label" : "ab",
+    "label9" : "ab",
+    "label300" : "ab"
+  },
+  {
+    "input" : "x​y",
+    "label" : "xy",
+    "label9" : "xy",
+    "label300" : "xy"
+  },
+  {
+    "input" : "A B　C",
+    "label" : "A B C",
+    "label9" : "A B C",
+    "label300" : "A B C"
+  },
+  {
+    "input" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "label" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "label9" : "aaaaaaaaa",
+    "label300" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+    "input" : "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+    "label" : "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+    "label9" : "ééééééééé",
+    "label300" : "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+  },
+  {
+    "input" : "\u0001",
+    "label" : "",
+    "label9" : "",
+    "label300" : ""
+  },
+  {
+    "input" : "Noah’s iPad",
+    "label" : "Noah’s iPad",
+    "label9" : "Noah’s iP",
+    "label300" : "Noah’s iPad"
+  },
+  {
+    "input" : "éxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "label" : "éxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "label9" : "éxxxxxxxx",
+    "label300" : "éxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+    "input" : "ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ",
+    "label" : "ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab a",
+    "label9" : "ab ab ab",
+    "label300" : "ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab"
+  },
+  {
+    "input" : "line sepx",
+    "label" : "line sep x",
+    "label9" : "line sep",
+    "label300" : "line sep x"
+  },
+  {
+    "input" : "private",
+    "label" : "private",
+    "label9" : "private",
+    "label300" : "private"
+  },
+  {
+    "input" : "",
+    "label" : "",
+    "label9" : "",
+    "label300" : ""
+  }
+]

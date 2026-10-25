@@ -1,0 +1,500 @@
+{
+  "base64url" : [
+    {
+      "hex" : "",
+      "text" : ""
+    },
+    {
+      "hex" : "fa",
+      "text" : "-g"
+    },
+    {
+      "hex" : "fafb",
+      "text" : "-vs"
+    },
+    {
+      "hex" : "fafbfc",
+      "text" : "-vv8"
+    },
+    {
+      "hex" : "fafbfcfd",
+      "text" : "-vv8_Q"
+    },
+    {
+      "hex" : "fafbfcfdfe",
+      "text" : "-vv8_f4"
+    },
+    {
+      "hex" : "fafbfcfdfeff",
+      "text" : "-vv8_f7_"
+    },
+    {
+      "hex" : "fafbfcfdfeff00",
+      "text" : "-vv8_f7_AA"
+    },
+    {
+      "hex" : "fbffbf",
+      "text" : "-_-_"
+    }
+  ],
+  "base64urlDecodes" : [
+    {
+      "decodesTo" : null,
+      "text" : "abc="
+    },
+    {
+      "decodesTo" : null,
+      "text" : "ab+c"
+    },
+    {
+      "decodesTo" : null,
+      "text" : "ab/c"
+    },
+    {
+      "decodesTo" : null,
+      "text" : "a"
+    },
+    {
+      "decodesTo" : null,
+      "text" : "ab c"
+    },
+    {
+      "decodesTo" : null,
+      "text" : "AB=="
+    },
+    {
+      "decodesTo" : null,
+      "text" : "Zh"
+    },
+    {
+      "decodesTo" : null,
+      "text" : "Zm9"
+    },
+    {
+      "decodesTo" : null,
+      "text" : "Zm9v!"
+    }
+  ],
+  "checkDigits" : [
+    {
+      "check" : 6,
+      "digits" : "75767449890"
+    },
+    {
+      "check" : 4,
+      "digits" : "27750699652"
+    },
+    {
+      "check" : 0,
+      "digits" : "07286648479"
+    },
+    {
+      "check" : 8,
+      "digits" : "26928184883"
+    },
+    {
+      "check" : 6,
+      "digits" : "93388291568"
+    }
+  ],
+  "codeChecks" : [
+    {
+      "code" : "757674498906",
+      "input" : "757674498906",
+      "result" : "ok"
+    },
+    {
+      "code" : "277506996524",
+      "input" : "277506996524",
+      "result" : "ok"
+    },
+    {
+      "code" : "072866484790",
+      "input" : "072866484790",
+      "result" : "ok"
+    },
+    {
+      "code" : "269281848838",
+      "input" : "269281848838",
+      "result" : "ok"
+    },
+    {
+      "code" : "933882915686",
+      "input" : "933882915686",
+      "result" : "ok"
+    },
+    {
+      "code" : "482913557208",
+      "input" : "4829 1355 7208",
+      "result" : "ok"
+    },
+    {
+      "code" : "482913557208",
+      "input" : "482913557208",
+      "result" : "ok"
+    },
+    {
+      "input" : "48291355720",
+      "result" : "length"
+    },
+    {
+      "code" : "482913557208",
+      "input" : "4829-1355-7208",
+      "result" : "ok"
+    },
+    {
+      "code" : "482913557208",
+      "input" : "4829 1355 7208",
+      "result" : "ok"
+    },
+    {
+      "input" : "abcd",
+      "result" : "length"
+    },
+    {
+      "input" : "",
+      "result" : "length"
+    },
+    {
+      "input" : "1234567890123",
+      "result" : "length"
+    },
+    {
+      "input" : "١٢٣٤٥٦٧٨٩٠١٢",
+      "result" : "length"
+    },
+    {
+      "input" : "757674498907",
+      "result" : "typo"
+    },
+    {
+      "code" : "757674498906",
+      "input" : "7576 7449-8906",
+      "result" : "ok"
+    },
+    {
+      "input" : "277506996525",
+      "result" : "typo"
+    },
+    {
+      "code" : "277506996524",
+      "input" : "2775 0699-6524",
+      "result" : "ok"
+    },
+    {
+      "input" : "072866484791",
+      "result" : "typo"
+    },
+    {
+      "code" : "072866484790",
+      "input" : "0728 6648-4790",
+      "result" : "ok"
+    },
+    {
+      "input" : "269281848839",
+      "result" : "typo"
+    },
+    {
+      "code" : "269281848838",
+      "input" : "2692 8184-8838",
+      "result" : "ok"
+    },
+    {
+      "input" : "933882915687",
+      "result" : "typo"
+    },
+    {
+      "code" : "933882915686",
+      "input" : "9338 8291-5686",
+      "result" : "ok"
+    }
+  ],
+  "dammTable" : [
+    [
+      0,
+      3,
+      1,
+      7,
+      5,
+      9,
+      8,
+      6,
+      4,
+      2
+    ],
+    [
+      7,
+      0,
+      9,
+      2,
+      1,
+      5,
+      4,
+      8,
+      6,
+      3
+    ],
+    [
+      4,
+      2,
+      0,
+      6,
+      8,
+      7,
+      1,
+      3,
+      5,
+      9
+    ],
+    [
+      1,
+      7,
+      5,
+      0,
+      9,
+      8,
+      3,
+      4,
+      2,
+      6
+    ],
+    [
+      6,
+      1,
+      2,
+      3,
+      0,
+      4,
+      5,
+      9,
+      7,
+      8
+    ],
+    [
+      3,
+      6,
+      7,
+      4,
+      2,
+      0,
+      9,
+      5,
+      8,
+      1
+    ],
+    [
+      5,
+      8,
+      6,
+      9,
+      7,
+      2,
+      0,
+      1,
+      3,
+      4
+    ],
+    [
+      8,
+      9,
+      4,
+      5,
+      3,
+      6,
+      2,
+      0,
+      1,
+      7
+    ],
+    [
+      9,
+      4,
+      3,
+      8,
+      6,
+      1,
+      7,
+      2,
+      0,
+      5
+    ],
+    [
+      2,
+      5,
+      8,
+      1,
+      4,
+      3,
+      6,
+      7,
+      9,
+      0
+    ]
+  ],
+  "doors" : [
+    {
+      "door" : "pairingRequired",
+      "txt" : {
+        "p" : "1"
+      }
+    },
+    {
+      "door" : "open",
+      "txt" : {
+        "p" : "0"
+      }
+    },
+    {
+      "door" : "plain",
+      "txt" : {
+
+      }
+    },
+    {
+      "door" : "open",
+      "txt" : {
+        "P" : "0"
+      }
+    },
+    {
+      "door" : "pairingRequired",
+      "txt" : {
+        "p" : ""
+      }
+    },
+    {
+      "door" : "pairingRequired",
+      "txt" : {
+        "p" : "yes"
+      }
+    },
+    {
+      "door" : "pairingRequired",
+      "txt" : {
+        "p" : "1",
+        "P" : "0"
+      }
+    },
+    {
+      "door" : "plain",
+      "txt" : {
+        "r" : "abc"
+      }
+    }
+  ],
+  "grouped" : [
+    {
+      "code" : "757674498906",
+      "grouped" : "7576 7449 8906"
+    },
+    {
+      "code" : "277506996524",
+      "grouped" : "2775 0699 6524"
+    },
+    {
+      "code" : "072866484790",
+      "grouped" : "0728 6648 4790"
+    },
+    {
+      "code" : "269281848838",
+      "grouped" : "2692 8184 8838"
+    },
+    {
+      "code" : "933882915686",
+      "grouped" : "9338 8291 5686"
+    }
+  ],
+  "macIDs" : [
+    {
+      "fingerprintHex" : "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "macID" : "000G40R40M30E209"
+    },
+    {
+      "fingerprintHex" : "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "macID" : "ZZZZZZZZZZZZZZZZ"
+    },
+    {
+      "fingerprintHex" : "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+      "macID" : "G20R50W4GP38F249"
+    }
+  ],
+  "proofs" : {
+    "code" : "757674498906",
+    "codeDeviceProofHex" : "cedd77623202d833febf122a0e999d584ce5e10c87bc56da703ff86bda0c8f06",
+    "codeKeyHex" : "ddefefcd631689103c79d89a67112ca7e7867b29e2f87c148e32a5998febf38c",
+    "codeMacProofHex" : "c885b8478904ba5518286fd1d0b548c13728573641e1793a67f027b4c37db2d4",
+    "deviceFingerprintHex" : "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
+    "macFingerprintHex" : "101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+    "qrDeviceProofHex" : "c4781a846f8cacc03d74c34ff8f6b9357cf62cd6ca8039f1ca2bc2768366f95a",
+    "qrMacProofHex" : "01ace4aca01dd06f5bb39cc1ab5ca0e9fdffc4a50dcd342ec263d2019367c904",
+    "secretHex" : "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+  },
+  "recognition" : {
+    "keyHex" : "303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+    "made" : [
+      {
+        "nonceHex" : "010203040506",
+        "tag" : "AQIDBAUGKSLEdBNH"
+      },
+      {
+        "nonceHex" : "f0f1f2f3f4f5",
+        "tag" : "8PHy8_T1-r-Y8BbB"
+      }
+    ],
+    "matches" : [
+      {
+        "keyHex" : "303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "matches" : true,
+        "tag" : "AQIDBAUGKSLEdBNH"
+      },
+      {
+        "keyHex" : "303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "matches" : true,
+        "tag" : "8PHy8_T1-r-Y8BbB"
+      },
+      {
+        "keyHex" : "3132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f50",
+        "matches" : false,
+        "tag" : "AQIDBAUGKSLEdBNH"
+      },
+      {
+        "keyHex" : "303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "matches" : false,
+        "tag" : "AAAAAAAAAAAAAAAA"
+      },
+      {
+        "keyHex" : "303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "matches" : false,
+        "tag" : "short"
+      },
+      {
+        "keyHex" : "303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f",
+        "matches" : false,
+        "tag" : "AQIDBAUGKSLEdBNHA"
+      }
+    ]
+  },
+  "spki" : [
+    {
+      "derHex" : "3059301306072a8648ce3d020106082a8648ce3d03010703420004e6a3895a6624c13c7e3cb5d5335cbad18933ec976f7c4be3ea7c7542d69ad911a8ac4fd04d5524624d367b4fde933d6daeb1a1e630c0582a40e2138d4149e16c",
+      "fingerprintHex" : "8a3a54c3a031c9c6c5144e367d78369a6773b0ad3c58475bdf1818d13f4f2b23",
+      "macID" : "H8X59GX0674WDH8M",
+      "pointHex" : "04e6a3895a6624c13c7e3cb5d5335cbad18933ec976f7c4be3ea7c7542d69ad911a8ac4fd04d5524624d367b4fde933d6daeb1a1e630c0582a40e2138d4149e16c",
+      "shortName" : "H8X59G"
+    },
+    {
+      "derHex" : "3059301306072a8648ce3d020106082a8648ce3d0301070342000455dc539f62d2a0c289225fc954ff19fe98423515a23603398f73dffa2432df746687038753be8719ca0be55db4372e9641b3ddb09d94e42a66ebe18028b0585c",
+      "fingerprintHex" : "64de28705bd9b633b2a9a0e562287d7b99f6b2e5b571b3d28fa3dee5b92cde20",
+      "macID" : "CKF2GW2VV6V37CN9",
+      "pointHex" : "0455dc539f62d2a0c289225fc954ff19fe98423515a23603398f73dffa2432df746687038753be8719ca0be55db4372e9641b3ddb09d94e42a66ebe18028b0585c",
+      "shortName" : "CKF2GW"
+    },
+    {
+      "derHex" : "3059301306072a8648ce3d020106082a8648ce3d03010703420004b998242ea7391c9764623445152dda47bab76f9f137c8a547c4249bf6ad48c86e6f534ab9940aa34c2111de26217ba84554d2bd8142e2b261479f24b3dc879da",
+      "fingerprintHex" : "a548de8eed1da3061792efd73a6bb49c350ca46465b6c6a6140f0dedb6d781bc",
+      "macID" : "MN4DX3QD3PHGC5WJ",
+      "pointHex" : "04b998242ea7391c9764623445152dda47bab76f9f137c8a547c4249bf6ad48c86e6f534ab9940aa34c2111de26217ba84554d2bd8142e2b261479f24b3dc879da",
+      "shortName" : "MN4DX3"
+    }
+  ]
+}
