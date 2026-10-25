@@ -35,4 +35,6 @@ the Mac (`SillHost --synthetic --pairing`, loopback only). `adb reverse` makes t
     adb shell am start -n app.sill.android/.SpikeActivity --es target 127.0.0.1:PORT --es code CODE
     adb logcat -d -s SillSpike        # ends with SPIKE OK …
 
+`--es code` is needed only on the first run: the pin is kept after that.
+
 An emulator works too: it reaches the Mac's loopback at 10.0.2.2:PORT, with no `adb reverse`.
