@@ -36,10 +36,12 @@ class HevcDecoder : VideoSink {
 
     // Guarded by lock.
     private var codec: MediaCodec? = null
-    private var surface: Surface? = null
+    @Volatile private var surface: Surface? = null
     private var sets: ParameterSets? = null
     private var nalLength = 4
     private var generation = 0
+    private val hold = ArrayList<Held>()
+    private var heldBytes = 0L
 
     /** Free input buffers, each tagged with its codec's generation: (generation shl 32) or index. */
     private val inputs = LinkedBlockingQueue<Long>()
@@ -55,6 +57,7 @@ class HevcDecoder : VideoSink {
 
     /** The Surface to draw on, or null when it went. Main thread. */
     fun setSurface(s: Surface?) {
+        if (s === surface) return // no wait behind a configure() on the reader thread
         synchronized(lock) {
             if (s === surface) return
             surface = s
@@ -83,36 +86,95 @@ class HevcDecoder : VideoSink {
     }
 
     override fun frame(header: StreamHeader, payload: ByteArray, length: Int) {
-        if (waitingForKeyframe && !header.isKeyframe) return
         while (true) {
-            val (c, gen, nal) = synchronized(lock) { codec?.let { Triple(it, generation, nalLength) } } ?: return
-            val tagged = inputs.poll(INPUT_WAIT_MS, TimeUnit.MILLISECONDS) ?: continue
-            if ((tagged ushr 32).toInt() != gen) continue // a buffer of a codec since replaced
-            val index = (tagged and 0xFFFF_FFFFL).toInt()
-            val unit = AnnexB.convert(payload, length, nal) ?: return queueEmpty(c, index)
-            try {
-                val buffer = c.getInputBuffer(index) ?: return
-                if (unit.length > buffer.capacity()) {
-                    Log.w(TAG, "video: a frame of ${unit.length} bytes is larger than the decoder's buffer")
-                    return queueEmpty(c, index)
+            var gen = 0
+            synchronized(lock) {
+                if (codec == null || hold.isNotEmpty()) {
+                    // No codec yet (or older frames still waiting for one): keep it, in order, from the last keyframe.
+                    holdFrame(header, payload, length)
+                    if (codec != null) drain()
+                    return
                 }
-                buffer.clear()
-                buffer.put(unit.bytes, 0, unit.length)
-                val flags = if (header.isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
-                c.queueInputBuffer(index, 0, unit.length, (header.timestamp * 1_000_000).toLong(), flags)
-                waitingForKeyframe = false
-            } catch (e: IllegalStateException) {
-                // Released or reset meanwhile: the next frame finds the new codec, or none.
+                if (waitingForKeyframe && !header.isKeyframe) return
+                gen = generation
             }
-            return
+            // The wait for a free input buffer is outside the lock: the main thread must never queue behind it.
+            val tagged = inputs.poll(INPUT_WAIT_MS, TimeUnit.MILLISECONDS) ?: continue
+            val taggedGen = (tagged ushr 32).toInt()
+            val index = (tagged and 0xFFFF_FFFFL).toInt()
+            val outcome = synchronized(lock) {
+                val c = codec
+                when {
+                    c == null || generation != gen -> if (header.isKeyframe) Outcome.RETRY else Outcome.DROP // replaced while waiting
+                    taggedGen != gen -> Outcome.RETRY // a buffer of a codec since replaced
+                    else -> {
+                        writeInput(c, index, header, payload, length)
+                        Outcome.DONE
+                    }
+                }
+            }
+            if (outcome != Outcome.RETRY) return
         }
     }
+
+    private enum class Outcome { DONE, RETRY, DROP }
 
     override fun reset() {
         synchronized(lock) {
             sets = null
             _size.value = null
+            clearHold()
             release()
+        }
+    }
+
+    /** Under lock: fills input [index] of [c] with one access unit and queues it; the buffer is always spent. */
+    private fun writeInput(c: MediaCodec, index: Int, header: StreamHeader, payload: ByteArray, length: Int) {
+        if (waitingForKeyframe && !header.isKeyframe) return queueEmpty(c, index)
+        val unit = AnnexB.convert(payload, length, nalLength) ?: return queueEmpty(c, index)
+        try {
+            val buffer = c.getInputBuffer(index) ?: return queueEmpty(c, index)
+            if (unit.length > buffer.capacity()) {
+                Log.w(TAG, "video: a frame of ${unit.length} bytes is larger than the decoder's buffer")
+                return queueEmpty(c, index)
+            }
+            buffer.clear()
+            buffer.put(unit.bytes, 0, unit.length)
+            val flags = if (header.isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+            c.queueInputBuffer(index, 0, unit.length, (header.timestamp * 1_000_000).toLong(), flags)
+            waitingForKeyframe = false
+        } catch (e: IllegalStateException) {
+            // Cannot happen with the codec released only under this lock; a codec error lands in onError.
+        }
+    }
+
+    private class Held(val header: StreamHeader, val bytes: ByteArray)
+
+    /** Under lock: the access units since the last keyframe, kept while no codec runs. */
+    private fun holdFrame(header: StreamHeader, payload: ByteArray, length: Int) {
+        if (header.isKeyframe) clearHold() else if (hold.isEmpty()) return
+        if (hold.size >= HOLD_FRAMES || heldBytes + length > HOLD_BYTES) {
+            clearHold()
+            if (!header.isKeyframe) return
+        }
+        hold.add(Held(header, payload.copyOf(length)))
+        heldBytes += length
+    }
+
+    private fun clearHold() {
+        hold.clear()
+        heldBytes = 0
+    }
+
+    /** Under lock: held units into the free input buffers there are, in order; the rest wait for the next buffer. */
+    private fun drain() {
+        while (hold.isNotEmpty()) {
+            val c = codec ?: return
+            val tagged = inputs.poll() ?: return
+            if ((tagged ushr 32).toInt() != generation) continue
+            val h = hold.removeAt(0)
+            heldBytes -= h.bytes.size
+            writeInput(c, (tagged and 0xFFFF_FFFFL).toInt(), h.header, h.bytes, h.bytes.size)
         }
     }
 
@@ -137,6 +199,8 @@ class HevcDecoder : VideoSink {
             setInteger(MediaFormat.KEY_MAX_WIDTH, size.width)
             setInteger(MediaFormat.KEY_MAX_HEIGHT, size.height)
             setInteger(MediaFormat.KEY_PRIORITY, 0)
+            // A Retina keyframe is 1-2 MB; the decoder's default input buffer would drop it.
+            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(2 * 1024 * 1024, size.width * size.height))
         }
         val choice = decoderFor(format) ?: run {
             Log.w(TAG, "video: this device has no HEVC decoder")
@@ -152,6 +216,7 @@ class HevcDecoder : VideoSink {
             c.configure(format, s, null, 0)
             c.start()
             codec = c
+            drain() // nothing yet: buffers arrive in onInputBufferAvailable, which drains the hold
             nalLength = p.nalUnitHeaderLength.coerceIn(1, 4)
             waitingForKeyframe = true
             Log.i(TAG, "video: configured ${size.width}x${size.height} on ${choice.name}${if (choice.lowLatency) ", low latency" else ""}")
@@ -179,11 +244,12 @@ class HevcDecoder : VideoSink {
     private fun callback(gen: Int) = object : MediaCodec.Callback() {
         override fun onInputBufferAvailable(c: MediaCodec, index: Int) {
             inputs.offer((gen.toLong() shl 32) or index.toLong())
+            synchronized(lock) { if (generation == gen && hold.isNotEmpty()) drain() }
         }
 
         override fun onOutputBufferAvailable(c: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
             try {
-                c.releaseOutputBuffer(index, true)
+                c.releaseOutputBuffer(index, System.nanoTime())
             } catch (e: IllegalStateException) {
                 return
             }
@@ -219,5 +285,7 @@ class HevcDecoder : VideoSink {
 
     companion object {
         private const val INPUT_WAIT_MS = 100L
+        private const val HOLD_FRAMES = 120
+        private const val HOLD_BYTES = 16L * 1024 * 1024
     }
 }
