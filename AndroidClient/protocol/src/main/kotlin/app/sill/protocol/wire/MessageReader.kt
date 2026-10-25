@@ -25,8 +25,16 @@ class MessageReader(
     private val input: InputStream,
     private val caps: Caps = Caps.DEVICE,
     private val onBytes: (Int) -> Unit = {},
+    /**
+     * Frames (kind 1) go into one buffer kept from frame to frame instead of a new array each: for a
+     * reader that hands each frame on before it reads the next (the app's decoder).
+     */
+    private val reuseFrameBuffer: Boolean = false,
 ) {
-    class Message(val header: StreamHeader, val payload: ByteArray)
+    /** The message is [payload]'s first [length] bytes; a reused frame buffer can be longer. */
+    class Message(val header: StreamHeader, val payload: ByteArray, val length: Int = payload.size)
+
+    private var frameBuffer = ByteArray(0)
 
     /** The next message; null at a clean end between messages. An end inside one is an [EOFException]. */
     fun next(): Message? {
@@ -45,7 +53,7 @@ class MessageReader(
         val cap = if (header.kind == Kind.FRAME) caps.frame else caps.other
         if (header.payloadLength > cap) throw TooBigException(header)
         val length = header.payloadLength.toInt()
-        val payload = ByteArray(length)
+        val payload = if (reuseFrameBuffer && header.kind == Kind.FRAME) frameBufferFor(length) else ByteArray(length)
         var offset = 0
         while (offset < length) {
             val n = input.read(payload, offset, minOf(PIECE, length - offset))
@@ -53,7 +61,12 @@ class MessageReader(
             if (n > 0) onBytes(n)
             offset += n
         }
-        return Message(header, payload)
+        return Message(header, payload, length)
+    }
+
+    private fun frameBufferFor(length: Int): ByteArray {
+        if (frameBuffer.size < length) frameBuffer = ByteArray(maxOf(length, minOf(frameBuffer.size * 2, caps.frame)))
+        return frameBuffer
     }
 
     companion object {

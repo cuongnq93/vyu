@@ -1,5 +1,10 @@
 package app.sill.protocol
 
+import org.junit.Assert.assertSame
+import kotlin.concurrent.thread
+import java.net.InetSocketAddress
+import java.io.IOException
+import app.sill.protocol.tls.SillTls
 import app.sill.protocol.client.PairingClient
 import app.sill.protocol.client.SessionConnection
 import app.sill.protocol.model.Hello
@@ -205,6 +210,39 @@ class ClientTest {
             mac.acceptOnce { s -> MessageReader(s.inputStream).next() }
             SessionConnection.open("127.0.0.1", mac.port, device, mac.credentials.fingerprint, Hello()).use { s ->
                 assertThrows(IllegalArgumentException::class.java) { s.send(Kind.INPUT, ByteArray(StreamMessage.MAX_CLIENT_PAYLOAD + 1)) }
+            }
+        }
+    }
+
+    @Test fun aCancelledAskEndsPromptly() {
+        TestMacServer().use { mac ->
+            mac.acceptOnce { s ->
+                MessageReader(s.inputStream).next()
+                Thread.sleep(5_000) // reads the ask, never answers
+            }
+            val dial = SillTls.Dial()
+            thread { Thread.sleep(500); dial.cancel() }
+            val started = System.nanoTime()
+            assertThrows(IOException::class.java) { client.ask(InetSocketAddress("127.0.0.1", mac.port), null, dial) }
+            assertTrue((System.nanoTime() - started) / 1_000_000 < 3_000)
+        }
+    }
+
+    @Test fun aSessionByAddressReadsFramesIntoOneBuffer() {
+        TestMacServer().use { mac ->
+            mac.acceptOnce { s ->
+                MessageReader(s.inputStream).next()
+                s.outputStream.write(StreamMessage.serialize(Kind.FRAME, ByteArray(8) { 7 }) + StreamMessage.serialize(Kind.FRAME, ByteArray(3) { 9 }))
+                s.outputStream.flush()
+            }
+            SessionConnection.open(
+                InetSocketAddress("127.0.0.1", mac.port), device, mac.credentials.fingerprint, Hello(), reuseFrameBuffer = true,
+            ).use { s ->
+                val a = s.reader.next()!!
+                assertEquals(8, a.length)
+                val b = s.reader.next()!!
+                assertEquals(3, b.length)
+                assertSame(a.payload, b.payload)
             }
         }
     }

@@ -1,5 +1,7 @@
 package app.sill.protocol
 
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertNotSame
 import app.sill.protocol.wire.Caps
 import app.sill.protocol.wire.Kind
 import app.sill.protocol.wire.MessageReader
@@ -56,7 +58,7 @@ class MessageReaderTest {
     @Test fun aLargePayloadIsReportedInPiecesOfAtMost256KB() {
         val payload = ByteArray(600_000) { (it % 251).toByte() }
         val sizes = mutableListOf<Int>()
-        val r = MessageReader(stream(StreamMessage.serialize(Kind.FRAME, payload, 1.0, true)), Caps.DEVICE) { sizes += it }
+        val r = MessageReader(stream(StreamMessage.serialize(Kind.FRAME, payload, 1.0, true)), Caps.DEVICE, onBytes = { sizes += it })
         val m = r.next()!!
         assertArrayEquals(payload, m.payload)
         assertTrue(m.header.isKeyframe)
@@ -77,5 +79,24 @@ class MessageReaderTest {
             }
         }
         assertEquals(1000, MessageReader(trickle).next()!!.payload.size)
+    }
+
+    @Test fun aReusedFrameBufferKeepsOneArrayForFrames() {
+        val bytes = StreamMessage.serialize(Kind.FRAME, ByteArray(10) { 1 }) +
+            StreamMessage.serialize(Kind.WINDOW_LIST, ByteArray(3)) +
+            StreamMessage.serialize(Kind.FRAME, ByteArray(4) { 2 })
+        val r = MessageReader(ByteArrayInputStream(bytes), reuseFrameBuffer = true)
+        val a = r.next()!!
+        assertEquals(10, a.length)
+        val buffer = a.payload
+        val list = r.next()!!
+        assertEquals(3, list.payload.size)
+        assertNotSame(buffer, list.payload)
+        val b = r.next()!!
+        assertEquals(4, b.length)
+        assertSame(buffer, b.payload)
+        assertEquals(2, b.payload[0].toInt())
+        assertEquals(1, b.payload[4].toInt()) // past its length, the buffer still holds the older frame
+        assertNull(r.next())
     }
 }

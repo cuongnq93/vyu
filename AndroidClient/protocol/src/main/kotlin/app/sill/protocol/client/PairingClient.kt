@@ -13,12 +13,13 @@ import app.sill.protocol.wire.Kind
 import app.sill.protocol.wire.MessageReader
 import app.sill.protocol.wire.StreamMessage
 import java.io.EOFException
+import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 
 /**
  * One device's pairing exchanges with a Mac (docs/home-pairing-plan.md §7.5): each a TLS
  * connection with ALPN sill-pair/1, exactly one kind 19 out and one kind 20 back. Blocking: call
- * it off the main thread.
+ * it off the main thread. Each takes an optional [SillTls.Dial], so another thread can cancel it.
  */
 class PairingClient(private val credentials: DeviceCredentials, private val deviceName: String, private val model: String?) {
     sealed interface Answer {
@@ -40,31 +41,43 @@ class PairingClient(private val credentials: DeviceCredentials, private val devi
         class Invalid(override val macFingerprint: ByteArray, val why: String) : Answer
     }
 
+    fun ask(host: String, port: Int, pin: ByteArray? = null): Answer = ask(InetSocketAddress(host, port), pin)
+
+    fun cancel(host: String, port: Int, pin: ByteArray): Answer = cancel(InetSocketAddress(host, port), pin)
+
+    fun pairWithCode(host: String, port: Int, macPin: ByteArray?, code: String): Answer =
+        pairWithCode(InetSocketAddress(host, port), macPin, code)
+
+    fun pairWithSecret(host: String, port: Int, macPin: ByteArray, secret: ByteArray): Answer =
+        pairWithSecret(InetSocketAddress(host, port), macPin, secret)
+
     /** "Pair me, now if you can, else show me your code." [pin]: a revoked Mac's saved key; null takes any P-256 key. */
-    fun ask(host: String, port: Int, pin: ByteArray? = null): Answer = exchange(host, port, pin, PairRequest.ASK) { null }
+    fun ask(address: InetSocketAddress, pin: ByteArray? = null, dial: SillTls.Dial = SillTls.Dial()): Answer =
+        exchange(address, pin, PairRequest.ASK, dial) { null }
 
     /** The device no longer needs the code its ask put up. */
-    fun cancel(host: String, port: Int, pin: ByteArray): Answer = exchange(host, port, pin, PairRequest.CANCEL) { null }
+    fun cancel(address: InetSocketAddress, pin: ByteArray, dial: SillTls.Dial = SillTls.Dial()): Answer =
+        exchange(address, pin, PairRequest.CANCEL, dial) { null }
 
     /**
      * The typed path. [macPin]: the key the ask saw (null from afar, where the key that answers is the
      * one bound). The code is checked before any connection; with a pin the key is derived before
      * connecting, since PBKDF2 inside the open connection would run against the host's 10 s admission.
      */
-    fun pairWithCode(host: String, port: Int, macPin: ByteArray?, code: String): Answer {
+    fun pairWithCode(address: InetSocketAddress, macPin: ByteArray?, code: String, dial: SillTls.Dial = SillTls.Dial()): Answer {
         require(code.length == 12 && code.all { it in '0'..'9' }) { "a code is 12 digits" }
         val early = macPin?.let { PairingProof.codeKey(code, it) ?: throw IllegalArgumentException("a code is 12 digits") }
-        return exchange(host, port, macPin, PairRequest.CODE) { macFp ->
+        return exchange(address, macPin, PairRequest.CODE, dial) { macFp ->
             early ?: PairingProof.codeKey(code, macFp) ?: throw IllegalArgumentException("a code is 12 digits")
         }
     }
 
     /** The QR path: the link's secret, pinned to the link's key. */
-    fun pairWithSecret(host: String, port: Int, macPin: ByteArray, secret: ByteArray): Answer =
-        exchange(host, port, macPin, PairRequest.QR) { PairingProof.qrKey(secret) }
+    fun pairWithSecret(address: InetSocketAddress, macPin: ByteArray, secret: ByteArray, dial: SillTls.Dial = SillTls.Dial()): Answer =
+        exchange(address, macPin, PairRequest.QR, dial) { PairingProof.qrKey(secret) }
 
-    private fun exchange(host: String, port: Int, pin: ByteArray?, method: String, keyFor: (ByteArray) -> ByteArray?): Answer {
-        SillTls.connect(host, port, SillTls.PAIRING_ALPN, credentials, pin).use { c ->
+    private fun exchange(address: InetSocketAddress, pin: ByteArray?, method: String, dial: SillTls.Dial, keyFor: (ByteArray) -> ByteArray?): Answer {
+        dial.connect(address, SillTls.PAIRING_ALPN, credentials, pin).use { c ->
             c.socket.soTimeout = REPLY_DEADLINE_MS
             val macFp = c.peerFingerprint
             val key = keyFor(macFp)

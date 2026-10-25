@@ -1,0 +1,184 @@
+package app.sill.protocol.client
+
+import app.sill.protocol.model.ClientStats
+import app.sill.protocol.model.Hello
+import app.sill.protocol.model.WireJson
+import app.sill.protocol.tls.DeviceCredentials
+import app.sill.protocol.tls.SillTls
+import app.sill.protocol.wire.Kind
+import app.sill.protocol.wire.MessageReader
+import app.sill.protocol.wire.StreamMessage
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.nio.ByteBuffer
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadFactory
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.concurrent.thread
+import kotlin.math.roundToInt
+import kotlinx.serialization.KSerializer
+
+/**
+ * A live session with a Mac (spec §8): the hello first, then one reader thread, one writer thread,
+ * a ping every 0.25 s, the liveness rule (no byte for max(6 s, 4 × the worst round trip of the last
+ * second that measured one) ends it) and ClientStats once a second. Only [open] blocks.
+ */
+class LiveSession private constructor(
+    private val connection: SessionConnection,
+    private val device: String,
+    private val listener: Listener,
+    private val livenessFloorMs: Long,
+    private val lastByte: AtomicLong,
+) {
+    interface Listener {
+        /**
+         * Every message but pongs and ticks, in order, on the reader thread. A frame's payload is a
+         * buffer the next frame reuses: use its first [MessageReader.Message.length] bytes before
+         * returning.
+         */
+        fun onMessage(message: MessageReader.Message)
+
+        /** Once a second, on the timer thread, after that second's ClientStats went out. */
+        fun onSecond(second: LinkSecond) {}
+
+        /** Once: null for a clean end, [SilentException] when the Mac fell silent. Never after [stop]. */
+        fun onEnded(error: Throwable?)
+    }
+
+    class SilentException(val limitMs: Long) : IOException("nothing from the Mac for $limitMs ms")
+
+    /** The Mac's key as this connection saw it. */
+    val macFingerprint: ByteArray get() = connection.macFingerprint
+
+    /** The worst round trip of the last second that measured one, in ms; 0 before any. */
+    val worstRoundTripMs: Long get() = worstRttMs
+
+    private val ended = AtomicBoolean(false)
+    private val window = LinkWindow()
+    @Volatile private var worstRttMs = 0L
+    private var lastSecondNs = System.nanoTime() // timer thread only
+    private val writer = Executors.newSingleThreadExecutor(named("sill-write"))
+    private val timer = Executors.newSingleThreadScheduledExecutor(named("sill-timer"))
+
+    /** Starts reading, pinging and judging liveness. Call once, after keeping the reference. */
+    fun start() {
+        thread(name = "sill-read", isDaemon = true) { read() }
+        timer.scheduleAtFixedRate({ tick() }, PING_MS, PING_MS, TimeUnit.MILLISECONDS)
+    }
+
+    /** Queues a message for the writer thread; nothing once the session has ended. */
+    fun send(kind: Kind, payload: ByteArray = ByteArray(0)) {
+        if (ended.get()) return
+        try {
+            writer.execute {
+                try {
+                    connection.send(kind, payload)
+                } catch (e: IOException) {
+                    end(e)
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            // Ended meanwhile.
+        }
+    }
+
+    fun <T> send(kind: Kind, serializer: KSerializer<T>, value: T) = send(kind, WireJson.encode(serializer, value))
+
+    /** This device ends the session: no word to the Mac, no [Listener.onEnded]. */
+    fun stop() {
+        if (ended.compareAndSet(false, true)) shutDown()
+    }
+
+    private fun read() {
+        try {
+            while (true) {
+                val m = connection.reader.next() ?: break
+                when (m.header.kind) {
+                    Kind.PONG -> pong(m.payload)
+                    Kind.TICK -> Unit
+                    Kind.FRAME -> {
+                        window.frame(((StreamMessage.now() - m.header.timestamp) * 1000).roundToInt())
+                        listener.onMessage(m)
+                    }
+                    else -> listener.onMessage(m)
+                }
+            }
+            end(null)
+        } catch (e: Throwable) {
+            end(e)
+        }
+    }
+
+    private fun tick() {
+        val now = System.nanoTime()
+        val limit = maxOf(livenessFloorMs, 4 * worstRttMs)
+        if ((now - lastByte.get()) / 1_000_000 > limit) {
+            // Ended from here, not by the reader: it may be held in the decoder until the session is torn down.
+            end(SilentException(limit))
+            return
+        }
+        send(Kind.PING, ByteBuffer.allocate(8).putDouble(now / 1e9).array())
+        val elapsed = (now - lastSecondNs) / 1e9
+        if (elapsed >= 1.0) {
+            lastSecondNs = now
+            val second = window.close(elapsed)
+            if (second.rttMaxMs >= 0) worstRttMs = second.rttMaxMs.toLong()
+            send(Kind.CLIENT_STATS, ClientStats.serializer(), second.stats(device))
+            listener.onSecond(second)
+        }
+    }
+
+    private fun pong(payload: ByteArray) {
+        if (payload.size != 8) return
+        val sent = ByteBuffer.wrap(payload).double
+        val ms = ((System.nanoTime() / 1e9 - sent) * 1000).roundToInt()
+        if (ms in 0..MAX_RTT_MS) window.roundTrip(ms)
+    }
+
+    private fun end(error: Throwable?) {
+        if (!ended.compareAndSet(false, true)) return
+        shutDown()
+        listener.onEnded(error)
+    }
+
+    private fun shutDown() {
+        timer.shutdownNow()
+        writer.shutdownNow()
+        connection.abort()
+    }
+
+    companion object {
+        const val PING_MS = 250L
+        const val LIVENESS_FLOOR_MS = 6_000L
+        private const val MAX_RTT_MS = 60_000
+
+        /**
+         * Dials [address] (blocking; [dial] cancels it), shakes hands pinned to [pin] (null takes any
+         * P-256 key) and says [hello]. [device] names this device in ClientStats. Then [start].
+         */
+        fun open(
+            address: InetSocketAddress,
+            credentials: DeviceCredentials,
+            pin: ByteArray?,
+            hello: Hello,
+            device: String,
+            listener: Listener,
+            dial: SillTls.Dial = SillTls.Dial(),
+            livenessFloorMs: Long = LIVENESS_FLOOR_MS,
+            alsoAccept: List<ByteArray> = emptyList(),
+        ): LiveSession {
+            val lastByte = AtomicLong(System.nanoTime())
+            val connection = SessionConnection.open(
+                address, credentials, pin, hello, onBytes = { lastByte.set(System.nanoTime()) },
+                alsoAccept = alsoAccept, dial = dial, reuseFrameBuffer = true,
+            )
+            lastByte.set(System.nanoTime())
+            return LiveSession(connection, device, listener, livenessFloorMs, lastByte)
+        }
+
+        private fun named(name: String) = ThreadFactory { r -> Thread(r, name).apply { isDaemon = true } }
+    }
+}
