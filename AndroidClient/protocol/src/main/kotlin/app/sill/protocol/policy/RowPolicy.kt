@@ -23,14 +23,23 @@ sealed interface RowLabel {
     data object NeedsUpdate : RowLabel
 }
 
-/** The label of each row (iOSClient's DiscoveryPolicy.rowMac, spec §6). By the tag alone, never by the name: a name proves nothing. */
+/**
+ * The label of each row (iOSClient's DiscoveryPolicy.rowMac, rowDoor and homeDial, spec §6). A row is a
+ * saved Mac by its tag alone, never by its name: a name proves nothing. But a name can still take
+ * something away: an open door (`p=0`) under a saved Mac's Bonjour name, a revoked one's too, whose
+ * tag names none of them (or that carries none) is dialed as one that requires pairing, so a
+ * look-alike that took the Mac's name must prove itself with the code rather than get the session,
+ * and every keystroke, a tap meant for the Mac. iOS takes a row with no tag at all under a saved
+ * Mac's name as that Mac, pinned to its key; here it asks, as this client takes no Mac by its name.
+ */
 object RowPolicy {
     fun label(row: FoundRow, saved: SavedMacs): RowLabel {
         val door = HomeDoor.of(row.txt)
         if (door == HomeDoor.PLAIN) return RowLabel.NeedsUpdate
         val mac = row.txt[RecognitionTag.TXT_KEY]?.let { saved.byTag(it) }
-        if (mac != null && !mac.revoked) return RowLabel.Paired(mac)
-        if (door == HomeDoor.OPEN) return RowLabel.Open
-        return RowLabel.NotPaired(mac?.takeIf { it.revoked })
+        // A Mac that removed this device asks, pinned to its key, whatever its door.
+        if (mac != null) return if (mac.revoked) RowLabel.NotPaired(mac) else RowLabel.Paired(mac)
+        if (door == HomeDoor.OPEN && saved.macs.none { it.bonjourName == row.serviceName }) return RowLabel.Open
+        return RowLabel.NotPaired(null)
     }
 }

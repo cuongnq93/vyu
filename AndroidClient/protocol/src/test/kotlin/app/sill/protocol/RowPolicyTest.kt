@@ -45,4 +45,37 @@ class RowPolicyTest {
         assertEquals(RowLabel.Open, RowPolicy.label(row("p" to "0"), SavedMacs()))
         assertEquals(RowLabel.Paired(saved), RowPolicy.label(row("p" to "0", "r" to tag), SavedMacs(listOf(saved))))
     }
+
+    // iOS's DiscoveryPolicy.rowDoor: a look-alike that takes a saved Mac's name proves itself with the code.
+
+    private val known = saved.copy(bonjourName = "Studio")
+    private val otherTag = RecognitionTag.make(ByteArray(32) { 9 }, ByteArray(6))
+
+    @Test fun anOpenDoorUnderASavedMacsNameWithAnotherTagAsks() =
+        assertEquals(RowLabel.NotPaired(null), RowPolicy.label(row("p" to "0", "r" to otherTag), SavedMacs(listOf(known))))
+
+    @Test fun anOpenDoorUnderASavedMacsNameWithNoTagAsks() {
+        assertEquals(RowLabel.NotPaired(null), RowPolicy.label(row("p" to "0"), SavedMacs(listOf(known))))
+        assertEquals(RowLabel.NotPaired(null), RowPolicy.label(row("p" to "0", "r" to null), SavedMacs(listOf(known))))
+    }
+
+    @Test fun aRevokedMacsNameCountsToo() =
+        assertEquals(
+            RowLabel.NotPaired(null),
+            RowPolicy.label(row("p" to "0", "r" to otherTag), SavedMacs(listOf(known.copy(revoked = true)))),
+        )
+
+    @Test fun anOpenDoorUnderAnotherNameIsOpen() {
+        assertEquals(RowLabel.Open, RowPolicy.label(FoundRow("Studio (2)", mapOf("p" to "0", "r" to otherTag)), SavedMacs(listOf(known))))
+        // A saved Mac whose Bonjour name was never learned (paired by address) names no row.
+        assertEquals(RowLabel.Open, RowPolicy.label(row("p" to "0", "r" to otherTag), SavedMacs(listOf(saved))))
+    }
+
+    @Test fun theSavedMacsOwnTagOnAnOpenDoorUnderItsNameIsPaired() =
+        assertEquals(RowLabel.Paired(known), RowPolicy.label(row("p" to "0", "r" to tag), SavedMacs(listOf(known))))
+
+    @Test fun aMacThatRemovedThisDeviceAsksPinnedOnAnOpenDoorToo() {
+        val revoked = known.copy(revoked = true)
+        assertEquals(RowLabel.NotPaired(revoked), RowPolicy.label(row("p" to "0", "r" to tag), SavedMacs(listOf(revoked))))
+    }
 }
