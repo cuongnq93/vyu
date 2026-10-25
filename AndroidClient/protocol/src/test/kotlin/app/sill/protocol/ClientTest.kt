@@ -91,6 +91,44 @@ class ClientTest {
         }
     }
 
+    @Test fun aMalformedCodeThrowsBeforeAnyConnection() {
+        TestMacServer().use { mac ->
+            val t = mac.acceptOnce { }
+            for (bad in listOf("", "12345", "1234567890123", "12345678901a", "１２３４５６７８９０１２")) {
+                assertThrows(IllegalArgumentException::class.java) { client.pairWithCode("127.0.0.1", mac.port, mac.credentials.fingerprint, bad) }
+                assertThrows(IllegalArgumentException::class.java) { client.pairWithCode("127.0.0.1", mac.port, null, bad) }
+            }
+            t.join(300)
+            assertTrue("the Mac never saw a connection", mac.sessions.isEmpty() && mac.lastClientFingerprint == null)
+        }
+    }
+
+    @Test fun anOkWithNoProofAndNoMethodIsInvalid() {
+        TestMacServer().use { mac ->
+            mac.answerOnce { _, macFp, _ -> PairResult(ok = true, macID = MacId.make(macFp), name = "Mac", recognitionKey = Base64Url.encode(recognitionKey)) }
+            assertTrue(client.pairWithCode("127.0.0.1", mac.port, mac.credentials.fingerprint, code) is PairingClient.Answer.Invalid)
+        }
+    }
+
+    @Test fun aShortRecognitionKeyIsInvalid() {
+        TestMacServer().use { mac ->
+            mac.answerOnce { _, macFp, deviceFp ->
+                mac.okFor(PairingProof.codeKey(code, macFp)!!, macFp, deviceFp).copy(recognitionKey = Base64Url.encode(Random.nextBytes(31)))
+            }
+            assertTrue(client.pairWithCode("127.0.0.1", mac.port, mac.credentials.fingerprint, code) is PairingClient.Answer.Invalid)
+        }
+    }
+
+    @Test fun theDeviceNameIsSentAsASafeLabel() {
+        TestMacServer().use { mac ->
+            val seen = AtomicReference<PairRequest>()
+            mac.answerOnce(seen) { _, _, _ -> PairResult(ok = false, reason = "code") }
+            PairingClient(device, "A\nB" + "x".repeat(100), "M\u0007odel").ask("127.0.0.1", mac.port)
+            assertEquals("A Bxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx".take(64), seen.get().name)
+            assertEquals("Model", seen.get().model)
+        }
+    }
+
     @Test fun aQrPairingUsesTheSecret() {
         TestMacServer().use { mac ->
             val secret = Random.nextBytes(16)

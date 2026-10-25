@@ -13,6 +13,7 @@ import app.sill.protocol.wire.Kind
 import app.sill.protocol.wire.MessageReader
 import app.sill.protocol.wire.StreamMessage
 import java.io.EOFException
+import java.net.SocketTimeoutException
 
 /**
  * One device's pairing exchanges with a Mac (docs/home-pairing-plan.md §7.5): each a TLS
@@ -45,11 +46,18 @@ class PairingClient(private val credentials: DeviceCredentials, private val devi
     /** The device no longer needs the code its ask put up. */
     fun cancel(host: String, port: Int, pin: ByteArray): Answer = exchange(host, port, pin, PairRequest.CANCEL) { null }
 
-    /** The typed path. [macPin]: the key the ask saw (null from afar, where the key that answers is the one bound). */
-    fun pairWithCode(host: String, port: Int, macPin: ByteArray?, code: String): Answer =
-        exchange(host, port, macPin, PairRequest.CODE) { macFp ->
-            PairingProof.codeKey(code, macFp) ?: throw IllegalArgumentException("a code is 12 digits")
+    /**
+     * The typed path. [macPin]: the key the ask saw (null from afar, where the key that answers is the
+     * one bound). The code is checked before any connection; with a pin the key is derived before
+     * connecting, since PBKDF2 inside the open connection would run against the host's 10 s admission.
+     */
+    fun pairWithCode(host: String, port: Int, macPin: ByteArray?, code: String): Answer {
+        require(code.length == 12 && code.all { it in '0'..'9' }) { "a code is 12 digits" }
+        val early = macPin?.let { PairingProof.codeKey(code, it) ?: throw IllegalArgumentException("a code is 12 digits") }
+        return exchange(host, port, macPin, PairRequest.CODE) { macFp ->
+            early ?: PairingProof.codeKey(code, macFp) ?: throw IllegalArgumentException("a code is 12 digits")
         }
+    }
 
     /** The QR path: the link's secret, pinned to the link's key. */
     fun pairWithSecret(host: String, port: Int, macPin: ByteArray, secret: ByteArray): Answer =
@@ -61,11 +69,16 @@ class PairingClient(private val credentials: DeviceCredentials, private val devi
             val macFp = c.peerFingerprint
             val key = keyFor(macFp)
             val proof = key?.let { Base64Url.encode(PairingProof.deviceProof(it, credentials.fingerprint, macFp)) } ?: ""
-            val request = WireJson.encode(PairRequest(method = method, proof = proof, name = deviceName, model = model))
+            val request = WireJson.encode(PairRequest(method = method, proof = proof, name = SafeText.label(deviceName), model = model?.let { SafeText.label(it) }))
+            require(request.size <= StreamMessage.MAX_PAIRING_PAYLOAD) { "the pairing request is too large" }
             c.output.write(StreamMessage.serialize(Kind.PAIR_REQUEST, request))
             c.output.flush()
             val reader = MessageReader(c.input)
+            val deadline = System.nanoTime() + REPLY_DEADLINE_MS * 1_000_000L
             while (true) {
+                val left = (deadline - System.nanoTime()) / 1_000_000L
+                if (left <= 0) throw SocketTimeoutException("the Mac did not answer in time")
+                c.socket.soTimeout = left.toInt()
                 val m = reader.next() ?: throw EOFException("the Mac closed the pairing connection without an answer")
                 if (m.header.kind != Kind.PAIR_RESULT) continue
                 val result = WireJson.decode<PairResult>(m.payload) ?: return Answer.Invalid(macFp, "the Mac's answer did not decode")
