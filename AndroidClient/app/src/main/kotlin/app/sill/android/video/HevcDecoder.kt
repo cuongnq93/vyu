@@ -80,6 +80,7 @@ class HevcDecoder : VideoSink {
         synchronized(lock) {
             if (sets == this.sets) return
             this.sets = sets
+            clearHold() // a keyframe of the old sets must not meet a codec of the new
             _size.value = SpsReader.size(sets)
             configure()
         }
@@ -105,7 +106,10 @@ class HevcDecoder : VideoSink {
             val outcome = synchronized(lock) {
                 val c = codec
                 when {
-                    c == null || generation != gen -> if (header.isKeyframe) Outcome.RETRY else Outcome.DROP // replaced while waiting
+                    c == null || generation != gen -> { // replaced while waiting
+                        if (c != null && taggedGen == generation) inputs.offer(tagged) // the new codec's buffer goes back
+                        if (header.isKeyframe) Outcome.RETRY else Outcome.DROP
+                    }
                     taggedGen != gen -> Outcome.RETRY // a buffer of a codec since replaced
                     else -> {
                         writeInput(c, index, header, payload, length)
@@ -131,12 +135,12 @@ class HevcDecoder : VideoSink {
     /** Under lock: fills input [index] of [c] with one access unit and queues it; the buffer is always spent. */
     private fun writeInput(c: MediaCodec, index: Int, header: StreamHeader, payload: ByteArray, length: Int) {
         if (waitingForKeyframe && !header.isKeyframe) return queueEmpty(c, index)
-        val unit = AnnexB.convert(payload, length, nalLength) ?: return queueEmpty(c, index)
+        val unit = AnnexB.convert(payload, length, nalLength) ?: return dropped(c, index)
         try {
-            val buffer = c.getInputBuffer(index) ?: return queueEmpty(c, index)
+            val buffer = c.getInputBuffer(index) ?: return dropped(c, index)
             if (unit.length > buffer.capacity()) {
                 Log.w(TAG, "video: a frame of ${unit.length} bytes is larger than the decoder's buffer")
-                return queueEmpty(c, index)
+                return dropped(c, index)
             }
             buffer.clear()
             buffer.put(unit.bytes, 0, unit.length)
@@ -148,6 +152,12 @@ class HevcDecoder : VideoSink {
         }
     }
 
+    /** Under lock: a unit the decoder will not see; what follows it has no reference until the next keyframe. */
+    private fun dropped(c: MediaCodec, index: Int) {
+        waitingForKeyframe = true
+        queueEmpty(c, index)
+    }
+
     private class Held(val header: StreamHeader, val bytes: ByteArray)
 
     /** Under lock: the access units since the last keyframe, kept while no codec runs. */
@@ -155,6 +165,7 @@ class HevcDecoder : VideoSink {
         if (header.isKeyframe) clearHold() else if (hold.isEmpty()) return
         if (hold.size >= HOLD_FRAMES || heldBytes + length > HOLD_BYTES) {
             clearHold()
+            waitingForKeyframe = true // a keyframe may already be in the codec, with its deltas now gone
             if (!header.isKeyframe) return
         }
         hold.add(Held(header, payload.copyOf(length)))
@@ -216,7 +227,6 @@ class HevcDecoder : VideoSink {
             c.configure(format, s, null, 0)
             c.start()
             codec = c
-            drain() // nothing yet: buffers arrive in onInputBufferAvailable, which drains the hold
             nalLength = p.nalUnitHeaderLength.coerceIn(1, 4)
             waitingForKeyframe = true
             Log.i(TAG, "video: configured ${size.width}x${size.height} on ${choice.name}${if (choice.lowLatency) ", low latency" else ""}")
@@ -232,6 +242,8 @@ class HevcDecoder : VideoSink {
     private fun release() {
         val c = codec ?: return
         codec = null
+        waitingForKeyframe = true // a new codec always starts waiting
+        if (hold.isNotEmpty() && !hold[0].header.isKeyframe) clearHold() // its keyframe went to the codec just released
         generation++
         inputs.clear()
         try {
