@@ -30,6 +30,7 @@ printf '0 756 474\n' > "$work/pointer.path"
 start_host() {
     local name="$1"
     shift
+    local flags=" $* "
     mkdir -m 700 "$work/$name"
     SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 SILL_TEST_INPUT_LOG=1 \
         SILL_TEST_POINTER_PATH="$work/pointer.path" SILL_TEST_REMOTE_DIR="$work/$name" \
@@ -44,6 +45,14 @@ start_host() {
     link="$(grep -o 'sill://pair?[^ ]*' "$work/$name.log" | head -1)"
     remote_port="$(grep -o 'Remote access: listening on port [0-9]*' "$work/$name.log" | grep -o '[0-9]*$' || true)"
     home_port="$(lsof -nP -a -p "$host_pid" -iTCP -sTCP:LISTEN | awk 'NR>1 {sub(/.*:/, "", $9); print $9}' | grep -vx "${remote_port:-none}" | head -1)"
+    local problem=""
+    [ -n "$code" ] || problem="no pairing code"
+    [ -n "$home_port" ] || problem="no home door port"
+    if [[ "$flags" == *" --remote "* ]]; then
+        [ -n "$remote_port" ] || problem="no remote door port"
+        [ -n "$link" ] || problem="no pairing link"
+    fi
+    if [ -n "$problem" ]; then echo "FAIL: host $name: $problem"; cat "$work/$name.log"; exit 1; fi
     echo "  host $name: home door $home_port${remote_port:+, remote door $remote_port}"
 }
 
@@ -68,7 +77,11 @@ echo "1. Home door: the ask, the code, a session"
 start_host home
 "$cli" pair-code "127.0.0.1:$home_port" "$code" --state "$work/device-home" | tee "$work/pair-home.out"
 check "$work/pair-home.out" '^PAIRED ' "paired with the code"
+# The CLI exits non-zero unless the numeric gates pass (frames, pongs, settings...); pipefail stops here.
 "$cli" session "127.0.0.1:$home_port" --state "$work/device-home" --seconds 8 | tee "$work/session-home.out"
+check "$work/session-home.out" '^CONNECTED ' "the session connected"
+check "$work/session-home.out" '^WINDOWLIST ' "a window list arrived"
+check "$work/session-home.out" '^TAPPED ' "the tap was sent"
 check "$work/session-home.out" '^SUMMARY ' "the session ran"
 check "$work/home.log" 'Test input: left mouse down' "the tap reached the host (logged, never posted)"
 stop_host
@@ -77,7 +90,11 @@ echo "2. Remote door: the sill://pair link, a session"
 start_host remote --remote
 "$cli" pair-link "$link" --state "$work/device-remote" | tee "$work/pair-remote.out"
 check "$work/pair-remote.out" '^PAIRED ' "paired with the link"
+# Same: the CLI exit status carries the numeric gates.
 "$cli" session "127.0.0.1:$remote_port" --state "$work/device-remote" --seconds 8 | tee "$work/session-remote.out"
+check "$work/session-remote.out" '^CONNECTED ' "the session connected"
+check "$work/session-remote.out" '^WINDOWLIST ' "a window list arrived"
+check "$work/session-remote.out" '^TAPPED ' "the tap was sent"
 check "$work/session-remote.out" '^SUMMARY ' "the remote session ran"
 check "$work/session-remote.out" '^MACINFO verified=true' "kind 18 verified against the session's own key"
 stop_host
