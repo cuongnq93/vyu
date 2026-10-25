@@ -14,13 +14,14 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Sill">
         <!-- Folding, unfolding and turning never recreate the activity (spec §3); one instance,
-             whoever starts it. -->
+             whoever starts it. The soft keyboard comes only when asked for (stateHidden: a large
+             screen would otherwise raise it for the focused key view by itself). -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|density|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize|stateHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
