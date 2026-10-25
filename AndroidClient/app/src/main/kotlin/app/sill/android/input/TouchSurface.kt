@@ -12,7 +12,6 @@ import app.sill.protocol.model.InputEvent
 import app.sill.protocol.model.PointerAction
 import app.sill.protocol.model.ScrollPhase
 import app.sill.protocol.video.FrameMapping
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Direct touch on the picture, to the Mac (spec §10): TouchGestures decides what the fingers do,
@@ -137,11 +136,14 @@ fun Modifier.macTouch(sender: TouchSender, coast: () -> Unit): Modifier = pointe
                 }
                 for (c in event.changes) {
                     val id = c.id.value
+                    // An up that arrives already consumed is Compose's synthetic ACTION_CANCEL (the system took the touch): never a tap or a coast.
+                    val taken = c.isConsumed
                     when {
                         c.changedToDownIgnoreConsumed() -> {
                             sender.touched()
                             sender.act(sender.gestures.down(id, c.position.x, c.position.y, c.uptimeMillis))
                         }
+                        c.changedToUpIgnoreConsumed() && taken -> sender.act(sender.gestures.cancel())
                         c.changedToUpIgnoreConsumed() -> sender.act(sender.gestures.up(id, c.position.x, c.position.y, c.uptimeMillis))
                         c.pressed && c.positionChanged() -> sender.act(sender.gestures.move(id, c.position.x, c.position.y, c.uptimeMillis))
                     }
@@ -152,5 +154,6 @@ fun Modifier.macTouch(sender: TouchSender, coast: () -> Unit): Modifier = pointe
         }
     } finally {
         sender.act(sender.gestures.cancel())
+        sender.touched() // ends a coast still running, so the Mac's momentum phase closes
     }
 }
