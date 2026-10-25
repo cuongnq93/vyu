@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_title">Sill</string>
+    <string name="connect_intro">Stream your Mac’s windows to this device.</string>
+</resources>

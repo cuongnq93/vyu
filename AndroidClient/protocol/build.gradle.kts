@@ -1,16 +1,16 @@
-// The wire protocol, pairing and TLS, as Sources/StreamProtocol has them: plain Kotlin/JVM, so its
-// tests run on the Mac and the Android app uses it as it is.
+// The wire protocol, pairing and TLS, as Sources/StreamProtocol has them, and the client's pure
+// rules: plain Kotlin/JVM, so its tests run on the Mac and the Android app uses it as it is.
 plugins {
-    id("org.jetbrains.kotlin.jvm")
-    id("org.jetbrains.kotlin.plugin.serialization")
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
     `java-library`
 }
 
 kotlin { jvmToolchain(17) }
 
 dependencies {
-    api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-    testImplementation("junit:junit:4.13.2")
+    api(libs.kotlinx.serialization.json)
+    testImplementation(libs.junit)
 }
 
 tasks.test {
