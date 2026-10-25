@@ -30,6 +30,7 @@ class KeystoreCredentials private constructor(
         private const val NOT_BEFORE_MS = 1_767_225_600_000L // 2026-01-01T00:00:00Z
         private const val NOT_AFTER_MS = 253_402_300_799_000L // 9999-12-31T23:59:59Z
 
+        @Synchronized
         fun getOrCreate(): KeystoreCredentials {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
             if (!store.containsAlias(ALIAS)) {
@@ -39,6 +40,8 @@ class KeystoreCredentials private constructor(
                 generator.initialize(
                     KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)
                         .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                        // DIGEST_NONE must stay: Conscrypt may sign TLS 1.3's CertificateVerify as
+                        // NONEwithECDSA over a digest it computed itself.
                         .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_NONE)
                         .setCertificateSubject(X500Principal("CN=${Hex.encode(cn)}"))
                         .setCertificateSerialNumber(BigInteger(64, random).add(BigInteger.ONE))
