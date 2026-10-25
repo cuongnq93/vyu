@@ -49,4 +49,6 @@
     <string name="end_update_version">Update Sill on this device to keep using %1$s. It needs version %2$s or later.</string>
     <string name="end_closed_reconnect">%1$s closed the connection. Sill will reconnect when it can.</string>
     <string name="end_closed">%1$s closed the connection. Connect again to try.</string>
+    <string name="keyboard">Keyboard</string>
+    <string name="keyboard_hide">Hide keyboard</string>
 </resources>

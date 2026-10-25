@@ -80,4 +80,22 @@ wait_log "frames rendered" 20
 wait_log "stream: picture on screen at" 10
 sleep 3
 shot 2-picture
+echo "3. Touch and typing"
+read -r px py pw ph <<< "$(applog | grep -o 'stream: picture on screen at [0-9]*,[0-9]* [0-9]*x[0-9]*' | tail -1 | sed 's/.* at //; s/[,x]/ /g')"
+[ -n "${ph:-}" ] || { echo "FAIL: the app logged no picture position"; exit 1; }
+cx=$((px + pw / 2))
+cy=$((py + ph / 2))
+adb shell input tap "$cx" "$cy"
+sleep 1
+check "$work/home.log" "Test input: left mouse down" "a tap clicked"
+adb shell input swipe "$((cx - pw / 4))" "$cy" "$((cx + pw / 4))" "$cy" 500
+sleep 1
+check "$work/home.log" "Test input: left mouse drag" "a swipe dragged"
+adb shell input swipe "$cx" "$cy" "$cx" "$cy" 900
+sleep 1
+check "$work/home.log" "Test input: right mouse down" "a press held still right-clicked"
+adb shell input text sill
+sleep 1
+check "$work/home.log" "Test input: key" "typed text reached the Mac"
+shot 3-input
 echo "All device checks passed."

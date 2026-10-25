@@ -1,0 +1,115 @@
+package app.sill.android.input
+
+import android.content.Context
+import android.graphics.Rect
+import android.text.InputType
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
+import app.sill.protocol.input.ForwardedKeys
+import app.sill.protocol.input.HidUsage
+import app.sill.protocol.input.TextComposer
+import app.sill.protocol.model.InputEvent
+
+/**
+ * The keyboard's way to the Mac (spec §10): an invisible view that holds focus. The soft keyboard
+ * talks to it through an InputConnection, whose edits TextComposer turns into typed text and
+ * backspaces; a hardware keyboard's keys arrive as key events, which ForwardedKeys sends as keys
+ * (shortcuts, arrows, escape…) or types as text. [send] runs on the main thread.
+ */
+class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Unit) : View(context) {
+    private val composer = TextComposer()
+    private val forwarded = ForwardedKeys()
+    private val imm = context.getSystemService(InputMethodManager::class.java)
+
+    init {
+        isFocusable = true
+        isFocusableInTouchMode = true
+    }
+
+    override fun onCheckIsTextEditor(): Boolean = true
+
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
+        // No suggestions and no full-screen editor: the text goes to the Mac as it is typed.
+        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_ACTION_NONE
+        return object : BaseInputConnection(this, false) {
+            override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
+                send(composer.commit(text.toString()))
+                return true
+            }
+
+            override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
+                send(composer.setComposing(text.toString()))
+                return true
+            }
+
+            override fun finishComposingText(): Boolean {
+                send(composer.finish())
+                return true
+            }
+
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                send(composer.deleteBefore(beforeLength))
+                return true
+            }
+
+            override fun sendKeyEvent(event: KeyEvent): Boolean = this@KeyboardSink.dispatchKeyEvent(event)
+        }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val usage = HidUsage.of(keyCode) ?: return super.onKeyDown(keyCode, event)
+        forwarded.began(usage, HidUsage.modifiers(event.metaState))?.let {
+            send(listOf(it))
+            return true
+        }
+        val text = when (keyCode) {
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "\n"
+            KeyEvent.KEYCODE_TAB -> "\t"
+            KeyEvent.KEYCODE_DEL -> TextComposer.BACKSPACE
+            else -> event.getUnicodeChar(event.metaState)
+                .takeIf { it > 0 && it and KeyCharacterMap.COMBINING_ACCENT == 0 }
+                ?.let { String(Character.toChars(it)) }
+        } ?: return super.onKeyDown(keyCode, event)
+        send(listOf(InputEvent.Text(text)))
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val usage = HidUsage.of(keyCode) ?: return super.onKeyUp(keyCode, event)
+        forwarded.ended(usage)?.let { send(listOf(it)) }
+        return true
+    }
+
+    /**
+     * Focus gone: every key still down on the Mac comes up, as Android sends this view no more key
+     * events. Nothing else on the stream screen takes keys, so the focus comes back here at once (a
+     * tap on the picture must not leave a hardware keyboard typing nowhere).
+     */
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        if (!gainFocus) {
+            send(forwarded.releaseAll())
+            post { if (isAttachedToWindow && !hasFocus()) requestFocus() }
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        send(forwarded.releaseAll())
+        super.onDetachedFromWindow()
+    }
+
+    fun showKeyboard() {
+        requestFocus()
+        imm?.showSoftInput(this, 0)
+    }
+
+    fun hideKeyboard() {
+        imm?.hideSoftInputFromWindow(windowToken, 0)
+    }
+}
