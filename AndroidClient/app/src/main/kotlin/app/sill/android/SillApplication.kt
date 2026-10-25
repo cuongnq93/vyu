@@ -1,6 +1,7 @@
 package app.sill.android
 
 import android.app.Application
+import app.sill.android.discovery.NsdBrowser
 import app.sill.android.identity.DeviceIdentity
 import app.sill.android.session.DeviceInfo
 import app.sill.android.session.StreamClient
@@ -23,7 +24,9 @@ class AppGraph(app: Application) {
     /** Made at the first launch (the keystore can take a second); a new key forgets every saved Mac. */
     val credentials: DeviceCredentials = DeviceIdentity.load(store)
 
+    val browser = NsdBrowser(app)
+
     val decoder = HevcDecoder()
 
-    val client = StreamClient(app, credentials, store, device, decoder)
+    val client = StreamClient(app, credentials, store, device, decoder, browser)
 }

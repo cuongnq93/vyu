@@ -57,6 +57,15 @@ wait_log() {
     exit 1
 }
 
+# wait_quietly PATTERN SECONDS: like wait_log, but says nothing and returns 1 when the pattern never comes.
+wait_quietly() {
+    for _ in $(seq 1 $(($2 * 2))); do
+        if applog | grep -q -- "$1"; then return 0; fi
+        sleep 0.5
+    done
+    return 1
+}
+
 shot() {
     adb exec-out screencap -p > "$shots/$1.png"
     echo "  shot: $shots/$1.png"
@@ -98,4 +107,40 @@ adb shell input text sill
 sleep 1
 check "$work/home.log" "Test input: key" "typed text reached the Mac"
 shot 3-input
+echo "4. Away and back: the session closes in the background and comes back in front"
+adb shell input keyevent KEYCODE_HOME
+wait_log "lifecycle: in the background" 10
+sleep 1
+check "$work/home.log" "Client left" "the host saw the session close"
+adb shell am start -n "$activity" >/dev/null
+wait_log "lifecycle: in front again" 10
+wait_log "session: connected to" 30 2
+
+echo "5. The host restarts: the app dials again by itself"
+old_port="$home_port"
+stop_host
+wait_log "reconnect: dial 1" 15
+HOST_DIR="$work/home" start_host home2
+reverse "$old_port" "$home_port"
+wait_log "session: connected to" 60 3
+check "$work/home2.log" "Client connected" "the restarted host served the session"
+shot 5-reconnected
+
+echo "6. The rows: the test host on this network, tapped (only when the device shares this Mac's Wi-Fi)"
+stop_host
+export SILL_TEST_SERVICE_TYPE=_silltest._tcp
+HOST_DIR="$work/home" start_host rows
+unset SILL_TEST_SERVICE_TYPE
+reverse "$home_port"
+adb shell am force-stop "$app"
+adb logcat -c
+adb shell am start -n "$activity" --es sillServiceType _silltest._tcp --ez sillDialLoopback true --es sillTapRow "Sill test" >/dev/null
+if wait_quietly "nsd: found Sill test" 20; then
+    echo "  ok: the app listed the test host"
+    wait_log "session: dialing" 10
+    wait_log "session: connected to" 30
+    shot 6-row
+else
+    echo "  SKIP: no row in 20 s (is the device on this Mac's Wi-Fi?); the rows were not checked on the device"
+fi
 echo "All device checks passed."

@@ -51,4 +51,14 @@
     <string name="end_closed">%1$s closed the connection. Connect again to try.</string>
     <string name="keyboard">Keyboard</string>
     <string name="keyboard_hide">Hide keyboard</string>
+    <string name="rows_title">Macs on this network</string>
+    <string name="rows_looking">Looking for Macs on this network…</string>
+    <string name="row_paired">Paired</string>
+    <string name="row_not_paired">Not paired</string>
+    <string name="row_open">Open</string>
+    <string name="row_needs_update">Update Sill on the Mac</string>
+    <string name="status_needs_update">Update Sill on %1$s to connect from this device.</string>
+    <string name="reconnect_line">Reconnecting to %1$s…</string>
+    <string name="reconnect_quiet">%1$s isn’t answering. It may be asleep. Sill keeps trying.</string>
+    <string name="reconnect_stopped">Stopped trying to reach %1$s. Connect again to try.</string>
 </resources>

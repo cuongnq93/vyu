@@ -26,6 +26,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val hooks = TestHooks.from(intent)
         val client = graph.client
+        if (hooks.serviceType != null || hooks.dialLoopback || hooks.tapRow != null) {
+            client.useTestHooks(hooks.serviceType, hooks.dialLoopback, hooks.tapRow)
+        }
         setContent {
             SillTheme {
                 val state by client.state.collectAsStateWithLifecycle()
@@ -36,6 +39,17 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (savedInstanceState == null) hooks.connect?.let(client::connectAddress)
+    }
+
+    // Folding, unfolding and turning do not recreate the activity (configChanges), so these are the app leaving and coming back.
+    override fun onStart() {
+        super.onStart()
+        graph.client.onForeground()
+    }
+
+    override fun onStop() {
+        graph.client.onBackground()
+        super.onStop()
     }
 }
 

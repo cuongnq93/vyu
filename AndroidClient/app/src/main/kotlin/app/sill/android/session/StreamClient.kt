@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import app.sill.android.R
 import app.sill.android.TAG
+import app.sill.android.discovery.NsdBrowser
 import app.sill.protocol.Outcome
 import app.sill.protocol.client.ClosedAfterHandshakeException
 import app.sill.protocol.client.LinkSecond
@@ -25,10 +26,15 @@ import app.sill.protocol.model.WireJson
 import app.sill.protocol.pairing.AddressParser
 import app.sill.protocol.pairing.Base64Url
 import app.sill.protocol.pairing.PairingCode
+import app.sill.protocol.pairing.RecognitionTag
 import app.sill.protocol.pairing.SafeText
 import app.sill.protocol.policy.AutoDesktop
+import app.sill.protocol.policy.FoundRow
 import app.sill.protocol.policy.GoodbyePolicy
+import app.sill.protocol.policy.ReconnectPolicy
 import app.sill.protocol.policy.RefusalSuspicion
+import app.sill.protocol.policy.RowLabel
+import app.sill.protocol.policy.RowPolicy
 import app.sill.protocol.saved.SavedMac
 import app.sill.protocol.saved.SavedMacs
 import app.sill.protocol.saved.SavedMacsFile
@@ -57,10 +63,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The app's one connection to a Mac, for the life of the process (spec §3, §6–§8): it dials, pairs,
- * runs the session and says on [state] what the screens show. Every public function and every change
- * of state runs on the main thread; blocking work runs on Dispatchers.IO; the session's reader thread
- * hands video straight to [video] and posts everything else here.
+ * The app's one connection to a Mac, for the life of the process (spec §3, §6–§8, §12): it finds,
+ * dials, pairs, runs the session, reconnects at home and says on [state] what the screens show.
+ * Every public function and every change of state runs on the main thread; blocking work runs on
+ * Dispatchers.IO; the session's reader thread hands video straight to [video] and posts everything
+ * else here.
  */
 class StreamClient(
     context: Context,
@@ -68,6 +75,7 @@ class StreamClient(
     private val store: SavedMacsFile,
     private val device: DeviceInfo,
     private val video: VideoSink,
+    private val browser: NsdBrowser,
 ) {
     private val res = context.resources
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -106,6 +114,14 @@ class StreamClient(
     /** A Mac showing its code for [target]: the key that answered the ask, which the code's connection pins. */
     private class Asked(val target: Target, val macKey: ByteArray)
 
+    /** The automatic reconnect to one Mac (ReconnectPolicy), while the app is in front. */
+    private class Reconnect(val target: Target) {
+        var dials = 0
+        var lastDialAt = 0L
+        var listed = false
+        var job: Job? = null
+    }
+
     private class NoAnswerException : IOException("no window list within 10 s")
 
     @Volatile private var live: Live? = null
@@ -119,6 +135,27 @@ class StreamClient(
     /** Macs that may no longer know this device: the next connection to one asks first. */
     private val suspected = HashSet<String>()
 
+    private var reconnect: Reconnect? = null
+
+    /** The Mac whose session the background closed (onStop), reconnected in front (onStart). */
+    private var resume: Target? = null
+    private var foreground = false
+    private var found: List<NsdBrowser.Found> = emptyList()
+
+    // TEST ONLY (Sill check, useTestHooks).
+    private var dialLoopback = false
+    private var tapRowHook: String? = null
+
+    init {
+        scope.launch {
+            browser.found.collect { list ->
+                found = list
+                refreshRows()
+                rowsChanged()
+            }
+        }
+    }
+
     // The screens call these, on the main thread.
 
     /** "Connect by address": host[:port], always TLS (spec §6). An address a saved Mac was last reached at opens its session pinned. */
@@ -128,6 +165,7 @@ class StreamClient(
             is Outcome.Err -> return status(res.getString(R.string.status_bad_address))
         }
         val port = parsed.port ?: DEFAULT_PORT
+        stopReconnect()
         cancelPairing(quietly = true)
         status(res.getString(R.string.status_connecting, parsed.host))
         scope.launch {
@@ -145,6 +183,28 @@ class StreamClient(
             } else {
                 ask(Target(address, label, mac?.name ?: parsed.host, mac, mac?.fingerprintBytes))
             }
+        }
+    }
+
+    /** A row of the Macs on this network (spec §6–§7): a paired Mac's session, an ask, an open door's session, or why not. */
+    fun tapRow(key: String) {
+        val f = found.firstOrNull { it.name == key } ?: return
+        stopReconnect()
+        cancelPairing(quietly = true)
+        val address = dialAddress(f)
+        val label = hostPort(address.address.hostAddress ?: f.name, address.port)
+        when (val l = RowPolicy.label(FoundRow(f.name, f.txt), saved)) {
+            is RowLabel.Paired -> {
+                val mac = l.mac
+                if (mac.macID in suspected) {
+                    ask(Target(address, label, f.name, mac, mac.fingerprintBytes, f.name))
+                } else {
+                    open(Target(address, label, mac.name, mac, mac.fingerprintBytes, f.name))
+                }
+            }
+            is RowLabel.NotPaired -> ask(Target(address, label, f.name, l.revoked, l.revoked?.fingerprintBytes, f.name))
+            RowLabel.Open -> open(Target(address, label, f.name, null, null, f.name))
+            RowLabel.NeedsUpdate -> status(res.getString(R.string.status_needs_update, f.name))
         }
     }
 
@@ -190,9 +250,43 @@ class StreamClient(
     /** Disconnect: no word to the Mac, and no reconnect. */
     fun disconnect() {
         val name = _state.value.stream?.macName
+        stopReconnect()
         stopLive()
         Log.i(TAG, "session: disconnected by this device")
         toConnect(name?.let { res.getString(R.string.status_disconnected, it) })
+    }
+
+    /** The activity is in front (onStart): a session the background closed comes back (spec §8). */
+    fun onForeground() {
+        foreground = true
+        val t = resume
+        resume = null
+        if (t != null) {
+            Log.i(TAG, "lifecycle: in front again; reconnecting to ${t.name}")
+            startReconnect(t, 0)
+        } else {
+            updateBrowsing()
+        }
+    }
+
+    /** The activity left the screen (onStop): the session closes without a word, and nothing dials until it is back. */
+    fun onBackground() {
+        foreground = false
+        val t = live?.target ?: reconnect?.target
+        if (t != null) {
+            if (_state.value.stream != null) resume = t else status(null)
+            stopReconnect()
+            stopLive()
+            Log.i(TAG, "lifecycle: in the background; the session is closed")
+        }
+        updateBrowsing()
+    }
+
+    /** TEST ONLY (Sill check): browse another service type, dial rows on this device's loopback (adb reverse), tap a row once it is listed. */
+    fun useTestHooks(serviceType: String?, dialLoopback: Boolean, tapRow: String?) {
+        serviceType?.let { browser.serviceType = it }
+        this.dialLoopback = dialLoopback
+        tapRowHook = tapRow
     }
 
     // Pairing (spec §7).
@@ -302,11 +396,12 @@ class StreamClient(
 
     // The session (spec §8).
 
-    private fun open(target: Target) {
+    /** [reconnecting]: a reconnect's dial, under the stream screen's line rather than the connect screen's status. */
+    private fun open(target: Target, reconnecting: Boolean = false) {
         stopLive()
         val l = Live(target)
         live = l
-        status(res.getString(R.string.status_connecting, target.name))
+        if (!reconnecting) status(res.getString(R.string.status_connecting, target.name))
         Log.i(TAG, "session: dialing ${target.name} at ${target.label}")
         scope.launch {
             val opened = withContext(Dispatchers.IO) {
@@ -379,6 +474,11 @@ class StreamClient(
                 ),
             )
         }
+        // Connected: the reconnect is over, and the browser rests while the stream shows.
+        if (first) {
+            stopReconnect()
+            updateBrowsing()
+        }
         scheduleDesktop(l, list.active, previous)
     }
 
@@ -441,21 +541,37 @@ class StreamClient(
         val connected = l.windowList != null
         val why = error?.let { "${it::class.simpleName}: ${it.message}" } ?: l.goodbye?.let { "goodbye ${it.reason}" } ?: "closed by the Mac"
         Log.i(TAG, "session: ended ($why)")
-        if (error is PinMismatchException) return toConnect(res.getString(R.string.status_not_that_mac, t.name))
-        // A saved Mac that closes right after a pinned handshake may no longer know this device: twice in a row says so.
+        val r = reconnect
+        if (error is PinMismatchException) {
+            stopReconnect()
+            return toConnect(res.getString(R.string.status_not_that_mac, t.name))
+        }
         val dropped = !connected && l.goodbye == null && t.mac != null &&
             (error is ClosedAfterHandshakeException || (l.session != null && error !is NoAnswerException))
         if (dropped) {
-            if (!suspicion.dropped()) return open(t)
-            suspected.add(t.mac.macID)
-            return toConnect(res.getString(R.string.status_may_not_know, t.name))
+            if (suspicion.dropped()) {
+                stopReconnect()
+                suspected.add(t.mac.macID)
+                return toConnect(res.getString(R.string.status_may_not_know, t.name))
+            }
+            return if (r != null) dialFailed(r) else open(t)
         }
         if (!connected && l.goodbye == null) {
+            if (r != null) return dialFailed(r)
             return toConnect(res.getString(if (error is NoAnswerException) R.string.status_no_answer else R.string.status_unreachable, t.name))
         }
         val outcome = GoodbyePolicy.outcome(l.goodbye, saved = t.mac != null)
         t.mac?.let { mac -> if (outcome.revoke) save(saved.updated(mac.macID) { it.copy(revoked = true) }) }
-        toConnect(outcome.message ?: goodbyeWords(outcome, _state.value.stream?.macName ?: t.name))
+        val words = outcome.message ?: goodbyeWords(outcome, _state.value.stream?.macName ?: t.name)
+        if (outcome.reconnect) {
+            // A goodbye before the first window list on a reconnect's dial (busy, a notice that asks to come back)
+            // continues the reconnect's schedule; starting it over would dial again at once, every time.
+            if (!connected && r != null) return dialFailed(r)
+            // The plain loss says "Reconnecting…"; a goodbye's own words stay over the picture.
+            return startReconnect(t, outcome.firstDialDelayMs, if (outcome.words == GoodbyePolicy.Words.DISCONNECTED) null else words)
+        }
+        stopReconnect()
+        toConnect(words)
     }
 
     private fun goodbyeWords(o: GoodbyePolicy.Outcome, mac: String): String = when (o.words) {
@@ -480,8 +596,123 @@ class StreamClient(
         video.reset()
     }
 
+    // Reconnect (spec §12, ReconnectPolicy).
+
+    private fun startReconnect(target: Target, firstDelayMs: Long, line: String? = null) {
+        stopReconnect()
+        val r = Reconnect(target)
+        reconnect = r
+        r.listed = found.any { sameMac(it, target) }
+        Log.i(TAG, "reconnect: to ${target.name}")
+        val words = line ?: res.getString(R.string.reconnect_line, target.name)
+        _state.update { s -> s.copy(status = null, pairing = null, stream = (s.stream ?: StreamUi(target.name)).copy(reconnectLine = words)) }
+        updateBrowsing()
+        if (foreground) scheduleDial(r, firstDelayMs)
+    }
+
+    private fun scheduleDial(r: Reconnect, delayMs: Long) {
+        r.job?.cancel()
+        r.job = scope.launch {
+            delay(delayMs)
+            reconnectDial(r)
+        }
+    }
+
+    private fun reconnectDial(r: Reconnect) {
+        if (reconnect !== r || live != null || !foreground) return
+        val target = currentTarget(r.target)
+        r.dials++
+        r.lastDialAt = SystemClock.elapsedRealtime()
+        Log.i(TAG, "reconnect: dial ${r.dials} to ${target.name} at ${target.label}")
+        open(target, reconnecting = true)
+    }
+
+    /** A reconnect dial that did not connect: the next one, or the end. */
+    private fun dialFailed(r: Reconnect) {
+        if (reconnect !== r) return
+        val name = r.target.name
+        when (ReconnectPolicy.line(r.dials)) {
+            ReconnectPolicy.Line.STOPPED -> return stoppedTrying(r)
+            ReconnectPolicy.Line.QUIET -> reconnectLine(res.getString(R.string.reconnect_quiet, name))
+            ReconnectPolicy.Line.RECONNECTING -> reconnectLine(res.getString(R.string.reconnect_line, name))
+        }
+        val wait = ReconnectPolicy.delayAfter(r.dials) ?: return stoppedTrying(r)
+        if (foreground) scheduleDial(r, maxOf(0L, r.lastDialAt + wait - SystemClock.elapsedRealtime()))
+    }
+
+    private fun stoppedTrying(r: Reconnect) {
+        stopReconnect()
+        Log.i(TAG, "reconnect: stopped after ${r.dials} dials")
+        toConnect(res.getString(R.string.reconnect_stopped, r.target.name))
+    }
+
+    private fun stopReconnect() {
+        reconnect?.job?.cancel()
+        reconnect = null
+    }
+
+    private fun reconnectLine(words: String) {
+        _state.update { s -> s.stream?.let { s.copy(stream = it.copy(reconnectLine = words)) } ?: s }
+    }
+
+    /** Where the reconnect dials now: the Mac's row while this network lists it, else where it was reached last. */
+    private fun currentTarget(t: Target): Target {
+        val row = found.firstOrNull { sameMac(it, t) } ?: return t
+        val address = dialAddress(row)
+        return t.copy(address = address, label = hostPort(address.address.hostAddress ?: row.name, address.port), rowName = row.name)
+    }
+
+    /** A row of [t]'s Mac: a saved Mac's by its tag, an unsaved one by its row's name. */
+    private fun sameMac(f: NsdBrowser.Found, t: Target): Boolean {
+        val mac = t.mac ?: return f.name == t.rowName
+        val tag = f.txt[RecognitionTag.TXT_KEY] ?: return false
+        return mac.matchesTag(tag)
+    }
+
+    // Rows (spec §6).
+
+    private fun refreshRows() {
+        _state.update { it.copy(rows = found.map(::rowUi)) }
+    }
+
+    private fun rowUi(f: NsdBrowser.Found): RowUi {
+        val word = when (RowPolicy.label(FoundRow(f.name, f.txt), saved)) {
+            is RowLabel.Paired -> R.string.row_paired
+            is RowLabel.NotPaired -> R.string.row_not_paired
+            RowLabel.Open -> R.string.row_open
+            RowLabel.NeedsUpdate -> R.string.row_needs_update
+        }
+        return RowUi(key = f.name, name = f.name, word = res.getString(word))
+    }
+
+    /** The rows changed: a reconnect whose Mac is listed again dials now; Sill check taps its row. */
+    private fun rowsChanged() {
+        val r = reconnect
+        if (r != null) {
+            val listed = found.any { sameMac(it, r.target) }
+            if (listed && !r.listed && live == null && foreground) {
+                Log.i(TAG, "reconnect: ${r.target.name} is listed again")
+                scheduleDial(r, 0)
+            }
+            r.listed = listed
+        }
+        val prefix = tapRowHook ?: return
+        val row = found.firstOrNull { it.name.startsWith(prefix) } ?: return
+        tapRowHook = null
+        tapRow(row.name)
+    }
+
+    private fun dialAddress(f: NsdBrowser.Found): InetSocketAddress =
+        if (dialLoopback) InetSocketAddress(InetAddress.getLoopbackAddress(), f.port) else InetSocketAddress(f.host, f.port)
+
+    /** The browser runs while the connect screen shows or a reconnect waits, and only in front. */
+    private fun updateBrowsing() {
+        if (foreground && (_state.value.stream == null || reconnect != null)) browser.start() else browser.stop()
+    }
+
     private fun toConnect(words: String?) {
         _state.update { UiState(rows = it.rows, status = words) }
+        updateBrowsing()
     }
 
     private fun status(words: String?) {
@@ -490,6 +721,7 @@ class StreamClient(
 
     private fun save(macs: SavedMacs) {
         saved = macs
+        refreshRows()
         scope.launch(storeQueue) {
             try {
                 store.save(macs)

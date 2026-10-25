@@ -1,6 +1,8 @@
 package app.sill.android.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -10,6 +12,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -19,16 +22,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.sill.android.R
+import app.sill.android.session.RowUi
 import app.sill.android.session.StreamClient
 import app.sill.android.session.UiState
 
-/** The connect screen (spec §11): the status line, the Macs on this network (Task 10), and an address to connect to. */
+/** The connect screen (spec §11): the status line, the Macs on this network, and an address to connect to. */
 @Composable
 fun ConnectScreen(state: UiState, client: StreamClient) {
     var address by rememberSaveable { mutableStateOf("") }
@@ -39,6 +45,15 @@ fun ConnectScreen(state: UiState, client: StreamClient) {
         ) {
             Text(stringResource(R.string.app_title), style = MaterialTheme.typography.displaySmall)
             Text(state.status ?: stringResource(R.string.connect_intro), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.rows_title), Modifier.padding(top = 32.dp), style = MaterialTheme.typography.titleMedium)
+            if (state.rows.isEmpty()) {
+                Text(
+                    stringResource(R.string.rows_looking), Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                for (row in state.rows) MacRow(row) { client.tapRow(row.key) }
+            }
             Text(stringResource(R.string.connect_by_address), Modifier.padding(top = 32.dp), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
                 value = address,
@@ -55,4 +70,13 @@ fun ConnectScreen(state: UiState, client: StreamClient) {
             }
         }
     }
+}
+
+@Composable
+private fun MacRow(row: RowUi, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(row.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(row.word, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    HorizontalDivider()
 }
