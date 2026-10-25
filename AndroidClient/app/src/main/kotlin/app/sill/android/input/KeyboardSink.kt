@@ -13,17 +13,20 @@ import android.view.inputmethod.InputMethodManager
 import app.sill.protocol.input.ForwardedKeys
 import app.sill.protocol.input.HidUsage
 import app.sill.protocol.input.TextComposer
+import app.sill.protocol.input.UnmappedKeys
 import app.sill.protocol.model.InputEvent
 
 /**
  * The keyboard's way to the Mac (spec §10): an invisible view that holds focus. The soft keyboard
  * talks to it through an InputConnection, whose edits TextComposer turns into typed text and
  * backspaces; a hardware keyboard's keys arrive as key events, which ForwardedKeys sends as keys
- * (shortcuts, arrows, escape…) or types as text. [send] runs on the main thread.
+ * (shortcuts, arrows, escape…) or types as text, and a key with no HID usage (the numeric keypad's
+ * digits and operators, +, *…) UnmappedKeys types as its character. [send] runs on the main thread.
  */
 class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Unit) : View(context) {
     private val composer = TextComposer()
     private val forwarded = ForwardedKeys()
+    private val unmapped = UnmappedKeys()
     private val imm = context.getSystemService(InputMethodManager::class.java)
 
     init {
@@ -63,7 +66,13 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        val usage = HidUsage.of(keyCode) ?: return super.onKeyDown(keyCode, event)
+        val usage = HidUsage.of(keyCode)
+        if (usage == null) {
+            val text = unmapped.began(keyCode, event.getUnicodeChar(event.metaState), HidUsage.modifiers(event.metaState))
+                ?: return super.onKeyDown(keyCode, event)
+            send(listOf(InputEvent.Text(text)))
+            return true
+        }
         forwarded.began(usage, HidUsage.modifiers(event.metaState))?.let {
             send(listOf(it))
             return true
@@ -81,7 +90,8 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        val usage = HidUsage.of(keyCode) ?: return super.onKeyUp(keyCode, event)
+        // An unmapped key's up is taken only when its down was typed.
+        val usage = HidUsage.of(keyCode) ?: return unmapped.ended(keyCode) || super.onKeyUp(keyCode, event)
         forwarded.ended(usage)?.let { send(listOf(it)) }
         return true
     }

@@ -3,12 +3,14 @@ package app.sill.protocol
 import app.sill.protocol.input.ForwardedKeys
 import app.sill.protocol.input.HidUsage
 import app.sill.protocol.input.KeyChord
+import app.sill.protocol.input.UnmappedKeys
 import app.sill.protocol.model.InputEvent.Key
 import app.sill.protocol.model.KeyModifiers.COMMAND
 import app.sill.protocol.model.KeyModifiers.CONTROL
 import app.sill.protocol.model.KeyModifiers.OPTION
 import app.sill.protocol.model.KeyModifiers.SHIFT
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -69,5 +71,34 @@ class KeysTest {
         assertEquals(0L, HidUsage.modifiers(0))
         assertEquals(SHIFT or COMMAND, HidUsage.modifiers(0x1 or 0x10000))
         assertEquals(CONTROL or OPTION, HidUsage.modifiers(0x1000 or 0x2))
+    }
+
+    @Test fun anUnmappedKeyTypesItsCharacterAndTakesItsUp() {
+        val u = UnmappedKeys()
+        val numpad7 = 151 // KEYCODE_NUMPAD_7, Num Lock on
+        assertEquals("7", u.began(numpad7, '7'.code, 0))
+        assertEquals("+", u.began(81, '+'.code, SHIFT)) // KEYCODE_PLUS
+        assertTrue(u.ended(numpad7))
+        assertTrue(u.ended(81))
+        assertFalse(u.ended(numpad7))
+    }
+
+    @Test fun anUnmappedKeyWithoutACharacterOrWithAShortcutModifierIsLeftToTheSystem() {
+        val u = UnmappedKeys()
+        assertNull(u.began(151, 0, 0)) // the keypad's 7 with Num Lock off: the system sends End
+        assertFalse(u.ended(151))
+        assertNull(u.began(157, '+'.code, COMMAND)) // ⌘ and the keypad's +
+        assertNull(u.began(157, '+'.code, CONTROL))
+        assertNull(u.began(157, '+'.code, OPTION))
+        assertFalse(u.ended(157))
+        assertNull(u.began(1, Int.MIN_VALUE or '`'.code, 0)) // a dead key (KeyCharacterMap.COMBINING_ACCENT)
+        assertFalse(u.ended(1))
+    }
+
+    @Test fun anUnmappedKeyRemembersOnlyItsLastDown() {
+        val u = UnmappedKeys()
+        assertEquals("*", u.began(155, '*'.code, 0)) // KEYCODE_NUMPAD_MULTIPLY
+        assertNull(u.began(155, '*'.code, COMMAND)) // pressed again with ⌘, the up never came
+        assertFalse(u.ended(155))
     }
 }

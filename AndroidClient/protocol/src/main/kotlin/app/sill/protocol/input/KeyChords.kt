@@ -104,3 +104,26 @@ class ForwardedKeys {
                 (usage in SHIFTED_KEY_USAGES && modifiers and KeyModifiers.SHIFT != 0L)
     }
 }
+
+/**
+ * A hardware key HidUsage has no usage for (the numeric keypad's digits and operators, +, *, #, @…):
+ * typed as the character it makes, when it makes one and no ⌃, ⌥ or ⌘ is held (a shortcut sent as a
+ * bare character would type it). Only a key whose down was typed has its up taken; any other is left
+ * to the system, which may send a fallback key (the keypad's End with Num Lock off).
+ */
+class UnmappedKeys {
+    private val typed = HashSet<Int>()
+
+    /** [keyCode] pressed, making [unicodeChar] (KeyEvent.getUnicodeChar: 0 for none, negative for a dead key): the text it types, or null. */
+    fun began(keyCode: Int, unicodeChar: Int, modifiers: Long): String? {
+        if (unicodeChar <= 0 || !Character.isValidCodePoint(unicodeChar) || modifiers and ModifierKeys.SHORTCUT_MAKERS != 0L) {
+            typed.remove(keyCode)
+            return null
+        }
+        typed.add(keyCode)
+        return String(Character.toChars(unicodeChar))
+    }
+
+    /** [keyCode] released: whether its down was typed, so its up is taken too. */
+    fun ended(keyCode: Int): Boolean = typed.remove(keyCode)
+}
