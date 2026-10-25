@@ -45,7 +45,10 @@ object SillTls {
      * Connects and shakes hands. Throws [PinMismatchException] when [pin] refused the key that
      * answered, another IOException for anything else. With TLS 1.3 the Mac judges this device's
      * key after the handshake is done here: its refusal comes at the first read
-     * ([peerRefusedOurKey]).
+     * ([peerRefusedOurKey]). A Mac refusing this device's key may also surface as a SocketException
+     * (broken pipe or reset) during the handshake when it closes promptly; that is not classified as
+     * a refusal here (callers treat it as a lost connection; the session layer tries an unpaired key
+     * against a real Sill host later).
      */
     fun connect(
         host: String,

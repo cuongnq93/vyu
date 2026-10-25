@@ -94,6 +94,8 @@ class TlsTest {
             mac.acceptOnce { s -> MessageReader(s.inputStream).next() }
             val error = runCatching {
                 SillTls.connect("127.0.0.1", mac.port, SillTls.SESSION_ALPN, device, pin = mac.credentials.fingerprint).use { c ->
+                    c.output.write(StreamMessage.serialize(Kind.HELLO, "{}".toByteArray()))
+                    c.output.flush()
                     MessageReader(c.input).next()
                 }
             }.exceptionOrNull()
