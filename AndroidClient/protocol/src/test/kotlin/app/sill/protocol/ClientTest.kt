@@ -1,0 +1,173 @@
+package app.sill.protocol
+
+import app.sill.protocol.client.PairingClient
+import app.sill.protocol.client.SessionConnection
+import app.sill.protocol.model.Hello
+import app.sill.protocol.model.PairRequest
+import app.sill.protocol.model.PairResult
+import app.sill.protocol.model.StreamSource
+import app.sill.protocol.model.WindowList
+import app.sill.protocol.model.WireJson
+import app.sill.protocol.pairing.Base64Url
+import app.sill.protocol.pairing.MacId
+import app.sill.protocol.pairing.PairingCode
+import app.sill.protocol.pairing.PairingProof
+import app.sill.protocol.pairing.Spki
+import app.sill.protocol.tls.PinMismatchException
+import app.sill.protocol.tls.SoftwareCredentials
+import app.sill.protocol.wire.Kind
+import app.sill.protocol.wire.MessageReader
+import app.sill.protocol.wire.StreamMessage
+import java.util.concurrent.atomic.AtomicReference
+import javax.net.ssl.SSLSocket
+import kotlin.random.Random
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ClientTest {
+    private val device = SoftwareCredentials.generate()
+    private val client = PairingClient(device, "Test Fold", "SM-TEST")
+    private val recognitionKey = Random.nextBytes(32)
+
+    /** A code whose check digit is right. */
+    private val code: String = run {
+        val digits = List(11) { Random.nextInt(10) }
+        (digits + PairingCode.checkDigit(digits)).joinToString("")
+    }
+
+    /** The Mac's side of one pairing connection: reads kind 19, answers with [answer]. */
+    private fun TestMacServer.answerOnce(seen: AtomicReference<PairRequest>? = null, answer: (PairRequest, ByteArray, ByteArray) -> PairResult) =
+        acceptOnce { s: SSLSocket ->
+            assertEquals("sill-pair/1", s.applicationProtocol)
+            val m = MessageReader(s.inputStream).next()!!
+            assertEquals(Kind.PAIR_REQUEST, m.header.kind)
+            assertTrue(m.payload.size <= StreamMessage.MAX_PAIRING_PAYLOAD)
+            val request = WireJson.decode<PairRequest>(m.payload)!!
+            seen?.set(request)
+            val deviceFp = Spki.fingerprint(s.session.peerCertificates[0].publicKey)!!
+            s.outputStream.write(StreamMessage.serialize(Kind.PAIR_RESULT, WireJson.encode(answer(request, credentials.fingerprint, deviceFp))))
+            s.outputStream.flush()
+        }
+
+    private fun TestMacServer.okFor(key: ByteArray, macFp: ByteArray, deviceFp: ByteArray) = PairResult(
+        ok = true, proof = Base64Url.encode(PairingProof.macProof(key, macFp, deviceFp)), macID = MacId.make(macFp),
+        name = "Mac\nmini", recognitionKey = Base64Url.encode(recognitionKey),
+    )
+
+    @Test fun anAskIsOneRequestAndComesBackWithTheKeyThatAnswered() {
+        TestMacServer().use { mac ->
+            val seen = AtomicReference<PairRequest>()
+            mac.answerOnce(seen) { _, _, _ -> PairResult(ok = false, reason = PairResult.SHOWN) }
+            val answer = client.ask("127.0.0.1", mac.port)
+            assertTrue(answer is PairingClient.Answer.Refused)
+            assertEquals(PairResult.SHOWN, (answer as PairingClient.Answer.Refused).reason)
+            assertArrayEquals(mac.credentials.fingerprint, answer.macFingerprint)
+            assertEquals(PairRequest(method = "ask", proof = "", name = "Test Fold", model = "SM-TEST"), seen.get())
+        }
+    }
+
+    @Test fun aCodePairingSendsTheDeviceProofAndChecksTheMacs() {
+        TestMacServer().use { mac ->
+            val seen = AtomicReference<PairRequest>()
+            mac.answerOnce(seen) { _, macFp, deviceFp -> mac.okFor(PairingProof.codeKey(code, macFp)!!, macFp, deviceFp) }
+            val answer = client.pairWithCode("127.0.0.1", mac.port, mac.credentials.fingerprint, code) as PairingClient.Answer.Paired
+            assertEquals(MacId.make(mac.credentials.fingerprint), answer.macID)
+            assertEquals("Mac mini", answer.name)
+            assertArrayEquals(recognitionKey, answer.recognitionKey)
+            val key = PairingProof.codeKey(code, mac.credentials.fingerprint)!!
+            assertEquals(Base64Url.encode(PairingProof.deviceProof(key, device.fingerprint, mac.credentials.fingerprint)), seen.get().proof)
+            assertEquals("code", seen.get().method)
+        }
+    }
+
+    @Test fun aTypedPairingWithoutAPinDerivesTheKeyFromTheKeyThatAnswered() {
+        TestMacServer().use { mac ->
+            mac.answerOnce { _, macFp, deviceFp -> mac.okFor(PairingProof.codeKey(code, macFp)!!, macFp, deviceFp) }
+            assertTrue(client.pairWithCode("127.0.0.1", mac.port, null, code) is PairingClient.Answer.Paired)
+        }
+    }
+
+    @Test fun aQrPairingUsesTheSecret() {
+        TestMacServer().use { mac ->
+            val secret = Random.nextBytes(16)
+            mac.answerOnce { request, macFp, deviceFp ->
+                assertEquals("qr", request.method)
+                mac.okFor(PairingProof.qrKey(secret), macFp, deviceFp)
+            }
+            assertTrue(client.pairWithSecret("127.0.0.1", mac.port, mac.credentials.fingerprint, secret) is PairingClient.Answer.Paired)
+        }
+    }
+
+    @Test fun aWrongMacProofSavesNothing() {
+        TestMacServer().use { mac ->
+            mac.answerOnce { _, macFp, deviceFp -> mac.okFor(Random.nextBytes(32), macFp, deviceFp) }
+            assertTrue(client.pairWithCode("127.0.0.1", mac.port, mac.credentials.fingerprint, code) is PairingClient.Answer.Invalid)
+        }
+    }
+
+    @Test fun aMacIdThatIsNotItsKeysIsRefused() {
+        TestMacServer().use { mac ->
+            mac.answerOnce { _, macFp, deviceFp -> mac.okFor(PairingProof.codeKey(code, macFp)!!, macFp, deviceFp).copy(macID = "0000000000000000") }
+            assertTrue(client.pairWithCode("127.0.0.1", mac.port, mac.credentials.fingerprint, code) is PairingClient.Answer.Invalid)
+        }
+    }
+
+    @Test fun aCablePairingThisDeviceNeverAskedForIsRefused() {
+        TestMacServer().use { mac ->
+            mac.answerOnce { _, macFp, _ -> PairResult(ok = true, macID = MacId.make(macFp), name = "Mac", recognitionKey = Base64Url.encode(recognitionKey), method = PairResult.CABLE) }
+            assertTrue(client.ask("127.0.0.1", mac.port) is PairingClient.Answer.Invalid)
+        }
+    }
+
+    @Test fun aWrongCodeComesBackWithTheTriesLeft() {
+        TestMacServer().use { mac ->
+            mac.answerOnce { _, _, _ -> PairResult(ok = false, reason = PairResult.CODE, triesLeft = 4) }
+            val answer = client.pairWithCode("127.0.0.1", mac.port, mac.credentials.fingerprint, code) as PairingClient.Answer.Refused
+            assertEquals(PairResult.CODE, answer.reason)
+            assertEquals(4, answer.triesLeft)
+        }
+    }
+
+    @Test fun aCodeNeverGoesToAKeyOtherThanTheOneAsked() {
+        TestMacServer().use { mac ->
+            val seen = AtomicReference<PairRequest>()
+            mac.answerOnce(seen) { _, _, _ -> PairResult(ok = false, reason = PairResult.CODE) }
+            assertThrows(PinMismatchException::class.java) {
+                client.pairWithCode("127.0.0.1", mac.port, SoftwareCredentials.generate().fingerprint, code)
+            }
+            assertNull("the Mac received no request", seen.get())
+        }
+    }
+
+    @Test fun aSessionSaysHelloFirst() {
+        TestMacServer().use { mac ->
+            val first = AtomicReference<Kind>()
+            mac.acceptOnce { s ->
+                val m = MessageReader(s.inputStream).next()!!
+                first.set(m.header.kind)
+                s.outputStream.write(StreamMessage.serialize(Kind.WINDOW_LIST, WireJson.encode(WindowList("Mac", emptyList(), StreamSource.None))))
+                s.outputStream.flush()
+            }
+            SessionConnection.open("127.0.0.1", mac.port, device, mac.credentials.fingerprint, Hello("0.1.0", "1", 1, "Test Fold")).use { s ->
+                val list = s.reader.next()!!
+                assertEquals(Kind.WINDOW_LIST, list.header.kind)
+                assertEquals("Mac", WireJson.decode<WindowList>(list.payload)!!.macName)
+                assertArrayEquals(mac.credentials.fingerprint, s.macFingerprint)
+            }
+            assertEquals(Kind.HELLO, first.get())
+        }
+    }
+
+    @Test fun aMessageOverTheDeviceCapIsNeverSent() {
+        TestMacServer().use { mac ->
+            mac.acceptOnce { s -> MessageReader(s.inputStream).next() }
+            SessionConnection.open("127.0.0.1", mac.port, device, mac.credentials.fingerprint, Hello()).use { s ->
+                assertThrows(IllegalArgumentException::class.java) { s.send(Kind.INPUT, ByteArray(StreamMessage.MAX_CLIENT_PAYLOAD + 1)) }
+            }
+        }
+    }
+}
