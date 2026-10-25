@@ -24,9 +24,13 @@ import kotlin.concurrent.thread
 class TestMacServer(
     val credentials: SoftwareCredentials = SoftwareCredentials.generate(),
     private val refuseClients: Boolean = false,
+    private val alpns: Array<String> = arrayOf(SillTls.SESSION_ALPN, SillTls.PAIRING_ALPN),
 ) : Closeable {
     @Volatile var lastClientFingerprint: ByteArray? = null
         private set
+
+    /** Every handshake's SSLSession, in order. */
+    val sessions = java.util.concurrent.CopyOnWriteArrayList<javax.net.ssl.SSLSession>()
 
     @Volatile var failure: Throwable? = null
         private set
@@ -60,7 +64,7 @@ class TestMacServer(
         server = context.serverSocketFactory.createServerSocket(0, 8, InetAddress.getLoopbackAddress()) as SSLServerSocket
         server.enabledProtocols = arrayOf("TLSv1.3")
         server.sslParameters = server.sslParameters.apply {
-            applicationProtocols = arrayOf(SillTls.SESSION_ALPN, SillTls.PAIRING_ALPN)
+            applicationProtocols = alpns
             needClientAuth = true
         }
     }
@@ -69,7 +73,10 @@ class TestMacServer(
     fun acceptOnce(handler: (SSLSocket) -> Unit): Thread = thread(isDaemon = true, name = "test-mac") {
         try {
             (server.accept() as SSLSocket).use { s ->
+                // No ALPN offered: complete the handshake with no protocol chosen, for the client to judge.
+                if (alpns.isEmpty()) s.handshakeApplicationProtocolSelector = java.util.function.BiFunction { _, _ -> "" }
                 s.startHandshake()
+                sessions.add(s.session)
                 handler(s)
             }
         } catch (e: Throwable) {

@@ -8,6 +8,13 @@ import app.sill.protocol.wire.Kind
 import app.sill.protocol.wire.MessageReader
 import app.sill.protocol.wire.StreamMessage
 import java.io.File
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.security.KeyPairGenerator
+import java.security.cert.CertificateException
+import java.security.spec.ECGenParameterSpec
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 import java.nio.file.Files
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -101,6 +108,81 @@ class TlsTest {
             }.exceptionOrNull()
             assertNotNull("the session cannot go on", error)
             assertTrue("$error", SillTls.peerRefusedOurKey(error!!))
+            assertTrue("not a pin failure: $error", generateSequence(error) { it.cause }.none { it is PinMismatchException })
+        }
+    }
+
+    @Test fun twoConnectsAreTwoFullHandshakes() {
+        TestMacServer().use { mac ->
+            repeat(2) {
+                val t = mac.acceptOnce { }
+                SillTls.connect("127.0.0.1", mac.port, SillTls.SESSION_ALPN, device, pin = null).close()
+                t.join(5000)
+            }
+            assertEquals(2, mac.sessions.size)
+            val (a, b) = mac.sessions
+            assertTrue("no resumption", !a.id.contentEquals(b.id) || a.creationTime != b.creationTime)
+            assertTrue("different session ids", !a.id.contentEquals(b.id))
+        }
+    }
+
+    @Test fun aMacOfferingAnotherProtocolIsRefused() {
+        TestMacServer(alpns = emptyArray()).use { mac ->
+            mac.acceptOnce { }
+            val e = runCatching { SillTls.connect("127.0.0.1", mac.port, SillTls.SESSION_ALPN, device, pin = null) }.exceptionOrNull()
+            assertNotNull(e)
+            assertTrue("$e", e is IOException)
+        }
+    }
+
+    @Test fun aCancelDuringAConnectEndsItPromptly() {
+        java.net.ServerSocket(0, 8, java.net.InetAddress.getLoopbackAddress()).use { silent ->
+            val dial = SillTls.Dial()
+            thread { Thread.sleep(300); dial.cancel() }
+            val start = System.nanoTime()
+            assertThrows(IOException::class.java) {
+                dial.connect(InetSocketAddress("127.0.0.1", silent.localPort), SillTls.SESSION_ALPN, device, null, 10_000)
+            }
+            assertTrue("took ${(System.nanoTime() - start) / 1_000_000} ms", System.nanoTime() - start < 2_000_000_000L)
+        }
+    }
+
+    @Test fun aCancelBeforeAConnectThrowsAtOnce() {
+        val dial = SillTls.Dial()
+        dial.cancel()
+        val start = System.nanoTime()
+        assertThrows(IOException::class.java) {
+            dial.connect(InetSocketAddress("127.0.0.1", 9), SillTls.SESSION_ALPN, device, null, 10_000)
+        }
+        assertTrue(System.nanoTime() - start < 500_000_000L)
+    }
+
+    @Test fun anAbortReturnsAtOnceAndEndsABlockedRead() {
+        TestMacServer().use { mac ->
+            mac.acceptOnce { s -> Thread.sleep(3000); s.close() }
+            val c = SillTls.connect("127.0.0.1", mac.port, SillTls.SESSION_ALPN, device, pin = null)
+            val read = AtomicReference<Throwable?>(null)
+            val reader = thread { try { c.input.read(); read.set(IOException("read returned")) } catch (e: Throwable) { read.set(e) } }
+            Thread.sleep(200)
+            val start = System.nanoTime()
+            c.abort()
+            assertTrue(System.nanoTime() - start < 500_000_000L)
+            reader.join(2000)
+            assertTrue("the read ended", !reader.isAlive)
+            assertTrue("${read.get()}", read.get() is IOException && read.get()?.message != "read returned")
+        }
+    }
+
+    @Test fun thePinnedTrustManagerRefusesP384AndRsaKeys() {
+        val trust = app.sill.protocol.tls.PinnedTrustManager(null)
+        val p384 = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp384r1")) }.generateKeyPair()
+        val rsa = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val certs = listOf(
+            TestCerts.selfSigned(p384, "SHA384withECDSA", byteArrayOf(0x2a, 0x86.toByte(), 0x48, 0xce.toByte(), 0x3d, 0x04, 0x03, 0x03), nullParams = false),
+            TestCerts.selfSigned(rsa, "SHA256withRSA", byteArrayOf(0x2a, 0x86.toByte(), 0x48, 0x86.toByte(), 0xf7.toByte(), 0x0d, 0x01, 0x01, 0x0b), nullParams = true),
+        )
+        for (cert in certs) {
+            assertThrows(CertificateException::class.java) { trust.checkServerTrusted(arrayOf(cert), "ECDHE") }
         }
     }
 

@@ -29,26 +29,111 @@ object SillTls {
     const val CONNECT_TIMEOUT_MS = 10_000
 
     /** A connection whose handshake is done. */
-    class TlsConnection(val socket: SSLSocket, val peerFingerprint: ByteArray, val alpn: String?) : Closeable {
+    class TlsConnection(
+        val socket: SSLSocket,
+        val peerFingerprint: ByteArray,
+        val alpn: String?,
+        private val raw: Socket = socket,
+    ) : Closeable {
         val input: InputStream get() = socket.inputStream
         val output: OutputStream get() = socket.outputStream
 
+        /** Sends close_notify (which can block on a stuck peer), then closes. */
         override fun close() {
             try {
                 socket.close()
             } catch (_: IOException) {
             }
         }
+
+        /** Closes the raw socket without a word: never blocks, and a read blocked on it throws. */
+        fun abort() {
+            try {
+                raw.close()
+            } catch (_: IOException) {
+            }
+        }
+    }
+
+    /** The Mac negotiated another protocol than the one asked for. */
+    class AlpnMismatchException(val asked: String, val got: String?) : IOException("asked for $asked, the Mac chose ${got ?: "none"}")
+
+    /** One cancellable connect. */
+    class Dial {
+        private val lock = Any()
+        private var raw: Socket? = null
+        private var cancelled = false
+
+        /** Thread-safe: closes the socket in flight, so [connect] throws promptly; before [connect], it throws at once. */
+        fun cancel() {
+            synchronized(lock) {
+                cancelled = true
+                try {
+                    raw?.close()
+                } catch (_: IOException) {
+                }
+            }
+        }
+
+        fun connect(
+            address: InetSocketAddress,
+            alpn: String,
+            credentials: DeviceCredentials,
+            pin: ByteArray?,
+            connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
+            alsoAccept: List<ByteArray> = emptyList(),
+        ): TlsConnection {
+            val socket = Socket()
+            synchronized(lock) {
+                if (cancelled) {
+                    socket.close()
+                    throw IOException("cancelled")
+                }
+                raw = socket
+            }
+            try {
+                val trust = PinnedTrustManager(pin, alsoAccept)
+                val context = SSLContext.getInstance("TLSv1.3")
+                context.init(arrayOf(SingleKeyManager(credentials)), arrayOf(trust), SecureRandom())
+                socket.tcpNoDelay = true
+                socket.keepAlive = true
+                socket.connect(address, connectTimeoutMs)
+                // SNI "sill" is requested; the platform may omit it, and the Mac does not need it.
+                val ssl = context.socketFactory.createSocket(socket, SERVER_NAME, address.port, true) as SSLSocket
+                ssl.enabledProtocols = arrayOf("TLSv1.3")
+                ssl.sslParameters = ssl.sslParameters.apply {
+                    applicationProtocols = arrayOf(alpn)
+                    serverNames = listOf(SNIHostName(SERVER_NAME))
+                }
+                ssl.soTimeout = connectTimeoutMs
+                try {
+                    ssl.startHandshake()
+                } catch (e: SSLException) {
+                    trust.refused?.let { throw PinMismatchException(it, e) }
+                    throw e
+                }
+                ssl.soTimeout = 0
+                val seen = trust.seen ?: throw SSLHandshakeException("the Mac showed no key")
+                val got = ssl.applicationProtocol?.takeIf { it.isNotEmpty() }
+                if (got != alpn) throw AlpnMismatchException(alpn, got)
+                return TlsConnection(ssl, seen, got, socket)
+            } catch (t: Throwable) {
+                try {
+                    socket.close()
+                } catch (_: IOException) {
+                }
+                throw t
+            }
+        }
     }
 
     /**
      * Connects and shakes hands. Throws [PinMismatchException] when [pin] refused the key that
-     * answered, another IOException for anything else. With TLS 1.3 the Mac judges this device's
-     * key after the handshake is done here: its refusal comes at the first read
-     * ([peerRefusedOurKey]). A Mac refusing this device's key may also surface as a SocketException
-     * (broken pipe or reset) during the handshake when it closes promptly; that is not classified as
-     * a refusal here (callers treat it as a lost connection; the session layer tries an unpaired key
-     * against a real Sill host later).
+     * answered, [AlpnMismatchException] when the Mac chose another protocol, another IOException for
+     * anything else. With TLS 1.3 the Mac judges this device's key after the handshake is done here:
+     * its refusal comes at the first read ([peerRefusedOurKey]). A Mac refusing this device's key may
+     * also surface as a SocketException (broken pipe or reset) during the handshake when it closes
+     * promptly; that is not classified as a refusal here.
      */
     fun connect(
         host: String,
@@ -58,43 +143,7 @@ object SillTls {
         pin: ByteArray?,
         connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
         alsoAccept: List<ByteArray> = emptyList(),
-    ): TlsConnection {
-        val trust = PinnedTrustManager(pin, alsoAccept)
-        val context = SSLContext.getInstance("TLSv1.3")
-        context.init(arrayOf(SingleKeyManager(credentials)), arrayOf(trust), SecureRandom())
-        val raw = Socket()
-        try {
-            raw.tcpNoDelay = true
-            raw.keepAlive = true
-            raw.connect(InetSocketAddress(host, port), connectTimeoutMs)
-            val ssl = context.socketFactory.createSocket(raw, SERVER_NAME, port, true) as SSLSocket
-            ssl.enabledProtocols = arrayOf("TLSv1.3")
-            ssl.sslParameters = ssl.sslParameters.apply {
-                applicationProtocols = arrayOf(alpn)
-                serverNames = listOf(SNIHostName(SERVER_NAME))
-            }
-            ssl.soTimeout = connectTimeoutMs
-            try {
-                ssl.startHandshake()
-            } catch (e: SSLException) {
-                ssl.close()
-                trust.refused?.let { throw PinMismatchException(it, e) }
-                throw e
-            }
-            ssl.soTimeout = 0
-            val seen = trust.seen ?: run {
-                ssl.close()
-                throw SSLHandshakeException("the Mac showed no key")
-            }
-            return TlsConnection(ssl, seen, ssl.applicationProtocol?.takeIf { it.isNotEmpty() })
-        } catch (e: IOException) {
-            try {
-                raw.close()
-            } catch (_: IOException) {
-            }
-            throw e
-        }
-    }
+    ): TlsConnection = Dial().connect(InetSocketAddress(host, port), alpn, credentials, pin, connectTimeoutMs, alsoAccept)
 
     /** Whether [error] is the Mac refusing this device's key (a TLS alert: bad, unknown or required certificate). */
     fun peerRefusedOurKey(error: Throwable): Boolean {

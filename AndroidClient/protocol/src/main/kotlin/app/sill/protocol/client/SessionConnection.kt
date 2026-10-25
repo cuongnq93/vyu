@@ -36,6 +36,9 @@ class SessionConnection private constructor(private val tls: SillTls.TlsConnecti
 
     override fun close() = tls.close()
 
+    /** Drops the connection without close_notify; never blocks, and a blocked read throws. */
+    fun abort() = tls.abort()
+
     companion object {
         fun open(
             host: String,
