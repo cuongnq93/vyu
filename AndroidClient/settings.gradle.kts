@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "SillAndroid"
-include(":protocol", ":cli")
+include(":protocol", ":cli", ":app")

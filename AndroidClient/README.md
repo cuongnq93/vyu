@@ -22,3 +22,17 @@ When `Sources/StreamProtocol` changes, run `tools/golden/generate.sh` and commit
 The end-to-end script starts `SillHost --synthetic --pairing` with `SILL_TEST_LOOPBACK=1`,
 `SILL_TEST_SOFTWARE_ENCODER=1` and `SILL_TEST_NO_ROUTER=1`: a test pattern on 127.0.0.1 alone, never
 the hardware encoder, its input logged and never posted.
+
+## The keystore spike (app)
+
+`app` is, for now, `SpikeActivity`: it pairs with a Sill host and runs a session with this device's
+key in AndroidKeyStore. It was verified on a Nokia 5.4 (Android 12) over USB, against a test host on
+the Mac (`SillHost --synthetic --pairing`, loopback only). `adb reverse` makes the phone's
+127.0.0.1:PORT reach the Mac's loopback:
+
+    ./gradlew :app:assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk
+    adb reverse tcp:PORT tcp:PORT
+    adb shell am start -n app.sill.android/.SpikeActivity --es target 127.0.0.1:PORT --es code CODE
+    adb logcat -d -s SillSpike        # ends with SPIKE OK …
+
+An emulator works too: it reaches the Mac's loopback at 10.0.2.2:PORT, with no `adb reverse`.
