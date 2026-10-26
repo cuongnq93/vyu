@@ -10,6 +10,8 @@ import android.content.Intent
  *   --es sillServiceType _x._tcp     browse this service type instead of _sill._tcp (a test host's)
  *   --ez sillDialLoopback true       dial each row at 127.0.0.1 and its port (adb reverse to the Mac)
  *   --es sillTapRow PREFIX           tap the first row whose name starts with PREFIX, once
+ *   --es sillOpen settings           1.5 s after the session's window list, open what it names on the stream screen
+ *   --ei sillDecoderMaxWidth N       no decoder starts a picture wider than N px (the decoder's notice, with the test pattern)
  */
 data class TestHooks(
     val connect: String? = null,
@@ -17,6 +19,8 @@ data class TestHooks(
     val serviceType: String? = null,
     val dialLoopback: Boolean = false,
     val tapRow: String? = null,
+    val open: String? = null,
+    val decoderMaxWidth: Int? = null,
 ) {
     companion object {
         fun from(intent: Intent?): TestHooks {
@@ -27,6 +31,8 @@ data class TestHooks(
                 serviceType = intent.getStringExtra("sillServiceType"),
                 dialLoopback = intent.getBooleanExtra("sillDialLoopback", false),
                 tapRow = intent.getStringExtra("sillTapRow"),
+                open = intent.getStringExtra("sillOpen"),
+                decoderMaxWidth = if (intent.hasExtra("sillDecoderMaxWidth")) intent.getIntExtra("sillDecoderMaxWidth", 0) else null,
             )
         }
     }

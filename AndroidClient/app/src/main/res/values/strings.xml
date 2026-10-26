@@ -65,4 +65,33 @@
     <string name="route_wifi">Wi‑Fi</string>
     <string name="settings_kept">%1$s kept its setting.</string>
     <string name="settings_no_answer">%1$s didn’t answer. Try again.</string>
+    <string name="settings">Settings</string>
+    <string name="done">Done</string>
+    <string name="settings_not_streaming">Not streaming</string>
+    <string name="settings_size">%1$d×%2$d</string>
+    <string name="settings_fps">%1$d fps</string>
+    <string name="settings_mbps">%1$s Mbps</string>
+    <string name="settings_virtual_display">On the virtual display</string>
+    <string name="settings_connected">Connected</string>
+    <string name="settings_rtt">%1$d ms</string>
+    <string name="settings_quality">Quality</string>
+    <string name="settings_custom">Custom</string>
+    <string name="settings_resolution">Resolution</string>
+    <string name="settings_retina">Retina</string>
+    <string name="settings_retina_detail">2×</string>
+    <string name="settings_standard">Standard</string>
+    <string name="settings_standard_detail">1×</string>
+    <string name="settings_frame_rate">Frame Rate</string>
+    <string name="settings_quality_footer">Quality is per 60 fps; a 120 fps stream gets twice as much. Ultra and Extreme need the USB cable or very fast Wi‑Fi; if the picture lags, step down.</string>
+    <string name="settings_shows_up_to">This device shows up to %1$d fps.</string>
+    <string name="settings_applies">Applies to every device streaming from %1$s. The stream restarts for a moment.</string>
+    <string name="settings_not_persistent">SillHost keeps these until it quits.</string>
+    <string name="settings_software_encoder">%1$s’s hardware encoder is busy or not responding, so for now streams run at up to 60 fps at Standard.</string>
+    <string name="settings_update_mac">Update Sill on %1$s to change these from here.</string>
+    <string name="settings_loading">Loading settings…</string>
+    <string name="check_mark" translatable="false">✓</string>
+    <string name="decoder_cannot_show">This device can’t show a %1$d×%2$d picture.</string>
+    <string name="decoder_use_standard">Use Standard</string>
+    <string name="decoder_pick_smaller">Pick a smaller window.</string>
+    <string name="decoder_pick_smaller_or_standard">Pick a smaller window or choose Standard in Settings.</string>
 </resources>

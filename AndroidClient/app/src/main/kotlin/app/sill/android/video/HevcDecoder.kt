@@ -55,6 +55,21 @@ class HevcDecoder : VideoSink {
     /** Frames rendered since the app started. */
     val rendered = AtomicLong()
 
+    private val _failure = MutableStateFlow<SpsReader.Size?>(null)
+
+    /**
+     * A picture size no decoder on this device starts (the Nokia 5.4's stops at 1920×1088, and a
+     * Retina Desktop is larger): DecoderNotice says so over the picture. Null once a decoder starts,
+     * and without a stream.
+     */
+    val failure: StateFlow<SpsReader.Size?> = _failure.asStateFlow()
+
+    /**
+     * TEST ONLY (Sill check's `sillDecoderMaxWidth`, set once in MainActivity before any session): no
+     * decoder starts a picture wider than this, so the notice can be seen with the test pattern.
+     */
+    @Volatile var testMaxWidth: Int? = null
+
     /** The Surface to draw on, or null when it went. Main thread. */
     fun setSurface(s: Surface?) {
         if (s === surface) return // no wait behind a configure() on the reader thread
@@ -127,6 +142,7 @@ class HevcDecoder : VideoSink {
         synchronized(lock) {
             sets = null
             _size.value = null
+            _failure.value = null
             clearHold()
             release()
         }
@@ -215,6 +231,11 @@ class HevcDecoder : VideoSink {
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(2 * 1024 * 1024, size.width * size.height))
             if (lowLatency && Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
         }
+        val limit = testMaxWidth
+        if (limit != null && size.width > limit) {
+            Log.w(TAG, "video: TEST: decoders are limited to $limit px wide (sillDecoderMaxWidth)")
+            return noDecoderStarts(size)
+        }
         val choices = decodersFor(format(lowLatency = false))
         if (choices.isEmpty()) {
             Log.w(TAG, "video: this device has no HEVC decoder")
@@ -233,6 +254,7 @@ class HevcDecoder : VideoSink {
                 nalLength = p.nalUnitHeaderLength.coerceIn(1, 4)
                 waitingForKeyframe = true
                 Log.i(TAG, "video: configured ${size.width}x${size.height} on ${choice.name}${if (choice.lowLatency) ", low latency" else ""}")
+                _failure.value = null
                 return
             } catch (e: Exception) {
                 // IOException, IllegalArgumentException, IllegalStateException, MediaCodec.CodecException.
@@ -240,7 +262,13 @@ class HevcDecoder : VideoSink {
                 c?.release()
             }
         }
+        noDecoderStarts(size)
+    }
+
+    /** Under lock: no decoder takes [size]; the notice says so until a decoder starts or the session ends. */
+    private fun noDecoderStarts(size: SpsReader.Size) {
         Log.w(TAG, "video: no decoder on this device starts ${size.width}x${size.height}")
+        _failure.value = size
     }
 
     /** Under lock. */

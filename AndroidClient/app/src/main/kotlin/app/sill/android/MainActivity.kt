@@ -29,11 +29,13 @@ class MainActivity : ComponentActivity() {
         if (hooks.serviceType != null || hooks.dialLoopback || hooks.tapRow != null) {
             client.useTestHooks(hooks.serviceType, hooks.dialLoopback, hooks.tapRow)
         }
+        // TEST ONLY: null in every build but Sill check, and then only with the extra.
+        graph.decoder.testMaxWidth = hooks.decoderMaxWidth
         setContent {
             SillTheme {
                 val state by client.state.collectAsStateWithLifecycle()
                 val stream = state.stream
-                if (stream != null) StreamScreen(stream, client, graph.decoder) else ConnectScreen(state, client)
+                if (stream != null) StreamScreen(stream, client, graph.decoder, hooks) else ConnectScreen(state, client)
                 state.pairing?.let { PairingCard(it, client) }
                 TestCode(hooks, state.pairing, client)
             }

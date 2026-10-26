@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,9 +17,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -32,7 +35,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +43,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -56,6 +61,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -67,6 +73,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.sill.android.R
 import app.sill.android.TAG
+import app.sill.android.TestHooks
 import app.sill.android.input.KeyboardSink
 import app.sill.android.input.TouchSender
 import app.sill.android.input.macTouch
@@ -77,27 +84,73 @@ import app.sill.protocol.model.StreamSource
 import app.sill.protocol.video.FrameMapping
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private val BAR = Color(0xFF141414)
 private val TILE = Color(0xFF2A2A2A)
 
-/** The stream screen (spec §11, plan 2's one layout): the bar, then the picture fitted into the rest. Back disconnects. */
+/** How long after the session's window list the `sillOpen` hook opens what it names. */
+private const val OPEN_HOOK_DELAY_MS = 1_500L
+
+/** Which panel hangs over the picture: one at a time. */
+enum class Panel { SETTINGS, APPS }
+
+/**
+ * The stream screen (spec §11, still plan 2's one layout): the bar, then the picture fitted into the
+ * rest, with the panel that is open hanging over it. Back closes an open panel, else disconnects.
+ * [hooks]: Sill check's launch extras (sillOpen); empty in every other build.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder) {
+fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, hooks: TestHooks) {
     Immersive()
     BackHandler(onBack = client::disconnect)
     var keyboard by remember { mutableStateOf<KeyboardSink?>(null) }
     val keyboardShown = WindowInsets.isImeVisible
+    var panel by remember { mutableStateOf<Panel?>(null) }
+    // A panel takes the keyboard down while it is open, and puts back one it took (iOS's Settings panel).
+    var keyboardBeforePanel by remember { mutableStateOf(false) }
+    fun openPanel(p: Panel?) {
+        if (p == panel) return
+        if (panel == null) {
+            keyboardBeforePanel = keyboardShown
+            if (keyboardShown) keyboard?.hideKeyboard()
+        } else if (p == null && keyboardBeforePanel) {
+            keyboardBeforePanel = false
+            keyboard?.showKeyboard()
+        }
+        panel = p
+    }
+    // Composed after the one above, so it goes first while a panel is open.
+    BackHandler(enabled = panel != null) { openPanel(null) }
+    OpenHook(hooks.open, stream) { what ->
+        when (what) {
+            "settings" -> openPanel(Panel.SETTINGS)
+        }
+    }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Column(Modifier.fillMaxSize()) {
             StreamBar(stream, client) {
-                TextButton(onClick = { if (keyboardShown) keyboard?.hideKeyboard() else keyboard?.showKeyboard() }) {
-                    Text(stringResource(if (keyboardShown) R.string.keyboard_hide else R.string.keyboard), color = Color.White)
+                BarButton(stringResource(if (keyboardShown) R.string.keyboard_hide else R.string.keyboard), open = keyboardShown) {
+                    if (keyboardShown) keyboard?.hideKeyboard() else keyboard?.showKeyboard()
+                }
+                BarButton(stringResource(R.string.settings), open = panel == Panel.SETTINGS) {
+                    openPanel(if (panel == Panel.SETTINGS) null else Panel.SETTINGS)
                 }
             }
-            Picture(stream, client, decoder, Modifier.weight(1f).fillMaxWidth())
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Picture(stream, client, decoder, Modifier.fillMaxSize())
+                DecoderNotice(decoder, stream, client, Modifier.align(Alignment.Center))
+                if (panel != null) PanelScrim { openPanel(null) }
+                if (panel == Panel.SETTINGS) {
+                    SettingsPanel(
+                        stream, client, onClose = { openPanel(null) },
+                        modifier = Modifier.align(Alignment.TopEnd).width(360.dp).fillMaxHeight(),
+                    )
+                }
+            }
         }
         // The keyboard's sink: 1 dp, focused from the start, so a hardware keyboard reaches the Mac with or without the soft one.
         AndroidView(
@@ -169,6 +222,35 @@ private fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecoder
     }
 }
 
+/**
+ * TEST ONLY (Sill check's `sillOpen`, TestHooks): [apply] with [open], once per stream screen,
+ * [OPEN_HOOK_DELAY_MS] after the session's window list is in (the stream screen shows from the first
+ * one; a screen that comes up under a reconnect's line waits for its session), so a photograph finds
+ * what it opens. Nothing without the extra.
+ */
+@Composable
+internal fun OpenHook(open: String?, stream: StreamUi, apply: (String) -> Unit) {
+    val current by rememberUpdatedState(stream)
+    val act by rememberUpdatedState(apply)
+    LaunchedEffect(Unit) {
+        val what = open ?: return@LaunchedEffect
+        snapshotFlow { current.reconnectLine == null }.first { it }
+        delay(OPEN_HOOK_DELAY_MS)
+        Log.i(TAG, "hook: open $what")
+        act(what)
+    }
+}
+
+/**
+ * Under an open panel, over the picture (iOS's clear catcher): a tap closes the panel, and no touch
+ * under it reaches the Mac. The bar stays live above it.
+ */
+@Composable
+internal fun PanelScrim(onClose: () -> Unit) {
+    val close by rememberUpdatedState(onClose)
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close() } })
+}
+
 /** The system bars hide while the picture shows; a swipe from the edge brings them back for a moment. */
 @Composable
 private fun Immersive() {
@@ -182,13 +264,14 @@ private fun Immersive() {
     }
 }
 
-/** The bar over the picture: the Desktop and the Mac's windows to pick from, [extra] buttons, then Disconnect. */
+/** The bar over the picture: the Desktop and the Mac's windows to pick from, then [extra] buttons. Disconnect is in the Settings panel's foot. */
 @Composable
 internal fun StreamBar(stream: StreamUi, client: StreamClient, extra: @Composable RowScope.() -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().background(BAR)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -200,7 +283,28 @@ internal fun StreamBar(stream: StreamUi, client: StreamClient, extra: @Composabl
             }
         }
         extra()
-        TextButton(onClick = client::disconnect) { Text(stringResource(R.string.disconnect), color = Color.White) }
+    }
+}
+
+/**
+ * A button of the stream screen's bar (Apps, Aa, Keyboard, Desktop, Settings): its label in a pill of
+ * the bar's look, lit while what it opens shows, at least 48 dp tall. [onClick] comes last, so a call
+ * can pass it as a trailing lambda.
+ */
+@Composable
+internal fun BarButton(label: String, open: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier.heightIn(min = 48.dp).clip(shape)
+            .background(if (open) MaterialTheme.colorScheme.primary else TILE)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label, color = if (open) MaterialTheme.colorScheme.onPrimary else Color.White,
+            style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
