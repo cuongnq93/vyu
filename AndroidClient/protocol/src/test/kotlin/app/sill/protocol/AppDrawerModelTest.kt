@@ -78,4 +78,41 @@ class AppDrawerModelTest {
         assertNull(AppDrawerModel.activeBundleID(windows, StreamSource.None))
         assertNull(AppDrawerModel.activeBundleID(windows, StreamSource.Window(99)))
     }
+
+    @Test fun matchRangeOfAnEmptyQueryIsNull() {
+        assertNull(AppDrawerModel.matchRange("Safari", ""))
+        assertNull(AppDrawerModel.matchRange("Safari", "  "))
+    }
+
+    @Test fun matchRangeWithNoMatchIsNull() = assertNull(AppDrawerModel.matchRange("Safari", "zz"))
+
+    @Test fun matchRangeIgnoresCase() = assertEquals(0..1, AppDrawerModel.matchRange("Terminal", "te"))
+
+    @Test fun matchRangeInTheMiddleIndexesTheName() {
+        assertEquals(2..4, AppDrawerModel.matchRange("Digital Color Meter", "git"))
+        assertEquals(8..11, AppDrawerModel.matchRange("Digital Color Meter", " COLO "))
+    }
+
+    @Test fun matchRangeAfterAnEmojiCountsItsTwoChars() {
+        val name = "\uD83D\uDE00 Notes"
+        val r = AppDrawerModel.matchRange(name, "note")!!
+        assertEquals(3..6, r)
+        assertEquals("Note", name.substring(r.first, r.last + 1))
+    }
+
+    @Test fun matchRangeWithCombiningCharacters() {
+        val name = "Cafe\u0301 Cafe"
+        assertEquals(0..3, AppDrawerModel.matchRange(name, "cafe"))
+        val r = AppDrawerModel.matchRange(name, "e\u0301")!!
+        assertEquals("e\u0301", name.substring(r.first, r.last + 1))
+    }
+
+    @Test fun matchRangeAgreesWithTheFilter() {
+        val apps = listOf(AppInfo("Notes", "b.notes"), AppInfo("Safari", "b.safari"))
+        for (q in listOf("", "no", "SAF", "x", " ari ")) {
+            val listed = AppDrawerModel.closedApps(apps, emptyList(), q).map { it.name }
+            val matching = apps.map { it.name }.filter { q.isBlank() || AppDrawerModel.matchRange(it, q) != null }
+            assertEquals(matching, listed)
+        }
+    }
 }

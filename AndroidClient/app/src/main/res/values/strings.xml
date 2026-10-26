@@ -108,6 +108,7 @@
     <string name="apps_open_now">Open now</string>
     <string name="apps_all">All apps</string>
     <string name="apps_return">return</string>
+    <string name="apps_return_hint">Return opens this</string>
     <plurals name="apps_windows">
         <item quantity="one">%d window</item>
         <item quantity="other">%d windows</item>

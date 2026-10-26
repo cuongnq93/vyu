@@ -39,8 +39,17 @@ object AppDrawerModel {
         return windows.firstOrNull { it.id == id }?.bundleID
     }
 
-    private fun matches(name: String, query: String): Boolean {
+    /**
+     * Where the search matched in [name]: the first occurrence of the trimmed [query], ignoring case, as chars of
+     * [name] (one char of the query is one char of the name, so the range is as long as the trimmed query).
+     * Null for an empty query or no match; agrees with the filter above.
+     */
+    fun matchRange(name: String, query: String): IntRange? {
         val q = query.trim()
-        return q.isEmpty() || name.contains(q, ignoreCase = true)
+        if (q.isEmpty()) return null
+        val at = name.indexOf(q, ignoreCase = true)
+        return if (at < 0) null else at until at + q.length
     }
+
+    private fun matches(name: String, query: String): Boolean = query.trim().let { it.isEmpty() || matchRange(name, it) != null }
 }

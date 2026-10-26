@@ -91,9 +91,11 @@ class DeckKeys(private val scheduler: Scheduler, private val now: () -> Long, pr
             else -> {
                 val usage = key.usage ?: return
                 val mods = latch.active or held.otherKey()
+                val at = target
                 press(usage, mods)
                 spend()
-                if (key.repeats) repeat(key.id, usage, mods, 1)
+                // A press that moved the target (the drawer's return closed it) is not held down on the new one.
+                if (key.repeats && target === at) repeat(key.id, usage, mods, 1, at)
             }
         }
     }
@@ -173,11 +175,16 @@ class DeckKeys(private val scheduler: Scheduler, private val now: () -> Long, pr
     }
 
     /** The press after [count] presses of a held key, at KeyRepeat's time, and the one after it. */
-    private fun repeat(id: String, usage: Int, mods: Long, count: Int) {
+    private fun repeat(id: String, usage: Int, mods: Long, count: Int, at: DeckTarget?) {
         val wait = if (count == 1) KeyRepeat.nextAt(1) else KeyRepeat.nextAt(count) - KeyRepeat.nextAt(count - 1)
         repeats[id] = scheduler.after(wait) {
-            press(usage, mods)
-            repeat(id, usage, mods, count + 1)
+            // The target changed since the key went down: the key is let go, never repeated into another target.
+            if (target !== at) {
+                repeats.remove(id)
+            } else {
+                press(usage, mods)
+                repeat(id, usage, mods, count + 1, at)
+            }
         }
     }
 

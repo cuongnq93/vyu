@@ -199,6 +199,20 @@ class DeckKeysTest {
         assertTrue(sent.isEmpty())
     }
 
+    @Test fun aHeldReturnThatClosesTheFieldNeverRepeatsIntoTheMac() {
+        val mac = DeckTarget.Mac { sent.addAll(it) }
+        keys.target = object : DeckTarget.Field {
+            override fun type(c: Char) = Unit
+            override fun delete() = Unit
+            override fun submit() { keys.target = mac }
+            override fun escape() = Unit
+        }
+        keys.down(k("return"))
+        clock.advanceTo(5_000)
+        keys.up(k("return"))
+        assertTrue(sent.isEmpty())
+    }
+
     @Test fun aShortcutIntoAnAppFieldTypesNothing() {
         val typed = StringBuilder()
         keys.target = object : DeckTarget.Field {

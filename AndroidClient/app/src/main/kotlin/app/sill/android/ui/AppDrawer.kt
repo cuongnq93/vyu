@@ -44,6 +44,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -168,7 +170,7 @@ private fun SearchField(
             while (!reduce) { delay(CURSOR_BLINK_MS); cursorOn = !cursorOn }
         }
         Row(
-            pill.heightIn(min = 48.dp).semantics { contentDescription = description },
+            pill.semantics { contentDescription = description; text = AnnotatedString(query) },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Glyph(R.drawable.ms_search, colors.onSurfaceVariant, 20.dp)
@@ -226,34 +228,35 @@ private fun DrawerRow(name: String, query: String, icon: ImageBitmap?, current: 
         current -> colors.surfaceContainerHighest
         else -> Color.Transparent
     }
+    val returnHint = stringResource(R.string.apps_return_hint)
     val ink = if (returnMark) colors.onPrimaryContainer else colors.onSurface
     val muted = if (returnMark) colors.onPrimaryContainer else colors.onSurfaceVariant
     Row(
         Modifier.fillMaxWidth().heightIn(min = ROW_MIN_HEIGHT).clip(MaterialTheme.shapes.medium)
+            .semantics(mergeDescendants = true) { if (returnMark) stateDescription = returnHint }
             .background(background).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         AppIcon(icon, name, Modifier.size(32.dp))
         Text(
-            highlighted(name, query, colors.primaryContainer, colors.onPrimaryContainer), Modifier.weight(1f),
+            highlighted(name, query, if (returnMark) colors.primary else colors.primaryContainer, if (returnMark) colors.onPrimary else colors.onPrimaryContainer), Modifier.weight(1f),
             color = ink, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         // Whole, on one line, whatever the name's length: the name truncates instead.
         trailing?.let { Text(it, color = muted, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
-        if (returnMark) Text(stringResource(R.string.apps_return), color = muted, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+        // Said once, as the row's state: the word itself is for the eye.
+        if (returnMark) Text(stringResource(R.string.apps_return), Modifier.clearAndSetSemantics {}, color = muted, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
     }
 }
 
 /** [name] with the first match of [query] on [background], as the preview's `.sl-hl`. */
 private fun highlighted(name: String, query: String, background: Color, ink: Color): AnnotatedString {
-    val q = query.trim()
-    val at = if (q.isEmpty()) -1 else name.indexOf(q, ignoreCase = true)
-    if (at < 0) return AnnotatedString(name)
+    val range = AppDrawerModel.matchRange(name, query) ?: return AnnotatedString(name)
     return buildAnnotatedString {
-        append(name.substring(0, at))
-        withStyle(SpanStyle(background = background, color = ink)) { append(name.substring(at, at + q.length)) }
-        append(name.substring(at + q.length))
+        append(name.substring(0, range.first))
+        withStyle(SpanStyle(background = background, color = ink)) { append(name.substring(range.first, range.last + 1)) }
+        append(name.substring(range.last + 1))
     }
 }
 
