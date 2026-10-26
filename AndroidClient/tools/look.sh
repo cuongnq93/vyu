@@ -11,6 +11,13 @@
 #                     needs inner quotes (--es sillTapRow "'Sill test'"): adb shell splits it again
 #       --no-connect  no host, no session: the connect screen
 #       --keep        leave the host and Sill check running, for the commands below
+#       --paired      keep the pairing across runs (for a Mac that locks while nobody is there, whose test
+#                     host then refuses every pairing ask): the host's identity and trust list live in
+#                     build/look/paired-host (0700, git-ignored), Sill check's data is NOT cleared, and the
+#                     device reaches the host at 127.0.0.1:47711 (adb reverse to the host's port) every
+#                     time, so the saved Mac is found by that address and dialled pinned, no ask. The first
+#                     --paired run pairs as usual (the Mac unlocked); later ones connect while it is locked.
+#                     Delete build/look/paired-host and clear Sill check's data to start over.
 #   tools/look.sh shoot NAME   the screenshot alone
 #   tools/look.sh tap TEXT     tap the middle of the first thing on screen whose text is TEXT
 #   tools/look.sh stop         end what --keep left: the host, the adb reverse, Sill check
@@ -28,12 +35,15 @@ app=app.sill.android.check
 activity="$app/app.sill.android.MainActivity"
 shots="$android/build/look"
 kept="$shots/kept.env"
+paired=0
+paired_port=47711
+paired_dir="$shots/paired-host"
 mkdir -p "$shots"
 # device_ready, require_focus (only Sill check is ever photographed or tapped) and app_nodes.
 source "$here/lib/device.sh"
 
 usage() {
-    echo "usage: tools/look.sh NAME [--no-connect] [--keep] [extra…] | shoot NAME | tap TEXT | stop"
+    echo "usage: tools/look.sh NAME [--no-connect] [--keep] [--paired] [extra…] | shoot NAME | tap TEXT | stop"
     exit 2
 }
 
@@ -88,6 +98,7 @@ end_kept() {
     local host_pid="" home_port="" work=""
     source "$kept"
     if [ -n "$home_port" ]; then adb reverse --remove "tcp:$home_port" >/dev/null 2>&1 || true; fi
+    adb reverse --remove "tcp:$paired_port" >/dev/null 2>&1 || true
     if [ -n "$host_pid" ]; then
         if is_test_host "$host_pid"; then kill "$host_pid" 2>/dev/null || true; else echo "note: pid $host_pid is not a test host any more; not killed"; fi
     fi
@@ -113,6 +124,7 @@ for a in "$@"; do
     case "$a" in
         --no-connect) connect=0 ;;
         --keep) keep=1 ;;
+        --paired) paired=1 ;;
         *) extras+=("$a") ;;
     esac
 done
@@ -127,6 +139,7 @@ kept_now=0
 cleanup() {
     [ "$kept_now" = 1 ] && return 0
     if [ -n "$home_port" ]; then adb reverse --remove "tcp:$home_port" >/dev/null 2>&1 || true; fi
+    if [ "$paired" = 1 ]; then adb reverse --remove "tcp:$paired_port" >/dev/null 2>&1 || true; fi
     if [ -n "$host_pid" ]; then kill "$host_pid" 2>/dev/null || true; fi
     adb shell am force-stop "$app" >/dev/null 2>&1 || true
     rm -rf "$work"
@@ -141,13 +154,21 @@ else
 fi
 (cd "$android" && ./gradlew -q :app:assembleDebug -Psill.testHooks=true)
 adb install -r "$android/app/build/outputs/apk/debug/app-debug.apk" >/dev/null
-adb shell pm clear "$app" >/dev/null
+if [ "$paired" = 1 ]; then echo "paired: Sill check's data kept"; else adb shell pm clear "$app" >/dev/null; fi
 launch=(adb shell am start -n "$activity" --es sillServiceType _silltest._tcp --ez sillHoldCommands true)
 if [ "$connect" = 1 ]; then
     source "$here/lib/testhost.sh"
-    start_host look
-    adb reverse "tcp:$home_port" "tcp:$home_port" >/dev/null
-    launch+=(--es sillConnect "127.0.0.1:$home_port" --es sillCode "$code")
+    if [ "$paired" = 1 ]; then
+        mkdir -p -m 700 "$paired_dir"
+        chmod 700 "$paired_dir"
+        HOST_DIR="$paired_dir" start_host look
+        adb reverse "tcp:$paired_port" "tcp:$home_port" >/dev/null
+        launch+=(--es sillConnect "127.0.0.1:$paired_port" --es sillCode "$code")
+    else
+        start_host look
+        adb reverse "tcp:$home_port" "tcp:$home_port" >/dev/null
+        launch+=(--es sillConnect "127.0.0.1:$home_port" --es sillCode "$code")
+    fi
 fi
 adb logcat -c
 "${launch[@]}" ${extras[@]+"${extras[@]}"} >/dev/null

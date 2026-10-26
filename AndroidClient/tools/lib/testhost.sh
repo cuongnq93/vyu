@@ -12,7 +12,7 @@ start_host() {
     local name="$1"
     shift
     local flags=" $* "
-    # The identity folder is the host's own name's, or an existing one (HOST_DIR) to keep its identity.
+    # The identity folder is the host's own name's, or an existing one (HOST_DIR, kept across runs: look.sh --paired) to keep its identity and trust list.
     local dir="${HOST_DIR:-$work/$name}"
     [ -d "$dir" ] || mkdir -m 700 "$dir"
     SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 SILL_TEST_INPUT_LOG=1 \

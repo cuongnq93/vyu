@@ -6,7 +6,10 @@
 #   tools/emu.sh install                      emulator + system image + the AVD (nothing if all exist)
 #   tools/emu.sh start                        boot headless, dismiss the keyguard, print the serial
 #   tools/emu.sh posture closed|half|flat     the hinge: device_state CLOSED, HALF_OPENED, OPENED
-#   tools/emu.sh orient portrait|landscape|auto
+#   tools/emu.sh orient portrait|landscape|auto   portrait = taller than wide, landscape = wider, on either display
+#   tools/emu.sh pose laptop|book|cover|coverland   posture + orientation: laptop = half open, hinge across, inner
+#                                             tall; book = open flat, hinge down, inner wide; cover = closed upright;
+#                                             coverland = closed on its side. How later tasks get each arrangement.
 #   tools/emu.sh dark on|off                  night mode
 #   tools/emu.sh shot NAME                    screenshot to build/look/NAME.png
 #   tools/emu.sh serial                       the running emulator's serial (error if none)
@@ -21,7 +24,7 @@ avd=sill_fold
 logdir="$android/build/emu"
 mkdir -p "$logdir" "$android/build/look"
 
-usage() { sed -n '2,15p' "$0"; exit 2; }
+usage() { sed -n '2,18p' "$0"; exit 2; }
 
 serial() {
     local s
@@ -67,6 +70,7 @@ start() {
         if s="$(serial 2>/dev/null)" && boot_wait "$s"; then
             adb -s "$s" shell settings put secure lockscreen.disabled 1
             adb -s "$s" shell wm dismiss-keyguard || true
+            adb -s "$s" shell settings put secure immersive_mode_confirmations confirmed || true
             echo "gpu: $gpu" >&2
             echo "$s"
             return 0
@@ -100,16 +104,39 @@ posture() {
     sleep 2
 }
 
+# orient portrait|landscape|auto: portrait makes the display that is on taller than wide, landscape
+# wider than tall, whatever its natural pose is (the Pixel Fold's inner display is natively wide,
+# 2208x1840, its outer one tall): the natural size is `wm size`'s, user_rotation 0 or 1 follows.
 orient() {
-    local s
+    local s w h want rot
     s="$(serial)"
     case "${1:-}" in
-        portrait) adb -s "$s" shell settings put system accelerometer_rotation 0; adb -s "$s" shell settings put system user_rotation 0 ;;
-        landscape) adb -s "$s" shell settings put system accelerometer_rotation 0; adb -s "$s" shell settings put system user_rotation 1 ;;
-        auto) adb -s "$s" shell settings put system accelerometer_rotation 1 ;;
+        auto) adb -s "$s" shell settings put system accelerometer_rotation 1; sleep 1; return ;;
+        portrait | landscape) want="$1" ;;
         *) usage ;;
     esac
+    read -r w h <<< "$(adb -s "$s" shell wm size | tr -d '\r' | grep -i 'physical size' | grep -o '[0-9]*x[0-9]*' | tr x ' ')"
+    [ -n "${w:-}" ] || { echo "FAIL: could not read wm size"; return 1; }
+    if [ "$want" = portrait ]; then
+        if [ "$h" -ge "$w" ]; then rot=0; else rot=1; fi
+    else
+        if [ "$w" -gt "$h" ]; then rot=0; else rot=1; fi
+    fi
+    adb -s "$s" shell settings put system accelerometer_rotation 0
+    adb -s "$s" shell settings put system user_rotation "$rot"
+    echo "orient $want: display ${w}x${h} natural, user_rotation $rot"
     sleep 1
+}
+
+# pose laptop|book|cover|coverland: a posture and an orientation together.
+pose() {
+    case "${1:-}" in
+        laptop) posture half; orient portrait ;;      # inner display tall, the hinge across the screen
+        book) posture flat; orient landscape ;;       # inner display wide, the hinge down the screen
+        cover) posture closed; orient portrait ;;     # outer display upright
+        coverland) posture closed; orient landscape ;; # outer display on its side
+        *) usage ;;
+    esac
 }
 
 case "${1:-}" in
@@ -117,6 +144,7 @@ case "${1:-}" in
     start) have_pkgs && have_avd || { echo "FAIL: run tools/emu.sh install first" >&2; exit 1; }; start ;;
     posture) posture "${2:-}" ;;
     orient) orient "${2:-}" ;;
+    pose) pose "${2:-}" ;;
     dark)
         case "${2:-}" in on) m=yes ;; off) m=no ;; *) usage ;; esac
         adb -s "$(serial)" shell cmd uimode night "$m" ;;
