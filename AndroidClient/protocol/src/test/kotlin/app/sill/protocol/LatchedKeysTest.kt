@@ -1,5 +1,6 @@
 package app.sill.protocol
 
+import app.sill.protocol.input.FunctionKeys
 import app.sill.protocol.input.HidCharacters
 import app.sill.protocol.input.LatchedKeys
 import app.sill.protocol.model.InputEvent.Key
@@ -9,6 +10,7 @@ import app.sill.protocol.model.KeyModifiers.OPTION
 import app.sill.protocol.model.KeyModifiers.SHIFT
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class LatchedKeysTest {
@@ -112,5 +114,31 @@ class LatchedKeysTest {
             LatchedKeys.press(HidCharacters.LEFT_ARROW, OPTION),
         )
         assertEquals(listOf(Key(0x29, true, 0), Key(0x29, false, 0)), LatchedKeys.press(HidCharacters.ESCAPE, 0))
+    }
+
+    @Test fun charactersAKeyTypes() {
+        assertEquals('a', HidCharacters.character(0x04, shift = false))
+        assertEquals('A', HidCharacters.character(0x04, shift = true))
+        assertEquals('1', HidCharacters.character(0x1E, shift = false))
+        assertEquals('!', HidCharacters.character(0x1E, shift = true))
+        assertEquals(')', HidCharacters.character(0x27, shift = true))
+        assertEquals('~', HidCharacters.character(0x35, shift = true))
+        assertEquals(' ', HidCharacters.character(0x2C, shift = true))
+        assertEquals('?', HidCharacters.character(0x38, shift = true))
+        assertNull(HidCharacters.character(HidCharacters.RETURN, shift = false))
+        assertNull(HidCharacters.character(0xE1, shift = false))
+    }
+
+    @Test fun everyPlainCharacterGoesBackToItsKey() {
+        for (usage in 0x04..0x38) {
+            val c = HidCharacters.character(usage, shift = false) ?: continue
+            assertEquals("$usage", usage, HidCharacters.usage(c.toString()))
+        }
+    }
+
+    @Test fun functionKeys() {
+        assertEquals(0x3A, FunctionKeys.usage(1))
+        assertEquals(0x45, FunctionKeys.usage(12))
+        assertThrows(IllegalArgumentException::class.java) { FunctionKeys.usage(13) }
     }
 }

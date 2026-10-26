@@ -49,6 +49,38 @@ object HidCharacters {
             else -> null
         }
     }
+
+    private val SHIFTED: Map<Char, Char> = mapOf(
+        '1' to '!', '2' to '@', '3' to '#', '4' to '$', '5' to '%', '6' to '^', '7' to '&', '8' to '*', '9' to '(', '0' to ')',
+        '-' to '_', '=' to '+', '[' to '{', ']' to '}', '\\' to '|', ';' to ':', '\'' to '"', '`' to '~', ',' to '<', '.' to '>', '/' to '?',
+    )
+
+    /**
+     * The character [usage] types on a US keyboard, shifted or not; null for a key that types none
+     * (return, tab, delete, the arrows, a modifier). The deck typing into one of the app's own fields.
+     */
+    fun character(usage: Int, shift: Boolean): Char? {
+        val plain = when (usage) {
+            in 0x04..0x1D -> 'a' + (usage - 0x04)
+            in 0x1E..0x26 -> '1' + (usage - 0x1E)
+            0x27 -> '0'
+            0x2C -> return ' '
+            0x2D -> '-'
+            0x2E -> '='
+            0x2F -> '['
+            0x30 -> ']'
+            0x31 -> '\\'
+            0x33 -> ';'
+            0x34 -> '\''
+            0x35 -> '`'
+            0x36 -> ','
+            0x37 -> '.'
+            0x38 -> '/'
+            else -> return null
+        }
+        if (!shift) return plain
+        return if (plain in 'a'..'z') plain.uppercaseChar() else SHIFTED[plain]
+    }
 }
 
 /**
@@ -78,4 +110,12 @@ object LatchedKeys {
 
     /** A key of the key row (esc, tab, an arrow): down and up carrying whatever is latched, so ⌥← is opt, then ←. */
     fun press(usage: Int, latched: Long): List<InputEvent> = KeyChord.press(usage, latched)
+}
+
+/** F1–F12 (HID 0x3A–0x45), which the Sill bar shows while fn is held (design/android/components/SillBar.md). */
+object FunctionKeys {
+    fun usage(n: Int): Int {
+        require(n in 1..12) { "F$n is not a function key" }
+        return 0x3A + n - 1
+    }
 }
