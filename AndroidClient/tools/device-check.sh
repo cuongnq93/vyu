@@ -361,27 +361,27 @@ echo "  ok: a tap on the trackpad clicked, the latch spent"
 
 echo "13. The four arrangements"
 relaunch --es sillOrient portrait
-wait_log "layout: PhonePortrait" 5
+wait_log "layout: CoverPortrait" 5
 shot 13-phone
 relaunch --es sillOrient landscape
-wait_log "layout: LandscapeBar(compact=true)" 5
+wait_log "layout: CoverLandscape" 5
 shot 13-landscape
-relaunch --es sillOrient portrait --es sillLayout halves
-wait_log "layout: Halves" 5
-shot 13-halves
-relaunch --es sillOrient portrait --es sillLayout tabletop
-wait_log "layout: Tabletop" 5
-shot 13-tabletop
+relaunch --es sillOrient portrait --es sillLayout laptop
+wait_log "layout: Laptop(" 5
+shot 13-laptop
+relaunch --es sillOrient portrait --es sillLayout book
+wait_log "layout: Book(" 5
+shot 13-book
 echo "   A turn mid-session, then a fold: the picture stays (one SurfaceView for the session)"
 relaunch --es sillOrient portrait --ei sillTurnAfterMs 4000
 wait_log "hook: turn to landscape" 10
-wait_log "layout: LandscapeBar(compact=true)" 5
+wait_log "layout: CoverLandscape" 5
 sleep 1.5
 one_codec "the turn"
 picture_lit 13-turned
-relaunch --es sillOrient portrait --es sillLayout tabletop --es sillLayoutAfter halves --ei sillLayoutAfterMs 4000
-wait_log "hook: layout to halves" 10
-wait_log "layout: Halves" 5
+relaunch --es sillOrient portrait --es sillLayout laptop --es sillLayoutAfter book --ei sillLayoutAfterMs 4000
+wait_log "hook: layout to book" 10
+wait_log "layout: Book(" 5
 sleep 1.5
 one_codec "the fold"
 picture_lit 13-folded

@@ -12,8 +12,9 @@ import android.content.Intent
  *   --es sillTapRow PREFIX           tap the first row whose name starts with PREFIX, once
  *   --ez sillHoldCommands true       log a window picked, a window's light and an app launched instead of sending them
  *   --es sillOpen settings           1.5 s after the session's window list, open what it names on the stream screen
- *   --es sillLayout NAME             draw this stream arrangement whatever the size: landscape, phone, halves,
- *                                    or tabletop (a stand-in hinge 24 dp tall across the middle)
+ *   --es sillLayout NAME             draw this stream arrangement whatever the size: laptop (a stand-in hinge 24 dp
+ *                                    tall across the middle), book (a stand-in fold down the middle), cover, coverland;
+ *                                    plan 3's tabletop, halves, phone and landscape still work
  *   --es sillOrient portrait|landscape   hold the activity in this orientation (the arrangements' photographs)
  *   --ei sillTurnAfterMs N           N ms after the session's first window list, turn the activity (portrait ↔ landscape)
  *   --es sillLayoutAfter NAME        mid-session, draw this arrangement instead of sillLayout's (a fold or an unfold

@@ -39,18 +39,6 @@ private val ROW_GAP = 10.dp
 private val DRAWER_WIDTH = 380.dp
 private val PANEL_WIDTH = 360.dp
 
-/** An inner display held upright (spec §11): the split at the middle. */
-@Composable
-internal fun HalvesScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, controls: StreamControls) {
-    SplitScreen(stream, client, decoder, controls, StreamLayout.Halves)
-}
-
-/** Half open with the hinge across (spec §11): the split at the hinge, nothing drawn or touched on its band. */
-@Composable
-internal fun TabletopScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, controls: StreamControls, layout: StreamLayout.Tabletop) {
-    SplitScreen(stream, client, decoder, controls, layout)
-}
-
 /**
  * The split arrangements (iOS's portrait halves): above, the picture, touched directly as in
  * landscape; below, the machine you drive it with, as a folded laptop's bottom half carries it: the
@@ -61,9 +49,8 @@ internal fun TabletopScreen(stream: StreamUi, client: StreamClient, decoder: Hev
  * tap on the picture or under the bar closes them and never reaches the Mac.
  */
 @Composable
-private fun SplitScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, controls: StreamControls, layout: StreamLayout) {
+internal fun SplitScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, controls: StreamControls, split: StreamLayout.Split) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val split = StreamLayout.split(layout, maxHeight.value) ?: return@BoxWithConstraints
         val room = maxWidth - SIDE * 2
         // A flip-style inner display is narrower than 600 dp: the full row's eleven caps would cut their words.
         val keys = if (maxWidth.value < StreamLayout.PHONE_MAX_WIDTH) KeyRowSet.COMPACT else KeyRowSet.FULL
@@ -77,8 +64,8 @@ private fun SplitScreen(stream: StreamUi, client: StreamClient, decoder: HevcDec
                 Picture(stream, client, decoder, controls.onPane, Modifier.fillMaxSize())
                 if (controls.panel != null) PanelScrim(Modifier.matchParentSize(), closePanel)
             }
-            // The hinge's band (none in Halves): nothing is drawn or touched on it.
-            Spacer(Modifier.height((split.controlsTopDp - split.pictureBottomDp).dp))
+            // The hinge's band (none on a screen split at its middle): nothing is drawn or touched on it.
+            Spacer(Modifier.height((split.deckTopDp - split.pictureBottomDp).dp))
             Column(
                 Modifier.fillMaxWidth().weight(1f)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))

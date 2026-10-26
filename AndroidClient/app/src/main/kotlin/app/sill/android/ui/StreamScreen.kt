@@ -217,10 +217,11 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
             val widthDp = maxWidth.value
             val heightDp = maxHeight.value
             val layout = forcedLayout(forced, widthDp, heightDp) ?: StreamLayout.choose(widthDp, heightDp, fold)
-            // Only the bar over the picture has neither a trackpad nor a key row. The device draws its
-            // own pointer only where it has a trackpad (PointerPresence), and a latch left from another
-            // arrangement goes: unseen, it would turn the next character typed into a shortcut.
-            val barOnly = layout is StreamLayout.LandscapeBar
+            // Only the bar over the picture has neither a trackpad nor a key row (until Task 12 gives
+            // the book its keyboard). The device draws its own pointer only where it has a trackpad
+            // (PointerPresence), and a latch left from another arrangement goes: unseen, it would
+            // turn the next character typed into a shortcut.
+            val barOnly = layout is StreamLayout.CoverLandscape || layout is StreamLayout.Book
             LaunchedEffect(barOnly) {
                 client.setPortraitPointer(!barOnly)
                 if (barOnly) latched = 0L
@@ -229,11 +230,10 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
                 Log.i(TAG, "layout: $layout at ${widthDp.roundToInt()}×${heightDp.roundToInt()} dp")
             }
             when (layout) {
-                is StreamLayout.LandscapeBar ->
-                    LandscapeLayout(stream, client, decoder, layout.compact, controls, band = StreamLayout.barBand(fold, widthDp))
-                StreamLayout.PhonePortrait -> PhonePortraitScreen(stream, client, decoder, controls)
-                StreamLayout.Halves -> HalvesScreen(stream, client, decoder, controls)
-                is StreamLayout.Tabletop -> TabletopScreen(stream, client, decoder, controls, layout)
+                is StreamLayout.Laptop -> SplitScreen(stream, client, decoder, controls, StreamLayout.split(layout, heightDp))
+                is StreamLayout.Book -> LandscapeLayout(stream, client, decoder, compact = false, controls, band = layout.band)
+                StreamLayout.CoverPortrait -> PhonePortraitScreen(stream, client, decoder, controls)
+                StreamLayout.CoverLandscape -> LandscapeLayout(stream, client, decoder, compact = true, controls, band = null)
             }
         }
         // The keyboard's sink: 1 dp, focused from the start, so a hardware keyboard reaches the Mac with
@@ -257,13 +257,15 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
 
 /**
  * TEST ONLY (Sill check's sillLayout): an arrangement the hook asks for, whatever the size; null for
- * the size's own. `tabletop` goes through StreamLayout.choose with a stand-in hinge across the middle.
+ * the size's own. `laptop` goes through StreamLayout.choose with a stand-in hinge across the middle,
+ * `book` with a stand-in fold down it. Plan 3's names still work: tabletop and halves are laptop,
+ * phone is cover, landscape is coverland.
  */
 private fun forcedLayout(name: String?, widthDp: Float, heightDp: Float): StreamLayout? = when (name) {
-    "landscape" -> StreamLayout.LandscapeBar(compact = heightDp < StreamLayout.COMPACT_MAX_HEIGHT)
-    "phone" -> StreamLayout.PhonePortrait
-    "halves" -> StreamLayout.Halves
-    "tabletop" -> StreamLayout.choose(widthDp, heightDp, StreamLayout.standInHinge(widthDp, heightDp))
+    "laptop", "tabletop", "halves" -> StreamLayout.choose(widthDp, heightDp, StreamLayout.standInHinge(widthDp, heightDp))
+    "book" -> StreamLayout.choose(widthDp, heightDp, StreamLayout.standInFold(widthDp, heightDp))
+    "cover", "phone" -> StreamLayout.CoverPortrait
+    "coverland", "landscape" -> StreamLayout.CoverLandscape
     else -> null
 }
 

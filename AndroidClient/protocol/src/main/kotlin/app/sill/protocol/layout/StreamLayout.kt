@@ -2,77 +2,110 @@ package app.sill.protocol.layout
 
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.roundToInt
+import kotlin.math.min
 
 /**
- * Which arrangement the stream screen draws (spec §11), from its size in dp and the fold across
- * it. Pure: the app reads the window's size and androidx.window's FoldingFeature and draws what this
- * says; Sill check's sillLayout can ask for one instead.
+ * Which arrangement the stream screen draws (design/android/layout.md, "Chọn bố cục"; the plan-4
+ * spec §4), from its size in dp and the fold across it. Pure: the app reads the window's size and
+ * androidx.window's FoldingFeature and draws what this says; Sill check's sillLayout can ask for one.
  */
 sealed class StreamLayout {
-    /** The bar over the picture, which is touched directly. [compact]: a phone on its side; an inner display gets a roomier bar. */
-    data class LandscapeBar(val compact: Boolean) : StreamLayout()
+    /**
+     * A fold across the screen, half open or flat, or a large screen held upright (split at its
+     * middle): the picture above, the deck (the Sill bar, the Mac keyboard, the trackpad) below. The
+     * fold's band runs from [foldTopDp] to [foldBottomDp], in dp from the stream screen's top; Samsung
+     * reports its fold with no height.
+     */
+    data class Laptop(val foldTopDp: Float, val foldBottomDp: Float) : StreamLayout()
 
-    /** A phone, or a foldable's outer display, held upright: PhonePortraitLayout's arrangement. */
-    data object PhonePortrait : StreamLayout()
+    /**
+     * A fold down the screen, or a large screen not taller than wide: the Sill bar on top, the picture
+     * under it, touched directly; the Mac keyboard on demand. [band]: the fold's band in dp from the
+     * left, null without one.
+     */
+    data class Book(val band: ClosedFloatingPointRange<Float>?) : StreamLayout()
 
-    /** An inner display held upright: the picture in the top half; the bar, the full key row and the trackpad in the bottom one. */
-    data object Halves : StreamLayout()
+    /** A phone, or the cover display, held upright: PhonePortraitLayout's arrangement. */
+    data object CoverPortrait : StreamLayout()
 
-    /** Half open with the hinge across (tabletop): the picture above the hinge, the controls below it, nothing on its band; in dp from the stream screen's top. */
-    data class Tabletop(val hingeTopDp: Float, val hingeBottomDp: Float) : StreamLayout()
+    /** A phone, or the cover display, on its side: the compact bar over the picture. */
+    data object CoverLandscape : StreamLayout()
 
-    /** Where a split arrangement's picture ends and its controls begin, in dp from the stream screen's top: the hinge's band, if any, between. */
-    data class Split(val pictureBottomDp: Float, val controlsTopDp: Float)
+    /**
+     * A laptop's halves in dp from the stream screen's top: the picture's region ends [FOLD_CLEAR]
+     * above the band, at [pictureBottomDp]; the deck's region starts at the band's bottom,
+     * [deckTopDp] (DeckGeometry keeps its own FOLD_CLEAR at its top).
+     */
+    data class Split(val pictureBottomDp: Float, val deckTopDp: Float)
 
     companion object {
-        /** Narrower than this and taller than wide: a phone, or a foldable's outer display, held upright. */
+        /** Narrower than this and taller than wide: a phone, or the cover display, held upright. */
         const val PHONE_MAX_WIDTH = 600f
 
-        /** Shorter than this and not taller than wide: a phone on its side. */
+        /** Shorter than this and not taller than wide: a phone, or the cover display, on its side. */
         const val COMPACT_MAX_HEIGHT = 600f
 
+        /** size-fold-half: nothing touched and no text this close to the fold, either side. */
+        const val FOLD_CLEAR = 12f
+
+        /** The picture's shape in a laptop's top half and a book's room (16:10). */
+        const val PICTURE_ASPECT = 1.6f
+
+        /** TEST ONLY (Sill check's sillLayout laptop): a stand-in hinge this tall across the middle. */
+        const val STAND_IN_HINGE = 24f
+
         /**
-         * Spec §11's table, in this order: a half-open hinge across the screen (inside it) is
-         * Tabletop, whatever the size; narrower than 600 and taller than wide, PhonePortrait;
-         * shorter than 600 and not taller than wide, the compact bar; anything larger (an inner
-         * display), the regular bar when it is not taller than wide, else Halves.
+         * The spec's table, in order: a fold across the screen and inside it is a Laptop, half open or
+         * flat; one down the screen, a Book; with no fold, narrower than 600 and taller than wide is
+         * the cover held upright, shorter than 600 and not taller than wide the cover on its side; a
+         * larger screen is a Book when not taller than wide, else a Laptop split at its middle.
          */
         fun choose(widthDp: Float, heightDp: Float, fold: FoldInfo?): StreamLayout {
-            if (fold != null && fold.halfOpened && fold.horizontal && fold.bounds.top > 0f && fold.bounds.bottom < heightDp) {
-                return Tabletop(fold.bounds.top, fold.bounds.bottom)
+            if (fold != null) {
+                val b = fold.bounds
+                if (fold.horizontal && b.top > 0f && b.bottom < heightDp) return Laptop(b.top, b.bottom)
+                if (!fold.horizontal && b.left > 0f && b.right < widthDp) return Book(b.left..b.right)
             }
-            if (widthDp < PHONE_MAX_WIDTH && heightDp > widthDp) return PhonePortrait
-            if (heightDp < COMPACT_MAX_HEIGHT && widthDp >= heightDp) return LandscapeBar(compact = true)
-            return if (widthDp >= heightDp) LandscapeBar(compact = false) else Halves
+            if (widthDp < PHONE_MAX_WIDTH && heightDp > widthDp) return CoverPortrait
+            if (heightDp < COMPACT_MAX_HEIGHT && widthDp >= heightDp) return CoverLandscape
+            return if (widthDp >= heightDp) Book(null) else Laptop(heightDp / 2, heightDp / 2)
         }
 
-        /** Halves splits at the middle, in whole dp; Tabletop at its hinge, never into the band, in whole dp inside the screen; null for the bars and the phone. */
-        fun split(layout: StreamLayout, heightDp: Float): Split? = when (layout) {
-            Halves -> (heightDp / 2).roundToInt().toFloat().let { Split(it, it) }
-            is Tabletop -> {
-                val top = floor(layout.hingeTopDp).coerceIn(0f, heightDp)
-                Split(top, ceil(layout.hingeBottomDp).coerceIn(top, heightDp))
-            }
-            else -> null
+        /** Where a laptop's picture region ends and its deck region begins, in whole dp inside the screen. */
+        fun split(layout: Laptop, heightDp: Float): Split {
+            val top = floor(layout.foldTopDp).coerceIn(0f, heightDp)
+            val bottom = ceil(layout.foldBottomDp).coerceIn(top, heightDp)
+            return Split(pictureBottomDp = (top - FOLD_CLEAR).coerceAtLeast(0f), deckTopDp = bottom)
         }
 
         /**
-         * The band no bar control may cover: a fold down the screen and inside it, flat or half open
-         * (spec §11), from its left to its right edge in dp; null without one.
+         * The picture's pane in a laptop's top half (its region from 0 to [pictureBottomDp]): 16:10
+         * across the width, sitting on the band, the rest above it for the cutout; the whole region
+         * when that is shorter (a wide top half: the picture letterboxed at its sides). Its size is
+         * the viewport sent to the Mac.
          */
+        fun laptopPane(widthDp: Float, pictureBottomDp: Float): LayoutRect {
+            val h = min(pictureBottomDp, floor(widthDp / PICTURE_ASPECT))
+            return LayoutRect(0f, pictureBottomDp - h, widthDp, h)
+        }
+
+        /** The band no bar control may cover: a fold down the screen and inside it, from its left to its right edge in dp; null without one. */
         fun barBand(fold: FoldInfo?, widthDp: Float): ClosedFloatingPointRange<Float>? {
             if (fold == null || fold.horizontal || fold.bounds.left <= 0f || fold.bounds.right >= widthDp) return null
             return fold.bounds.left..fold.bounds.right
         }
 
-        /** TEST ONLY (Sill check's sillLayout tabletop): a half-open hinge [STAND_IN_HINGE] dp tall across the middle of a stream screen. */
+        /** TEST ONLY: a half-open hinge [STAND_IN_HINGE] dp tall across the middle of a stream screen. */
         fun standInHinge(widthDp: Float, heightDp: Float): FoldInfo = FoldInfo(
             halfOpened = true, horizontal = true,
             bounds = LayoutRect(0f, heightDp / 2 - STAND_IN_HINGE / 2, widthDp, STAND_IN_HINGE), occludes = false,
         )
 
-        const val STAND_IN_HINGE = 24f
+        /** TEST ONLY (Sill check's sillLayout book): a flat fold with no width down the middle, as Samsung reports one. */
+        fun standInFold(widthDp: Float, heightDp: Float): FoldInfo = FoldInfo(
+            halfOpened = false, horizontal = false,
+            bounds = LayoutRect(widthDp / 2, 0f, 0f, heightDp), occludes = false,
+        )
     }
 }
 
