@@ -132,22 +132,24 @@ internal fun BookScreen(stream: StreamUi, client: StreamClient, decoder: HevcDec
         if (controls.panel != null) {
             val room = LayoutRect(0f, book.pane.top, width, book.pane.height)
             PanelScrim(Modifier.at(room), closePanel)
-            val panelWidth = minOf(PANEL_WIDTH_DP, width - 2 * SCREEN_GAP_DP)
             val top = book.bar.bottom + PANEL_GAP_DP
             val panelMax = (room.bottom - PANEL_GAP_DP - top).coerceAtLeast(0f)
+            // With a fold a panel keeps to the right page: its left edge at least FOLD_CLEAR past the band,
+            // its right edge a panel gap from the screen's, narrowed to fit. Without one, as the laptop's.
+            val rightLimit = width - PANEL_GAP_DP
+            val pageLeft = layout.band?.let { it.endInclusive + StreamLayout.FOLD_CLEAR }
+            val minLeft = pageLeft ?: SCREEN_GAP_DP
+            val panelWidth = minOf(PANEL_WIDTH_DP, if (pageLeft != null) rightLimit - pageLeft else width - 2 * SCREEN_GAP_DP).coerceAtLeast(0f)
             val sized = Modifier.width(panelWidth.dp).heightIn(max = panelMax.dp)
-            // Nothing within the fold's clearance: a panel keeps to the page it hangs from when that page is wide enough.
-            val rightEdge = layout.band?.let { it.endInclusive + StreamLayout.FOLD_CLEAR }
-            val minLeft = if (rightEdge != null && width - PANEL_GAP_DP - rightEdge >= panelWidth) rightEdge else SCREEN_GAP_DP
             when (controls.panel) {
                 Panel.SETTINGS -> SettingsPanel(
                     stream, client, onClose = closePanel,
-                    sized.absoluteOffset((width - panelWidth - PANEL_GAP_DP).dp, top.dp),
+                    sized.absoluteOffset((rightLimit - panelWidth).dp, top.dp),
                 )
                 Panel.APPS -> {
                     val centre = (controls.appsCenterPx - origin.x) / density.density
-                    val left = (if (centre.isNaN()) width - panelWidth - PANEL_GAP_DP else centre - panelWidth / 2)
-                        .coerceIn(minLeft, width - panelWidth - PANEL_GAP_DP)
+                    val left = (if (centre.isNaN()) rightLimit - panelWidth else centre - panelWidth / 2)
+                        .coerceIn(minLeft, (rightLimit - panelWidth).coerceAtLeast(minLeft))
                     AppDrawer(stream, client, onClose = closePanel, sized.absoluteOffset(left.dp, top.dp))
                 }
             }
