@@ -7,6 +7,14 @@
 # device_ready: the device is attached and unlocked; the screen is woken, never unlocked. A locked
 # device is a SKIP (exit 2); a device whose lock cannot be read, a FAIL.
 device_ready() {
+    if [ -z "${ANDROID_SERIAL:-}" ]; then
+        local devs
+        devs="$(adb devices | awk 'NR>1 && $2=="device" {print $1}')"
+        if [ "$(printf '%s\n' "$devs" | grep -c .)" -ge 2 ]; then
+            echo "set ANDROID_SERIAL to one of: $(echo $devs)"
+            exit 2
+        fi
+    fi
     adb get-state >/dev/null 2>&1 || { echo "FAIL: no Android device (adb devices -l)"; exit 1; }
     adb shell input keyevent KEYCODE_WAKEUP
     local keyguard
@@ -48,4 +56,14 @@ require_focus() {
 # goes to the terminal, no file on the device). Every other app's and the system's are left out.
 app_nodes() {
     adb exec-out uiautomator dump /dev/tty 2>/dev/null | tr '>' '\n' | grep -F "package=\"$app\"" || true
+}
+
+# screen_args: the screencap option naming the display that is on, for a device with two physical
+# displays (a foldable's inner and outer); nothing for a device with one (a bare screencap is then right).
+screen_args() {
+    local info id
+    info="$(adb shell dumpsys display | grep 'DisplayDeviceInfo{' || true)"
+    [ "$(printf '%s\n' "$info" | grep -c .)" -ge 2 ] || return 0
+    id="$(printf '%s\n' "$info" | grep -E 'state ON,' | grep -o 'uniqueId="local:[0-9]*"' | head -1 | grep -o '[0-9][0-9]*' || true)"
+    [ -z "$id" ] || echo "-d $id"
 }

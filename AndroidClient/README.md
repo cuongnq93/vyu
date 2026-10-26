@@ -75,6 +75,14 @@ those as `held: …` and sends nothing.
 
 ## One state on the screen
 
+A foldable emulator, `sill_fold` (Pixel Fold, Android 15, arm64 google_apis), stands in for a hinge:
+`tools/emu.sh install|start|posture closed|half|flat|orient portrait|landscape|auto|dark on|off|shot NAME|serial|stop`
+(headless; `install` downloads the emulator and the system image once). Run the other tools against
+it with `ANDROID_SERIAL=$(tools/emu.sh serial)`; with two devices attached they refuse to guess and
+say so. The app on the emulator reaches the test host through `adb reverse`, as on a USB device. A
+test host's pairing ask needs this Mac unlocked (a locked Mac answers "locked"). The inner display
+is natively wide (2208x1840): `orient portrait` there is the unrotated, wide pose.
+
 `tools/look.sh NAME [--no-connect] [--keep] [extra…]` builds Sill check and a test host, pairs,
 connects and photographs the screen to `build/look/NAME.png`; the extras put the app in a state
 first (NAME always comes first):

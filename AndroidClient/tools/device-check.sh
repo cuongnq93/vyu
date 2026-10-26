@@ -35,6 +35,7 @@ cleanup() {
 trap cleanup EXIT
 
 device_ready
+echo "device: $(adb get-serialno)"
 echo "Building SillHost and Sill check…"
 (cd "$root" && swift build -c release --product SillHost > "$work/build.log" 2>&1) || { cat "$work/build.log"; exit 1; }
 (cd "$android" && ./gradlew -q :app:assembleDebug -Psill.testHooks=true)
@@ -76,7 +77,7 @@ wait_quietly() {
 
 shot() {
     require_focus
-    adb exec-out screencap -p > "$shots/$1.png"
+    adb exec-out screencap -p $(screen_args) > "$shots/$1.png"
     echo "  shot: $shots/$1.png"
 }
 

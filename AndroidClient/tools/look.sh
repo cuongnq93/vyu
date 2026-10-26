@@ -53,7 +53,7 @@ is_test_host() {
 
 shoot() {
     require_focus
-    adb exec-out screencap -p > "$shots/$1.png"
+    adb exec-out screencap -p $(screen_args) > "$shots/$1.png"
     echo "shot: $shots/$1.png"
 }
 
@@ -117,6 +117,7 @@ for a in "$@"; do
     esac
 done
 device_ready
+echo "device: $(adb get-serialno)"
 end_kept
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/sill-look.XXXXXX")"
