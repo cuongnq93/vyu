@@ -33,5 +33,17 @@ class DevicePrefs(context: Context) {
         prefs.edit().putInt("trackpadHints", trackpadHints + 1).apply()
     }
 
+    /** How many stream screens have shown the book's hint; it shows for the first few. */
+    val bookHints: Int get() = try {
+        prefs.getInt("bookHints", 0)
+    } catch (_: Exception) {
+        0
+    }
+
+    /** The book's hint was shown once more. */
+    fun bookHintShown() {
+        prefs.edit().putInt("bookHints", bookHints + 1).apply()
+    }
+
     private fun windowOrderKey(mac: String) = "windowOrder:$mac"
 }

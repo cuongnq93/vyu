@@ -15,6 +15,8 @@ data class DeckColors(
     val deckKeyPressed: Color,
     val deckKeyLabel: Color,
     val deckKeyLabelMuted: Color,
+    /** Text on the stream screen's black (the book's hint), in both themes. */
+    val onStreamMuted: Color,
     val deckKeyEdge: Color,
     val deckModLatched: Color,
     val onDeckModLatched: Color,
@@ -48,6 +50,7 @@ fun deckColors(dark: Boolean) = DeckColors(
         deckKeyPressed = Color(Palette.deckKeyPressed.of(dark)),
         deckKeyLabel = Color(Palette.deckKeyLabel.of(dark)),
         deckKeyLabelMuted = Color(Palette.deckKeyLabelMuted.of(dark)),
+        onStreamMuted = Color(Palette.deckKeyLabelMuted.dark),
         deckKeyEdge = Color(Palette.deckKeyEdge.of(dark)),
         deckModLatched = Color(Palette.deckModLatched.of(dark)),
         onDeckModLatched = Color(Palette.onDeckModLatched.of(dark)),

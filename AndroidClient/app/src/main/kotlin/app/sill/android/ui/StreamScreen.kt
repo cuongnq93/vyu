@@ -94,6 +94,9 @@ private const val OPEN_HOOK_DELAY_MS = 1_500L
 /** The trackpad's hint shows for this many uses of the stream screen (DevicePrefs.trackpadHints). */
 private const val TRACKPAD_HINT_USES = 3
 
+/** The book's hint shows for this many uses of the stream screen (DevicePrefs.bookHints). */
+private const val BOOK_HINT_USES = 3
+
 /** Which panel hangs over the picture: one at a time. */
 enum class Panel { SETTINGS, APPS }
 
@@ -136,6 +139,12 @@ internal class StreamControls(
      * (StreamScreen's, under every arrangement) is fitted into it, so a turn or a fold only moves it.
      */
     val onPane: (FrameMapping.Rect) -> Unit,
+    /** The book's Mac keyboard, anchored at the bottom, is showing (it hides while a panel is open). Not the system keyboard. */
+    val macKeyboardShown: Boolean,
+    val toggleMacKeyboard: () -> Unit,
+    /** The first few uses of the book show its hint (DevicePrefs.bookHints < 3). */
+    val bookHint: Boolean,
+    val onBookHintShown: () -> Unit,
 ) {
     /** A bar button's panel: opened, or closed when it is the one open. */
     fun toggle(p: Panel) = openPanel(if (panel == p) null else p)
@@ -183,6 +192,11 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
     var windowOrder by remember(stream.macName) { mutableStateOf(prefs.windowOrder(stream.macName)) }
     val trackpadHint = remember { prefs.trackpadHints < TRACKPAD_HINT_USES }
     var hintCounted by remember { mutableStateOf(false) }
+    val bookHint = remember { prefs.bookHints < BOOK_HINT_USES }
+    var bookHintCounted by remember { mutableStateOf(false) }
+    // The book's Mac keyboard: wanted by the person; it shows only while no panel is open, as the system keyboard does.
+    var macKeyboardWanted by remember { mutableStateOf(false) }
+    var inBook by remember { mutableStateOf(false) }
     // TEST ONLY (sillOpen): what the hook opened that a control opens by itself: the first window's lights, the Aa ruler.
     var hookOpened by remember { mutableStateOf<String?>(null) }
 
@@ -215,6 +229,16 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
         if (show) keyboard?.showKeyboard() else keyboard?.hideKeyboard()
     }
 
+    // The book's Keyboard button: a panel open closes and the keyboard comes up, else it flips.
+    fun toggleMacKeyboard() {
+        if (panel != null) {
+            openPanel(null)
+            macKeyboardWanted = true
+        } else {
+            macKeyboardWanted = !macKeyboardWanted
+        }
+    }
+
     SideEffect {
         deck.target = DeckTarget.Mac(client::sendInput)
         deck.onLatch = { modifiers = it }
@@ -226,6 +250,8 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
     val panelNow by rememberUpdatedState(panel)
     val openPanelNow by rememberUpdatedState<(Panel?) -> Unit> { openPanel(it) }
     val toggleKeyboardNow by rememberUpdatedState<() -> Unit> { toggleKeyboard() }
+    val toggleMacKeyboardNow by rememberUpdatedState<() -> Unit> { toggleMacKeyboard() }
+    val inBookNow by rememberUpdatedState(inBook)
     val orderPrefs by rememberUpdatedState(stream.macName)
     val barActions = remember(client, deck, stream.macName) {
         SillBarActions(
@@ -239,7 +265,7 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
             },
             onApps = { openPanelNow(if (panelNow == Panel.APPS) null else Panel.APPS) },
             onScale = client::setScale,
-            onKeyboard = { toggleKeyboardNow() },
+            onKeyboard = { if (inBookNow) toggleMacKeyboardNow() else toggleKeyboardNow() },
             onSettings = { openPanelNow(if (panelNow == Panel.SETTINGS) null else Panel.SETTINGS) },
             onFunctionKey = deck::functionKey,
         )
@@ -310,6 +336,15 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
         setAppsCenterPx = { appsCenterPx = it },
         hookOpened = hookOpened,
         onPane = { pane = it },
+        macKeyboardShown = macKeyboardWanted && panel == null,
+        toggleMacKeyboard = { toggleMacKeyboard() },
+        bookHint = bookHint,
+        onBookHintShown = {
+            if (!bookHintCounted) {
+                bookHintCounted = true
+                prefs.bookHintShown()
+            }
+        },
     )
     val fold = rememberFoldInfo()
     LaunchedEffect(fold) { fold?.let { Log.i(TAG, "fold: $it") } }
@@ -321,21 +356,21 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
             val widthDp = maxWidth.value
             val heightDp = maxHeight.value
             val layout = forcedLayout(forced, widthDp, heightDp) ?: StreamLayout.choose(widthDp, heightDp, fold)
-            // Only the bar over the picture has neither a trackpad nor a key row (until Task 12 gives
-            // the book its keyboard). The device draws its own pointer only where it has a trackpad
-            // (PointerPresence), and a latch left from another arrangement goes: unseen, it would
-            // turn the next character typed into a shortcut.
-            val barOnly = layout is StreamLayout.CoverLandscape || layout is StreamLayout.Book
-            LaunchedEffect(barOnly) {
-                client.setPortraitPointer(!barOnly)
-                if (barOnly) setModifiers(modifiers.cleared())
-            }
+            // The cover's landscape bar has neither a trackpad nor a key row; the book has a key row
+            // (the Mac keyboard) when it is up, but no trackpad. The device draws its own pointer only
+            // where it has a trackpad (PointerPresence), and a latch left from another arrangement goes
+            // where there are no keys: unseen, it would turn the next character typed into a shortcut.
+            val barOnly = layout is StreamLayout.CoverLandscape
+            val noTrackpad = barOnly || layout is StreamLayout.Book
+            SideEffect { inBook = layout is StreamLayout.Book }
+            LaunchedEffect(noTrackpad) { client.setPortraitPointer(!noTrackpad) }
+            LaunchedEffect(barOnly) { if (barOnly) setModifiers(modifiers.cleared()) }
             LaunchedEffect(layout, widthDp, heightDp) {
                 Log.i(TAG, "layout: $layout at ${widthDp.roundToInt()}×${heightDp.roundToInt()} dp")
             }
             when (layout) {
                 is StreamLayout.Laptop -> LaptopScreen(stream, client, decoder, controls, layout)
-                is StreamLayout.Book -> LandscapeLayout(stream, client, decoder, compact = false, controls, band = layout.band)
+                is StreamLayout.Book -> BookScreen(stream, client, decoder, controls, layout)
                 StreamLayout.CoverPortrait -> PhonePortraitScreen(stream, client, decoder, controls)
                 StreamLayout.CoverLandscape -> LandscapeLayout(stream, client, decoder, compact = true, controls, band = null)
             }
