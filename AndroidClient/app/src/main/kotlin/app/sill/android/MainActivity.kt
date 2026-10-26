@@ -26,8 +26,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val hooks = TestHooks.from(intent)
         val client = graph.client
-        if (hooks.serviceType != null || hooks.dialLoopback || hooks.tapRow != null) {
-            client.useTestHooks(hooks.serviceType, hooks.dialLoopback, hooks.tapRow)
+        if (hooks.serviceType != null || hooks.dialLoopback || hooks.tapRow != null || hooks.holdCommands) {
+            client.useTestHooks(hooks.serviceType, hooks.dialLoopback, hooks.tapRow, hooks.holdCommands)
         }
         // TEST ONLY: null in every build but Sill check, and then only with the extra.
         graph.decoder.testMaxWidth = hooks.decoderMaxWidth

@@ -16,15 +16,18 @@ import app.sill.protocol.client.ClosedAfterHandshakeException
 import app.sill.protocol.client.LinkSecond
 import app.sill.protocol.client.LiveSession
 import app.sill.protocol.client.PairingClient
+import app.sill.protocol.model.AppInfo
 import app.sill.protocol.model.Goodbye
 import app.sill.protocol.model.HostSettingsChange
 import app.sill.protocol.model.HostSettingsState
 import app.sill.protocol.model.InputEvent
 import app.sill.protocol.model.InputEventSerializer
+import app.sill.protocol.model.LaunchApp
 import app.sill.protocol.model.PairResult
 import app.sill.protocol.model.StreamSource
 import app.sill.protocol.model.StreamSourceSerializer
 import app.sill.protocol.model.Viewport
+import app.sill.protocol.model.WindowCommand
 import app.sill.protocol.model.WindowList
 import app.sill.protocol.model.WireJson
 import app.sill.protocol.pairing.AddressParser
@@ -168,6 +171,7 @@ class StreamClient(
     // TEST ONLY (Sill check, useTestHooks).
     private var dialLoopback = false
     private var tapRowHook: String? = null
+    private var holdCommands = false
 
     init {
         scope.launch {
@@ -245,8 +249,30 @@ class StreamClient(
     fun cancelPairing() = cancelPairing(quietly = false)
 
     fun select(source: StreamSource) {
+        if (holdCommands && source is StreamSource.Window) return held("select window ${source.id}")
         autoDesktop.userPicked(SystemClock.elapsedRealtime())
         live?.session?.send(Kind.SELECT_SOURCE, StreamSourceSerializer, source)
+    }
+
+    /**
+     * The Apps drawer's closed app (spec §11): the Mac opens it without taking focus, then streams its
+     * first window itself, so this counts as a pick and no automatic Desktop request may follow it.
+     */
+    fun launch(bundleID: String) {
+        if (holdCommands) return held("launch $bundleID")
+        autoDesktop.userPicked(SystemClock.elapsedRealtime())
+        live?.session?.send(Kind.LAUNCH_APP, LaunchApp.serializer(), LaunchApp(bundleID))
+    }
+
+    /** A window's light (close, minimize, full screen): the Mac presses the window's own button through Accessibility. */
+    fun windowCommand(id: Long, action: WindowCommand.Action) {
+        if (holdCommands) return held("window $id ${action.name}")
+        live?.session?.send(Kind.WINDOW_COMMAND, WindowCommand.serializer(), WindowCommand(id, action))
+    }
+
+    /** TEST ONLY: what the test host would do to this Mac's real windows and apps, logged and never sent. */
+    private fun held(what: String) {
+        Log.i(TAG, "held: $what")
     }
 
     fun sendInput(events: List<InputEvent>) {
@@ -315,11 +341,17 @@ class StreamClient(
         updateBrowsing()
     }
 
-    /** TEST ONLY (Sill check): browse another service type, dial rows on this device's loopback (adb reverse), tap a row once it is listed. */
-    fun useTestHooks(serviceType: String?, dialLoopback: Boolean, tapRow: String?) {
+    /**
+     * TEST ONLY (Sill check): browse another service type, dial rows on this device's loopback (adb
+     * reverse), tap a row once it is listed, and hold back what a test host would do to this Mac's
+     * real windows and apps (a window picked, a window's light, an app launched: logged, never sent).
+     */
+    fun useTestHooks(serviceType: String?, dialLoopback: Boolean, tapRow: String?, holdCommands: Boolean) {
         serviceType?.let { browser.serviceType = it }
         this.dialLoopback = dialLoopback
         tapRowHook = tapRow
+        this.holdCommands = holdCommands
+        if (holdCommands) Log.i(TAG, "test hooks: window picks, window commands and launches are held")
     }
 
     /**
@@ -507,6 +539,12 @@ class StreamClient(
                     val image = BitmapFactory.decodeByteArray(t.jpeg, 0, t.jpeg.size)?.asImageBitmap() ?: return
                     scope.launch { thumbnail(l, t.windowID, image) }
                 }
+                // Decoded here, as a thumbnail is: a hundred or so come at once when a session starts.
+                Kind.APP_ICON -> {
+                    val icon = ImageBlob.decodeIcon(message.payload) ?: return
+                    val image = BitmapFactory.decodeByteArray(icon.png, 0, icon.png.size)?.asImageBitmap() ?: return
+                    scope.launch { appIcon(l, icon.bundleID, image) }
+                }
                 else -> scope.launch { handle(l, message) }
             }
         }
@@ -527,8 +565,9 @@ class StreamClient(
         when (m.header.kind) {
             Kind.WINDOW_LIST -> WireJson.decode<WindowList>(m.payload)?.let { windowList(l, it) }
             Kind.GOODBYE -> l.goodbye = WireJson.decode<Goodbye>(m.payload) ?: Goodbye("")
+            Kind.APP_LIST -> WireJson.decode<List<AppInfo>>(m.payload)?.let { appList(it) }
             Kind.HOST_SETTINGS -> WireJson.decode<HostSettingsState>(m.payload)?.let(hostSettings::receive)
-            else -> Unit // kinds 4, 5, 14, 18 and 26: plans 3 and 4
+            else -> Unit // kinds 14, 18 and 26: plans 3 and 4
         }
     }
 
@@ -575,6 +614,21 @@ class StreamClient(
     private fun thumbnail(l: Live, windowID: Long, image: ImageBitmap) {
         if (live !== l) return
         _state.update { s -> s.stream?.let { st -> s.copy(stream = st.copy(thumbnails = st.thumbnails + (windowID to image))) } ?: s }
+    }
+
+    private fun appIcon(l: Live, bundleID: String, image: ImageBitmap) {
+        if (live !== l) return
+        _state.update { s -> s.stream?.let { st -> s.copy(stream = st.copy(icons = st.icons + (bundleID to image))) } ?: s }
+    }
+
+    /**
+     * The Mac's installed apps, in its order (the drawer sorts them); `handle` has already dropped a
+     * message from an older session. The host sends them after the session's icons, so the line counts
+     * both, as the host's "Catalog →" line does.
+     */
+    private fun appList(apps: List<AppInfo>) {
+        _state.update { s -> s.stream?.let { st -> s.copy(stream = st.copy(apps = apps)) } ?: s }
+        Log.i(TAG, "catalog: ${apps.size} apps, ${_state.value.stream?.icons?.size ?: 0} icons")
     }
 
     /** The Settings panel's round trip: posted once a second, kept only when it changed. */

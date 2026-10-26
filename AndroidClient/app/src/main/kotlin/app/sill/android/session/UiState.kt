@@ -1,6 +1,7 @@
 package app.sill.android.session
 
 import androidx.compose.ui.graphics.ImageBitmap
+import app.sill.protocol.model.AppInfo
 import app.sill.protocol.model.HostSettingsState
 import app.sill.protocol.model.StreamSettings
 import app.sill.protocol.model.StreamSource
@@ -33,6 +34,10 @@ data class StreamUi(
     val routeWord: String? = null,
     /** The worst round trip of the last second that measured one, in ms; null until the session has one. */
     val rttMs: Int? = null,
+    /** The Mac's installed apps (kind 5), in its order: the Apps drawer's "All apps". */
+    val apps: List<AppInfo> = emptyList(),
+    /** App icons (kind 4) by bundle ID. */
+    val icons: Map<String, ImageBitmap> = emptyMap(),
 )
 
 /** The Settings panel's data (HostSettingsController). */
