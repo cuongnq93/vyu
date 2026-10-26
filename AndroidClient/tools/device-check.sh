@@ -73,12 +73,24 @@ shot() {
     echo "  shot: $shots/$1.png"
 }
 
+# wait_hold: Sill check logged that window commands are held (every launch against a test host waits for it).
+wait_hold() { wait_log "test hooks: window picks, window commands and launches are held" 10; }
+
+# absent FILE PATTERN WHAT: FILE has no line with PATTERN, else print them and fail.
+absent() {
+    if grep -q -- "$2" "$1"; then
+        echo "FAIL: $3"; grep -- "$2" "$1"; exit 1
+    fi
+    echo "  ok: $3"
+}
+
 # relaunch [EXTRA…]: Sill check started afresh against the ui host (paired in step 7), window
 # commands held (the test host acts on them for real), with these extras; waits for the session.
 relaunch() {
     adb shell am force-stop "$app"
     adb logcat -c
     adb shell am start -n "$activity" --es sillConnect "127.0.0.1:$home_port" --es sillCode "$code" --ez sillHoldCommands true "$@" >/dev/null
+    wait_hold
     wait_log "session: connected to" 30
     sleep 3
 }
@@ -120,7 +132,8 @@ echo "1. Pairing by address, then the session"
 start_host home
 reverse "$home_port"
 adb logcat -c
-adb shell am start -n "$activity" --es sillConnect "127.0.0.1:$home_port" --es sillCode "$code" >/dev/null
+adb shell am start -n "$activity" --es sillConnect "127.0.0.1:$home_port" --es sillCode "$code" --ez sillHoldCommands true >/dev/null
+wait_hold
 wait_log "pairing: card for" 30
 wait_log "pairing: paired with" 30
 wait_log "session: connected to" 20
@@ -200,7 +213,8 @@ dns-sd -R "Sill test LAN" _silltest._tcp local "$home_port" p=1 "r=$tag" > "$wor
 proxy_pid=$!
 adb shell am force-stop "$app"
 adb logcat -c
-adb shell am start -n "$activity" --es sillServiceType _silltest._tcp --ez sillDialLoopback true --es sillTapRow "'Sill test'" >/dev/null
+adb shell am start -n "$activity" --es sillServiceType _silltest._tcp --ez sillDialLoopback true --es sillTapRow "'Sill test'" --ez sillHoldCommands true >/dev/null
+wait_hold
 if wait_quietly "found Sill test LAN" 20; then
     echo "  ok: the app listed the test host"
     applog | grep -E '(nsd|mdns): found Sill test LAN' | sed 's/^/    /' || true
@@ -219,13 +233,15 @@ reverse "$home_port"
 adb shell pm clear "$app" >/dev/null
 adb logcat -c
 adb shell am start -n "$activity" --es sillConnect "127.0.0.1:$home_port" --es sillCode "$code" --ez sillHoldCommands true --es sillOpen settings >/dev/null
+wait_hold
 wait_log "pairing: paired with" 60
 wait_log "session: connected to" 30
 sleep 3
 shot 7-settings
 if [ -z "$(ui_bounds "Standard")" ]; then
     # A phone's panel is shorter than the Settings: Resolution sits under Quality's seven rows.
-    adb shell input swipe 360 1300 360 700 300
+    read -r sw sh <<< "$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | tr x ' ')"
+    adb shell input swipe $((sw / 2)) $((sh * 5 / 6)) $((sw / 2)) $((sh / 2)) 300
     sleep 1
 fi
 tap_text "Standard"
@@ -239,6 +255,7 @@ shot 8-apps
 tap_below "Open now" 60 || tap_below "All apps" 60 || { echo "FAIL: no app list on the screen"; exit 1; }
 wait_log "held: " 5
 echo "  $(applog | grep -o 'held: .*' | tail -1)"
+absent "$work/ui.log" "Selecting window\|Window [0-9]* [a-zA-Z]*: \(done\|refused\)\|Launch failed" "the host acted on nothing for the app tap"
 
 echo "9. A window's lights: a tap on one is held, nothing sent"
 if grep 'Catalog → ' "$work/ui.log" | tail -1 | grep -q ': 0 windows'; then
@@ -249,6 +266,7 @@ else
     # The lights' symbols are for the eye; TalkBack and uiautomator read their labels (Task 6).
     tap_text "Minimize window"
     wait_log "held: window" 5
+    absent "$work/ui.log" "Selecting window\|Window [0-9]* [a-zA-Z]*: \(done\|refused\)\|Launch failed" "the host acted on nothing for the light tap"
 fi
 
 echo "10. Aa: a slide on the ruler to 1.5×"
