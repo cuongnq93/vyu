@@ -358,18 +358,21 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
     // The slow link's line over time: shows at once, lingers 2 s, announced once a spell (iOS's LinkLine).
     val linkWords = remember { LinkLine<StreamLine>() }
     var linkTick by remember { mutableIntStateOf(0) }
+    // Snapshot state: LinkLine's own vars are not, so what it shows is copied here after each update, which recomposes.
+    var linkShown by remember { mutableStateOf<StreamLine?>(null) }
     val host = stream.settings.host
     val linkAllowed = panel == null
     LaunchedEffect(host, linkAllowed, linkTick) {
         val now = SystemClock.uptimeMillis() / 1000.0
         val say = linkWords.update(LinkCopy.streamLine(host?.link, host?.away), linkAllowed, now)
+        linkShown = if (linkWords.visible) linkWords.text else null
         if (say != null) view.announceForAccessibility(linkSentence(view.context, say, stream.macName))
         linkWords.recheckAt?.let { at ->
             delay(((at - SystemClock.uptimeMillis() / 1000.0) * 1000).toLong().coerceAtLeast(0) + 1)
             linkTick++
         }
     }
-    val linkLine = linkWords.text.takeIf { linkWords.visible }?.let { linkSentence(view.context, it, stream.macName) }
+    val linkLine = linkShown?.let { linkSentence(view.context, it, stream.macName) }
     val controls = StreamControls(
         panel = panel,
         openPanel = { openPanel(it) },

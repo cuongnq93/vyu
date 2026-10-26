@@ -44,8 +44,9 @@ import app.sill.android.ui.theme.rememberReduceMotion
 fun StatusPillHost(text: String?, waiting: Boolean, modifier: Modifier = Modifier) {
     val reduce = rememberReduceMotion()
     val rise = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }
-    var last by remember { mutableStateOf("" to false) }
-    if (text != null) last = text to waiting
+    // The words an exit keeps: a plain holder (not snapshot state), set in composition before it is read, so a new text shows at once.
+    val held = remember { arrayOf("" to false) }
+    if (text != null) held[0] = text to waiting
     val inMs = if (reduce) 0 else SillMotion.PANEL_IN
     val outMs = if (reduce) 0 else SillMotion.PANEL_OUT
     AnimatedVisibility(
@@ -54,7 +55,7 @@ fun StatusPillHost(text: String?, waiting: Boolean, modifier: Modifier = Modifie
         enter = fadeIn(tween(inMs, easing = SillMotion.StandardDecelerate)) + slideInVertically(tween(inMs, easing = SillMotion.StandardDecelerate)) { rise },
         exit = fadeOut(tween(outMs, easing = SillMotion.StandardAccelerate)) + slideOutVertically(tween(outMs, easing = SillMotion.StandardAccelerate)) { rise },
     ) {
-        StatusPill(last.first, last.second)
+        StatusPill(held[0].first, held[0].second)
     }
 }
 

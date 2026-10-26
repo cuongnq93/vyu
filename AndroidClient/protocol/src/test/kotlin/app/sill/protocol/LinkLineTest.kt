@@ -25,6 +25,15 @@ class LinkLineTest {
 
     @Test fun nothingLowerToOffer() = assertEquals(StreamLine.TooSlow, LinkCopy.streamLine(behind.copy(suggestedBitrate = null), null))
 
+    @Test fun aMacKeepingTheHomeQualityIsTooSlowEvenWithASuggestion() {
+        val away = AwayQuality(
+            homeBitrate = 40_000_000, homeCaptureScale = 2.0, awayBitrate = 4_000_000, awayCaptureScale = 1.0,
+            thisConnectionAway = true, awayRunning = false,
+        )
+        assertEquals(StreamLine.TooSlow, LinkCopy.streamLine(behind, away))
+        assertEquals(StreamLine.CantKeepUp("Pro"), LinkCopy.streamLine(behind, away.copy(awayRunning = true)))
+    }
+
     @Test fun qualityNames() {
         assertEquals("Balanced", LinkCopy.qualityName(15_000_000))
         assertEquals("8.5 Mbps", LinkCopy.qualityName(8_500_000))
