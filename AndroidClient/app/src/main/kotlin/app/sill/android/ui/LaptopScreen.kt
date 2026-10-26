@@ -63,7 +63,7 @@ internal fun LaptopScreen(stream: StreamUi, client: StreamClient, decoder: HevcD
             }
         }
         val closePanel = { controls.openPanel(null) }
-        Picture(stream, client, decoder, controls.onPane, Modifier.at(pane))
+        Picture(stream, client, decoder, controls.onPane, Modifier.at(pane), touch = controls.touchPicture)
 
         if (controls.panel != null) {
             PanelScrim(Modifier.at(LayoutRect(0f, 0f, width, split.pictureBottomDp)), closePanel)
@@ -72,7 +72,7 @@ internal fun LaptopScreen(stream: StreamUi, client: StreamClient, decoder: HevcD
             val sized = Modifier.width(panelWidth.dp).heightIn(max = panelMax.dp)
             when (controls.panel) {
                 Panel.SETTINGS -> SettingsPanel(
-                    stream, client, onClose = closePanel,
+                    stream, client, controls.prefs, onClose = closePanel,
                     sized.absoluteOffset((width - panelWidth - PANEL_GAP_DP).dp, PANEL_GAP_DP.dp),
                 )
                 Panel.APPS -> {

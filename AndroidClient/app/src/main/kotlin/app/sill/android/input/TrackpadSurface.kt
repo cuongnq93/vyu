@@ -53,6 +53,9 @@ class TrackpadSender(
      */
     var verticalSpanPx: Float? = null
 
+    /** Pointer speed (PointerSpeed.factor): multiplies the pointer's travel only; scrolling and its coast are unchanged. */
+    var speed: Float = 1f
+
     /** The key row's latched modifiers, pressed around a click or a drag; the stream screen's. */
     var latched: () -> Long = { 0L }
 
@@ -82,7 +85,7 @@ class TrackpadSender(
             // Motion needs the pad's size; an end never waits for it, so no button or scroll is left open.
             is TrackpadGestures.Action.Move -> if (width > 0f && span > 0f) {
                 catchUp()
-                pad.move(a.dx / width * TRAVEL, a.dy / span * TRAVEL)
+                pad.move(a.dx / width * TRAVEL * speed, a.dy / span * TRAVEL * speed)
                 send(listOf(pointer(PointerAction.MOVE, here())))
             }
             TrackpadGestures.Action.Click -> click(PointerAction.LEFT_DOWN, PointerAction.LEFT_UP)

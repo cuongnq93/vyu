@@ -65,7 +65,7 @@ private val CAPS: List<Cap> = listOf(
  * something uses it (a key here, a typed character, a trackpad click: [onModifiers] is the screen's
  * ModifierLatch); esc and tab go down and up carrying what is latched, and spend the latch. A tap
  * feels like a key ([Haptic.KEY]); a modifier changing state feels like a switch ([Haptic.LATCH],
- * [Haptic.UNLATCH]). [enabled] false (no session): dimmed by the caller, deaf and disabled for TalkBack.
+ * [Haptic.UNLATCH]). [typingHaptics] off (Haptics when typing): a tap on a key feels like nothing; a latch still feels like a switch. [enabled] false (no session): dimmed by the caller, deaf and disabled for TalkBack.
  */
 @Composable
 fun KeyRow(
@@ -76,6 +76,7 @@ fun KeyRow(
     send: (List<InputEvent>) -> Unit,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    typingHaptics: Boolean = true,
 ) {
     val view = LocalView.current
     Box(modifier, contentAlignment = AbsoluteAlignment.TopLeft) {
@@ -102,16 +103,15 @@ fun KeyRow(
                         if (!enabled) Modifier else Modifier.clickable(interactionSource = source, indication = null, role = Role.Button) {
                             if (cap.key.kind == KeyKind.MODIFIER) {
                                 val next = modifiers.tapped(cap.key.modifier, SystemClock.uptimeMillis())
-                                view.haptic(
-                                    when {
-                                        state == ModState.OFF && next.state(cap.key.modifier) != ModState.OFF -> Haptic.LATCH
-                                        state != ModState.OFF && next.state(cap.key.modifier) == ModState.OFF -> Haptic.UNLATCH
-                                        else -> Haptic.KEY
-                                    },
-                                )
+                                when {
+                                    state == ModState.OFF && next.state(cap.key.modifier) != ModState.OFF -> view.haptic(Haptic.LATCH)
+                                    state != ModState.OFF && next.state(cap.key.modifier) == ModState.OFF -> view.haptic(Haptic.UNLATCH)
+                                    // Latched to locked: still a key's feel, which "Haptics when typing" turns off.
+                                    typingHaptics -> view.haptic(Haptic.KEY)
+                                }
                                 onModifiers(next)
                             } else {
-                                view.haptic(Haptic.KEY)
+                                if (typingHaptics) view.haptic(Haptic.KEY)
                                 send(LatchedKeys.press(cap.key.usage ?: return@clickable, modifiers.active))
                                 onModifiers(modifiers.spent())
                             }

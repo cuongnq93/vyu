@@ -60,6 +60,7 @@ import app.sill.android.ui.theme.haptic
 import app.sill.protocol.input.DeckFeedback
 import app.sill.protocol.input.DeckKeys
 import app.sill.protocol.input.DeckTarget
+import app.sill.protocol.input.PointerSpeed
 import app.sill.protocol.input.ModifierLatch
 import app.sill.protocol.model.StreamSource
 import androidx.compose.runtime.mutableFloatStateOf
@@ -91,8 +92,8 @@ enum class Panel { SETTINGS, APPS }
 /**
  * What every arrangement of the stream screen shares: the screen's own state (the open panel, the
  * latched modifiers, what the sillOpen hook opened), kept in StreamScreen so a turn or a fold keeps
- * it, and the actions on it. A thumbnail's lights and the Aa ruler are WindowStrip's and
- * TextScaleButton's own (Tasks 6 and 7); only the hook's word comes down here.
+ * it, and the actions on it. A thumbnail's lights and the Aa ruler are ThumbnailStrip's and
+ * AaButton's own (Tasks 6 and 7); only the hook's word comes down here.
  */
 internal class StreamControls(
     val panel: Panel?,
@@ -133,14 +134,20 @@ internal class StreamControls(
     /** The first few uses of the book show its hint (DevicePrefs.bookHints < 3). */
     val bookHint: Boolean,
     val onBookHintShown: () -> Unit,
+    /** This device's own settings (Settings › This device), which the panels change and the arrangements read. */
+    val prefs: DevicePrefs,
+    val touchPicture: Boolean,
+    val hapticsTyping: Boolean,
+    /** PointerSpeed.factor of the setting. */
+    val pointerSpeed: Float,
 ) {
     /** A bar button's panel: opened, or closed when it is the one open. */
     fun toggle(p: Panel) = openPanel(if (panel == p) null else p)
 
-    /** WindowStrip's hookLights: the first window's lights show as after a long press. */
+    /** ThumbnailStrip's hookLights: the first window's lights show as after a long press. */
     val hookLights: Boolean get() = hookOpened == "lights"
 
-    /** TextScaleButton's hookRuler: the Aa ruler shows with no finger on it. */
+    /** AaButton's hookRuler: the Aa ruler shows with no finger on it. */
     val hookRuler: Boolean get() = hookOpened == "aa"
 }
 
@@ -166,9 +173,18 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
     var appsCenterPx by remember { mutableFloatStateOf(Float.NaN) }
     val view = LocalView.current
     // One DeckKeys for the whole stream screen: MacKeyboardView's touch handler is not keyed on it.
+    val touchPicture by prefs.touchPicture.collectAsStateWithLifecycle()
+    val hapticsTyping by prefs.hapticsTyping.collectAsStateWithLifecycle()
+    val pointerSpeed by prefs.pointerSpeed.collectAsStateWithLifecycle()
+    val typingHaptics by rememberUpdatedState(hapticsTyping)
     val deck = remember {
         DeckKeys(MainScheduler, SystemClock::uptimeMillis) { f ->
-            view.haptic(when (f) { DeckFeedback.KEY -> Haptic.KEY; DeckFeedback.LATCH -> Haptic.LATCH; DeckFeedback.UNLATCH -> Haptic.UNLATCH })
+            // "Haptics when typing" turns off the key's feel only; a latch still feels like a switch.
+            when (f) {
+                DeckFeedback.KEY -> if (typingHaptics) view.haptic(Haptic.KEY)
+                DeckFeedback.LATCH -> view.haptic(Haptic.LATCH)
+                DeckFeedback.UNLATCH -> view.haptic(Haptic.UNLATCH)
+            }
         }
     }
     // The latch lives in two places that must agree at once (a second click before a recomposition
@@ -335,6 +351,10 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
                 prefs.bookHintShown()
             }
         },
+        prefs = prefs,
+        touchPicture = touchPicture,
+        hapticsTyping = hapticsTyping,
+        pointerSpeed = PointerSpeed.factor(pointerSpeed),
     )
     val fold = rememberFoldInfo()
     LaunchedEffect(fold) { fold?.let { Log.i(TAG, "fold: $it") } }
@@ -423,14 +443,14 @@ private fun SessionPicture(decoder: HevcDecoder, pane: FrameMapping.Rect) {
 }
 
 /**
- * The picture's pane in an arrangement, touched directly (spec §10), with the Mac's pointer over the
+ * The picture's pane in an arrangement, touched directly (spec §10) unless [touch] is off (Touch the picture), with the Mac's pointer over the
  * picture, the decoder's notice and the reconnect line. The picture itself is StreamScreen's
  * SurfaceView, fitted into this pane, which [onPane] reports in the window's pixels; the pane draws no
  * background, so the picture shows through it. Its size, in dp, is the session's viewport (a phone's
  * 16:10 pane, the rest under the landscape bar, a split's top).
  */
 @Composable
-internal fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, onPane: (FrameMapping.Rect) -> Unit, modifier: Modifier) {
+internal fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, onPane: (FrameMapping.Rect) -> Unit, modifier: Modifier, touch: Boolean = true) {
     val density = LocalDensity.current
     val videoSize by decoder.size.collectAsStateWithLifecycle()
     var panel by remember { mutableStateOf(IntSize.Zero) }
@@ -465,20 +485,23 @@ internal fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecode
             }
         }
         SideEffect { sender.rect = fitted }
-        Box(
-            Modifier.matchParentSize().macTouch(sender) {
-                if (coastJob?.isActive != true) {
-                    coastJob = scope.launch {
-                        var last = withFrameNanos { it }
-                        while (true) {
-                            val now = withFrameNanos { it }
-                            if (!sender.step((now - last) / 1e9)) break
-                            last = now
+        // "Touch the picture" off (the laptop posture): the pane takes no touch, so nothing is sent; the pointer and the pill still draw.
+        if (touch) {
+            Box(
+                Modifier.matchParentSize().macTouch(sender) {
+                    if (coastJob?.isActive != true) {
+                        coastJob = scope.launch {
+                            var last = withFrameNanos { it }
+                            while (true) {
+                                val now = withFrameNanos { it }
+                                if (!sender.step((now - last) / 1e9)) break
+                                last = now
+                            }
                         }
                     }
-                }
-            },
-        )
+                },
+            )
+        }
         PointerSprite(client, fitted, Modifier.matchParentSize())
         DecoderNotice(decoder, stream, client, Modifier.align(Alignment.Center))
         stream.reconnectLine?.let { Text(it, color = Color.White, modifier = Modifier.align(Alignment.Center)) }

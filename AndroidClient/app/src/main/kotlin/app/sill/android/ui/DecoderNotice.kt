@@ -1,18 +1,15 @@
 package app.sill.android.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -22,10 +19,6 @@ import app.sill.android.session.StreamClient
 import app.sill.android.session.StreamUi
 import app.sill.android.video.HevcDecoder
 import app.sill.protocol.model.HostSettingsChange
-
-private val CARD = Color(0xFF16181C)
-private val TEXT = Color(0xFFEEF0F3)
-private val MUTED = Color(0xFFA4ABB5)
 
 /**
  * Over the picture when no decoder on this device starts the size the Mac sends (HevcDecoder.failure;
@@ -39,13 +32,16 @@ fun DecoderNotice(decoder: HevcDecoder, stream: StreamUi, client: StreamClient, 
     val failure by decoder.failure.collectAsStateWithLifecycle()
     val size = failure ?: return
     val scale = stream.settings.displayed?.captureScale
-    PanelColors {
-        Column(
-            modifier.padding(24.dp).widthIn(max = 360.dp).clip(RoundedCornerShape(16.dp)).background(CARD)
-                .pointerInput(Unit) {}
-                .padding(16.dp),
-        ) {
-            Text(stringResource(R.string.decoder_cannot_show, size.width, size.height), color = TEXT, style = MaterialTheme.typography.bodyLarge)
+    Surface(
+        modifier.padding(24.dp).widthIn(max = 360.dp)
+            // A tap on the card stops here, never reaching the Mac under it.
+            .pointerInput(Unit) {},
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shadowElevation = 6.dp,
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(stringResource(R.string.decoder_cannot_show, size.width, size.height), style = MaterialTheme.typography.bodyLarge)
             when {
                 scale == 2.0 -> Button(
                     onClick = { client.changeSettings(HostSettingsChange(captureScale = 1.0)) },
@@ -61,4 +57,4 @@ fun DecoderNotice(decoder: HevcDecoder, stream: StreamUi, client: StreamClient, 
 
 @Composable
 private fun Hint(text: String) =
-    Text(text, color = MUTED, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))

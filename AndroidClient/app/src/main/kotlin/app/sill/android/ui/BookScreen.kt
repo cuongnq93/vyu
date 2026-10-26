@@ -143,7 +143,7 @@ internal fun BookScreen(stream: StreamUi, client: StreamClient, decoder: HevcDec
             val sized = Modifier.width(panelWidth.dp).heightIn(max = panelMax.dp)
             when (controls.panel) {
                 Panel.SETTINGS -> SettingsPanel(
-                    stream, client, onClose = closePanel,
+                    stream, client, controls.prefs, onClose = closePanel,
                     sized.absoluteOffset((rightLimit - panelWidth).dp, top.dp),
                 )
                 Panel.APPS -> {

@@ -1,28 +1,46 @@
 package app.sill.android.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,108 +49,139 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import app.sill.android.ui.theme.sillColorScheme
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.sill.android.R
 import app.sill.android.session.DeviceInfo
+import app.sill.android.session.DevicePrefs
 import app.sill.android.session.StreamClient
 import app.sill.android.session.StreamUi
+import app.sill.android.ui.theme.DeckType
+import app.sill.android.ui.theme.Haptic
+import app.sill.android.ui.theme.SillMotion
+import app.sill.android.ui.theme.haptic
+import app.sill.android.ui.theme.rememberReduceMotion
+import app.sill.android.ui.theme.sillTween
+import app.sill.protocol.input.PointerSpeed
 import app.sill.protocol.model.HostSettingsChange
 import app.sill.protocol.model.QualityPreset
 import app.sill.protocol.model.RunningStream
 import app.sill.protocol.model.SettingsChoices
 import app.sill.protocol.policy.SettingsField
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-// iOS's Palette (StreamScreen.swift): the panel on the bar's colour, its rows on the controls'.
-private val PANEL = Color(0xFF16181C)
-private val CONTROL = Color(0xFF23262C)
-private val TEXT = Color(0xFFEEF0F3)
-private val MUTED = Color(0xFFA4ABB5)
-private val WARNING = Color(0xFFFF9F0A)
-
-/** A no-break space before each "·": a wrap at a larger text size never starts a line with one. */
-private const val DOT = " · "
+/** A " · " between the parts of a line. */
+private const val DOT = " · "
 
 /** A pick's spinner shows only once it has waited this long: a quick Mac never makes it flicker. */
 private const val SPINNER_DELAY_MS = 300L
 
+/** How far the panel slides in from its side (design/android/motion.md). */
+private const val SLIDE_DP = 24
+
 /**
- * The Settings panel (iOS HostSettingsPanel): the Mac's streaming settings, changed from here the way
- * the Sill menu on the Mac changes them, one field per row, sent only from a row's tap
- * (StreamClient.changeSettings, through HostSettingsLedger). Every row shows `settings.displayed`:
- * the Mac's value with this device's unanswered pick over it. Its height follows its content up to
- * the room it is given, and only the middle scrolls, so the header and Disconnect stay in reach.
- * Android keeps Quality, Resolution and Frame Rate for now.
+ * The Settings panel (design/android/components/SettingsPanel.md): the Mac's streaming settings,
+ * changed from here the way the Sill menu on the Mac changes them, one field per control, sent only
+ * from a control's action (StreamClient.changeSettings, through HostSettingsLedger); then this device's
+ * own settings. Every control shows `settings.displayed`: the Mac's value with this device's unanswered
+ * pick over it. A surface-container card, its height following its content up to the room [modifier]
+ * gives it; only the middle scrolls, so the header and Disconnect stay in reach. It slides 24 dp in
+ * from its side and fades in ([SillMotion.PANEL_IN]), at once with animations off.
  */
 @Composable
-fun SettingsPanel(stream: StreamUi, client: StreamClient, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(20.dp)
-    PanelColors {
-        Column(
-            modifier
-                .wrapContentHeight(Alignment.Top)
-                .padding(8.dp)
-                .shadow(24.dp, shape)
-                .background(PANEL, shape)
-                .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
-                // A tap on the panel's own background stops here: the clear catcher under it would close it.
-                .pointerInput(Unit) {}
-                .padding(14.dp),
-        ) {
-            Header(stream, onClose)
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                Middle(stream, client)
+fun SettingsPanel(stream: StreamUi, client: StreamClient, prefs: DevicePrefs, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val reduce = rememberReduceMotion()
+    val density = LocalDensity.current
+    val shown = remember { Animatable(if (reduce) 1f else 0f) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, sillTween(SillMotion.PANEL_IN, SillMotion.EmphasizedDecelerate, reduce)) }
+    Surface(
+        modifier
+            .graphicsLayer {
+                alpha = shown.value
+                translationX = (1f - shown.value) * SLIDE_DP * density.density
             }
-            Foot(client)
-        }
+            // A tap on the panel's own background stops here: the clear catcher under it would close it.
+            .pointerInput(Unit) {},
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shadowElevation = 6.dp,
+    ) {
+        SettingsContent(stream, client, prefs, onClose, Modifier.padding(16.dp))
     }
 }
 
 /**
- * The stream screen is dark whatever the system's theme, so what it shows over the picture takes the
- * dark scheme (in the wallpaper's colours on Android 12 and later): its accent and error colours read
- * on the panel's near-black.
+ * The same content in a bottom sheet, for the cover display (design/android/components/SettingsPanel.md:
+ * "ở màn ngoài là sheet từ dưới lên"): surface-container-high, 28 dp top corners, the middle scrolling.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PanelColors(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = sillColorScheme(dark = true), shapes = MaterialTheme.shapes, typography = MaterialTheme.typography, content = content)
+fun SettingsSheet(stream: StreamUi, client: StreamClient, prefs: DevicePrefs, onClose: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        SettingsContent(stream, client, prefs, onClose, Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp))
+    }
+}
+
+@Composable
+private fun SettingsContent(stream: StreamUi, client: StreamClient, prefs: DevicePrefs, onClose: () -> Unit, modifier: Modifier) {
+    Column(modifier) {
+        Header(stream, onClose)
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            Middle(stream, client)
+            ThisDevice(prefs)
+        }
+        Foot(client)
+    }
 }
 
 /**
- * The Mac's name, what actually runs (which confirms a change took effect), how this device reaches
- * it, and Done. While a reconnect runs, its line takes the connection line's place.
+ * The Mac's name, what actually runs (which confirms a change took effect: the stat line, with the
+ * route), how this device reaches it, and Done. While a reconnect runs, its line takes the connection
+ * line's place.
  */
 @Composable
 private fun Header(stream: StreamUi, onClose: () -> Unit) {
     val host = stream.settings.host
-    val small = MaterialTheme.typography.bodySmall
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 12.dp)) {
-        Column(Modifier.weight(1f).padding(top = 8.dp)) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f).padding(top = 12.dp)) {
             Text(
-                stream.macName, color = TEXT, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                stream.macName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() },
             )
             if (host != null) {
-                Text(readout(host.stream), color = MUTED, style = small)
+                val stat = listOfNotNull(readout(host.stream), stream.routeWord.takeIf { host.stream != null }).joinToString(DOT)
+                Text(stat, color = muted, style = DeckType.stat)
                 // Its own line: it is what confirms the Mac's Virtual Display took effect.
-                if (host.stream?.onVirtualDisplay == true) Text(stringResource(R.string.settings_virtual_display), color = MUTED, style = small)
+                if (host.stream?.onVirtualDisplay == true) Text(stringResource(R.string.settings_virtual_display), color = muted, style = MaterialTheme.typography.bodySmall)
             }
-            Text(stream.reconnectLine ?: connectionLine(stream), color = MUTED, style = small)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                Glyph(R.drawable.ms_wifi, muted, 16.dp)
+                Text(
+                    stream.reconnectLine ?: connectionLine(stream), color = muted, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
         }
         TextButton(onClick = onClose) { Text(stringResource(R.string.done)) }
     }
@@ -143,51 +192,53 @@ private fun Header(stream: StreamUi, onClose: () -> Unit) {
 private fun Middle(stream: StreamUi, client: StreamClient) {
     val ui = stream.settings
     val mac = stream.macName
-    // A pick that went back: TalkBack says it as it comes; it shows until the next pick or answer.
-    ui.notice?.let { Callout(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+    val view = LocalView.current
+    // A pick that went back: one buzz as it comes (not again for the same notice on a later recomposition
+    // or a reopened panel), and TalkBack says it as it comes; it shows until the next pick or answer.
+    var seen by remember { mutableStateOf(ui.notice) }
+    LaunchedEffect(ui.notice) {
+        if (ui.notice != null && ui.notice != seen) view.haptic(Haptic.REJECT)
+        seen = ui.notice
+    }
+    ui.notice?.let { Notice(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
     val host = ui.host
     val shown = ui.displayed
     when {
         host != null && shown != null -> {
             // Neither a restart nor a return is promised: older Macs keep the software encoder until they relaunch.
-            if (host.softwareEncoder) Callout(stringResource(R.string.settings_software_encoder, mac))
-            // The presets by the Mac's own names (QualityPreset), as iOS shows them.
-            Group(stringResource(R.string.settings_quality)) {
-                QualityPreset.entries.forEachIndexed { i, preset ->
-                    if (i > 0) RowDivider()
-                    OptionRow(
-                        preset.title, stringResource(R.string.settings_mbps, mbps(preset.bitrate)),
-                        checked = shown.bitrate == preset.bitrate, pending = SettingsField.BITRATE in ui.pending,
-                    ) { client.changeSettings(HostSettingsChange(bitrate = preset.bitrate)) }
-                }
-                if (QualityPreset.entries.none { it.bitrate == shown.bitrate }) {
-                    // Set by hand on the Mac: shown, never offered (the Mac's menu does the same).
-                    RowDivider()
-                    OptionRow(
-                        stringResource(R.string.settings_custom), stringResource(R.string.settings_mbps, mbps(shown.bitrate)),
-                        checked = true, pending = false, onClick = null,
-                    )
-                }
-            }
-            Group(stringResource(R.string.settings_resolution)) {
-                SettingsChoices.CAPTURE_SCALE.forEachIndexed { i, scale ->
-                    if (i > 0) RowDivider()
+            if (host.softwareEncoder) Notice(stringResource(R.string.settings_software_encoder, mac), tertiary = false)
+            QualityControl(shown.bitrate, SettingsField.BITRATE in ui.pending) { client.changeSettings(HostSettingsChange(bitrate = it)) }
+            Group(stringResource(R.string.settings_resolution), SettingsField.CAPTURE_SCALE in ui.pending) {
+                SettingsChoices.CAPTURE_SCALE.forEach { scale ->
                     val retina = scale >= 1.5
-                    OptionRow(
-                        stringResource(if (retina) R.string.settings_retina else R.string.settings_standard),
-                        stringResource(if (retina) R.string.settings_retina_detail else R.string.settings_standard_detail),
-                        checked = shown.captureScale == scale, pending = SettingsField.CAPTURE_SCALE in ui.pending,
-                    ) { client.changeSettings(HostSettingsChange(captureScale = scale)) }
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                            selected = shown.captureScale == scale, role = Role.RadioButton,
+                            onClick = { client.changeSettings(HostSettingsChange(captureScale = scale)) },
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = shown.captureScale == scale, onClick = null, modifier = Modifier.padding(horizontal = 12.dp))
+                        Text(stringResource(if (retina) R.string.settings_retina else R.string.settings_standard), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(
+                            stringResource(if (retina) R.string.settings_retina_detail else R.string.settings_standard_detail),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(end = 12.dp),
+                        )
+                    }
                 }
             }
-            Group(stringResource(R.string.settings_frame_rate)) {
-                // A Mac-held value such as 90 checks no row, as on the Mac.
-                SettingsChoices.MAX_FPS.forEachIndexed { i, fps ->
-                    if (i > 0) RowDivider()
-                    OptionRow(
-                        stringResource(R.string.settings_fps, fps), null,
-                        checked = shown.maxFPS == fps, pending = SettingsField.MAX_FPS in ui.pending,
-                    ) { client.changeSettings(HostSettingsChange(maxFPS = fps)) }
+            Group(stringResource(R.string.settings_frame_rate), SettingsField.MAX_FPS in ui.pending) {
+                // A Mac-held value such as 90 checks no button, as on the Mac.
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    SettingsChoices.MAX_FPS.forEachIndexed { i, fps ->
+                        SegmentedButton(
+                            selected = shown.maxFPS == fps,
+                            onClick = { client.changeSettings(HostSettingsChange(maxFPS = fps)) },
+                            shape = SegmentedButtonDefaults.itemShape(i, SettingsChoices.MAX_FPS.size),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(stringResource(R.string.settings_fps, fps)) }
+                    }
                 }
             }
             Footnote(qualityFooter())
@@ -195,60 +246,133 @@ private fun Middle(stream: StreamUi, client: StreamClient) {
             if (!host.persistent) Footnote(stringResource(R.string.settings_not_persistent))
         }
         ui.unsupported -> Text(
-            stringResource(R.string.settings_update_mac, mac), color = TEXT, style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 12.dp),
+            stringResource(R.string.settings_update_mac, mac), style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 12.dp),
         )
-        else -> Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MUTED)
-            Text(stringResource(R.string.settings_loading), color = MUTED, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp))
+        else -> Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Text(
+                stringResource(R.string.settings_loading), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp),
+            )
         }
     }
 }
 
-/** Disconnect, in the bar's old last slot (Settings has it now). No word for the Mac's name: the header has it. */
+/** Quality: a drop-down of the seven presets by the Mac's own names; a bitrate set by hand shows as Custom, never offered. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Foot(client: StreamClient) {
-    Box(
-        Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(CONTROL)
-            .clickable(role = Role.Button, onClick = client::disconnect).padding(horizontal = 14.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Text(stringResource(R.string.disconnect), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge)
+private fun QualityControl(bitrate: Int, pending: Boolean, pick: (Int) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val current = QualityPreset.entries.firstOrNull { it.bitrate == bitrate }
+    val label = stringResource(R.string.settings_quality)
+    val mbpsFormat = stringResource(R.string.settings_mbps, "%s")
+    fun line(title: String, bits: Int) = title + DOT + String.format(Locale.US, mbpsFormat, mbps(bits))
+    Group(label, pending) {
+        ExposedDropdownMenuBox(expanded, { expanded = it }) {
+            OutlinedTextField(
+                value = if (current != null) line(current.title, bitrate) else line(stringResource(R.string.settings_custom), bitrate),
+                onValueChange = {}, readOnly = true, singleLine = true,
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            )
+            ExposedDropdownMenu(expanded, { expanded = false }) {
+                QualityPreset.entries.forEach { preset ->
+                    DropdownMenuItem(
+                        text = { Text(line(preset.title, preset.bitrate)) },
+                        onClick = {
+                            expanded = false
+                            pick(preset.bitrate)
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        trailingIcon = if (preset.bitrate == bitrate) ({ Text("✓") }) else null,
+                    )
+                }
+            }
+        }
     }
 }
 
-/** A group's title, then its rows on the controls' colour. */
+/** "This device": settings kept on this device and never sent to the Mac. */
 @Composable
-private fun Group(title: String, rows: @Composable () -> Unit) {
-    Text(
-        title, color = MUTED, style = MaterialTheme.typography.labelMedium,
-        modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp).semantics { heading() },
-    )
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(CONTROL)) { rows() }
-    Spacer(Modifier.height(10.dp))
+private fun ThisDevice(prefs: DevicePrefs) {
+    val touch by prefs.touchPicture.collectAsStateWithLifecycle()
+    val typing by prefs.hapticsTyping.collectAsStateWithLifecycle()
+    val speed by prefs.pointerSpeed.collectAsStateWithLifecycle()
+    val view = LocalView.current
+    val steps = PointerSpeed.FACTORS.size
+    Group(stringResource(R.string.settings_this_device), pending = false) {
+        SwitchRow(stringResource(R.string.settings_touch_picture), touch, prefs::setTouchPicture)
+        Text(
+            stringResource(R.string.settings_touch_picture_note), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp),
+        )
+        SwitchRow(stringResource(R.string.settings_haptics_typing), typing, prefs::setHapticsTyping)
+        Text(
+            stringResource(R.string.settings_pointer_speed), style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        val step = stringResource(R.string.settings_speed_step, speed + 1, steps)
+        Slider(
+            value = speed.toFloat(), onValueChange = {
+                val i = it.roundToInt()
+                if (i != speed) {
+                    view.haptic(Haptic.DETENT)
+                    prefs.setPointerSpeed(i)
+                }
+            },
+            valueRange = 0f..(steps - 1).toFloat(), steps = steps - 2,
+            modifier = Modifier.heightIn(min = 48.dp).semantics { stateDescription = step },
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.settings_slow), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.settings_fast), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+        }
+        Spacer(Modifier.height(8.dp))
+    }
 }
 
-/**
- * One choice: its name, a detail in muted text, and a check when it is the shown value; a spinner in
- * its place while its pick has waited [SPINNER_DELAY_MS] for the Mac. [onClick] null: shown, never
- * offered. At least 48 dp tall.
- */
 @Composable
-private fun OptionRow(title: String, detail: String?, checked: Boolean, pending: Boolean, onClick: (() -> Unit)?) {
-    val row = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        (if (onClick != null) row.selectable(selected = checked, role = Role.RadioButton, onClick = onClick) else row).padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, color = TEXT, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        if (detail != null) Text(detail, color = MUTED, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 8.dp))
-        Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) { Mark(checked, pending && checked) }
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
-/** The check, or the pending pick's spinner once it has waited (iOS's PendingSpinner). TalkBack hears "selected" from the row instead. */
+/** Disconnect, in the bar's old last slot (Settings has it now), under a line. No word for the Mac's name: the header has it. */
 @Composable
-private fun Mark(checked: Boolean, pending: Boolean) {
+private fun Foot(client: StreamClient) {
+    val error = MaterialTheme.colorScheme.error
+    HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    TextButton(
+        onClick = client::disconnect, colors = ButtonDefaults.textButtonColors(contentColor = error),
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) {
+        Glyph(R.drawable.ms_link_off, error, 18.dp)
+        Text(stringResource(R.string.disconnect), modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+/** A group's title (with the spinner of a pick that waits for the Mac), then its controls. */
+@Composable
+private fun Group(title: String, pending: Boolean, content: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            title, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+        )
+        PendingSpinner(pending, Modifier.padding(start = 8.dp))
+    }
+    content()
+}
+
+/** A pick's spinner (12 dp) once it has waited [SPINNER_DELAY_MS] for the Mac; nothing while it has not. TalkBack hears the row's own state. */
+@Composable
+private fun PendingSpinner(pending: Boolean, modifier: Modifier = Modifier) {
     var spin by remember { mutableStateOf(false) }
     LaunchedEffect(pending) {
         spin = false
@@ -257,33 +381,30 @@ private fun Mark(checked: Boolean, pending: Boolean) {
             spin = true
         }
     }
-    when {
-        pending && spin -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MUTED)
-        checked -> Text(
-            stringResource(R.string.check_mark), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.clearAndSetSemantics {},
-        )
-    }
+    if (pending && spin) CircularProgressIndicator(modifier.size(12.dp), strokeWidth = 2.dp)
 }
 
+/**
+ * Something to know before touching anything (iOS's Callout): the Mac kept its setting or did not
+ * answer ([tertiary], a tertiary-container card), or its hardware encoder is down (a surface card).
+ */
 @Composable
-private fun RowDivider() = HorizontalDivider(Modifier.padding(start = 14.dp), thickness = 0.5.dp, color = Color.White.copy(alpha = 0.08f))
-
-/** Something to know before touching anything (iOS's Callout): the Mac kept its setting or did not answer, or its hardware encoder is down. */
-@Composable
-private fun Callout(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text, color = TEXT, style = MaterialTheme.typography.bodyMedium,
-        modifier = modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(12.dp))
-            .background(WARNING.copy(alpha = 0.14f)).padding(12.dp),
-    )
+private fun Notice(text: String, modifier: Modifier = Modifier, tertiary: Boolean = true) {
+    val colors = if (tertiary) {
+        CardDefaults.cardColors(MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+    } else {
+        CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
+    }
+    Card(modifier.fillMaxWidth().padding(bottom = 8.dp), colors = colors) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
+    }
 }
 
 @Composable
 private fun Footnote(text: String) {
     Text(
-        text, color = MUTED, style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 12.dp),
+        text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
     )
 }
 

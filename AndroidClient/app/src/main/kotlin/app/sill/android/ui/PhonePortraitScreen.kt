@@ -150,6 +150,7 @@ internal fun PhonePortraitScreen(stream: StreamUi, client: StreamClient, decoder
                     KeyRow(
                         row = layout.keys, caps = layout.caps, modifiers = controls.modifiers, onModifiers = controls.setModifiers,
                         send = client::sendInput, enabled = !offline, modifier = rel(layout.keys),
+                        typingHaptics = controls.hapticsTyping,
                     )
                 }
                 if (offline) TouchBlock(Modifier.fillMaxSize())
@@ -158,6 +159,7 @@ internal fun PhonePortraitScreen(stream: StreamUi, client: StreamClient, decoder
                 client, verticalSpanPx = layout.trackpadSpan * density, latched = { controls.deck.chordModifiers() },
                 onLatchSpent = controls.spendModifiers, modifier = Modifier.at(layout.trackpad),
                 hint = controls.trackpadHint, onHintShown = controls.onTrackpadHintShown, enabled = !offline,
+                speed = controls.pointerSpeed,
             )
         }
         if (controls.panel != null) {
@@ -165,7 +167,7 @@ internal fun PhonePortraitScreen(stream: StreamUi, client: StreamClient, decoder
         }
         when (controls.panel) {
             Panel.APPS -> AppDrawer(stream, client, onClose = { controls.openPanel(null) }, Modifier.at(layout.panel))
-            Panel.SETTINGS -> SettingsPanel(stream, client, onClose = { controls.openPanel(null) }, Modifier.at(layout.panel))
+            Panel.SETTINGS -> SettingsSheet(stream, client, controls.prefs, onClose = { controls.openPanel(null) })
             null -> Unit
         }
     }

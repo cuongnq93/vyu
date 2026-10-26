@@ -63,7 +63,7 @@ import kotlinx.coroutines.launch
  * wherever it is, a tap clicks, a press held still then moved drags, two fingers tap to right-click and
  * slide to scroll. [verticalSpanPx]: what vertical motion is measured against (null: the pad's height;
  * TrackpadSender). [latched]: the modifiers in force (latched, locked, held on the deck), pressed
- * around a click or a drag, which then calls [onLatchSpent]. [enabled] false: dimmed and deaf.
+ * around a click or a drag, which then calls [onLatchSpent]. [enabled] false: dimmed and deaf. [speed]: the pointer's travel multiplier (PointerSpeed).
  */
 @Composable
 fun Trackpad(
@@ -75,6 +75,7 @@ fun Trackpad(
     hint: Boolean = false,
     onHintShown: () -> Unit = {},
     enabled: Boolean = true,
+    speed: Float = 1f,
 ) {
     val density = LocalDensity.current
     val view = LocalView.current
@@ -87,6 +88,7 @@ fun Trackpad(
     SideEffect {
         sender.verticalSpanPx = verticalSpanPx
         sender.latched = latched
+        sender.speed = speed
         sender.onLatchSpent = onLatchSpent
     }
     var coastJob by remember { mutableStateOf<Job?>(null) }

@@ -113,7 +113,7 @@ internal fun Deck(
             Trackpad(
                 client, verticalSpanPx = null, latched = { controls.deck.chordModifiers() }, onLatchSpent = controls.spendModifiers,
                 modifier = Modifier.at(pad).rises(2), hint = controls.trackpadHint, onHintShown = controls.onTrackpadHintShown,
-                enabled = !offline,
+                enabled = !offline, speed = controls.pointerSpeed,
             )
         }
     }

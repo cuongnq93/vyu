@@ -43,7 +43,6 @@ import app.sill.protocol.model.StreamSource
 
 private val BAR_HEIGHT = 48.dp
 private val DRAWER_WIDTH = 380.dp
-private val PANEL_WIDTH = 360.dp
 
 /**
  * The cover display on its side (design/android/layout.md "Màn ngoài", Postures.md "Màn ngoài
@@ -109,10 +108,7 @@ internal fun LandscapeLayout(stream: StreamUi, client: StreamClient, decoder: He
                     stream, client, onClose = { controls.openPanel(null) },
                     Modifier.align(Alignment.TopStart).width(DRAWER_WIDTH).fillMaxHeight(),
                 )
-                Panel.SETTINGS -> SettingsPanel(
-                    stream, client, onClose = { controls.openPanel(null) },
-                    Modifier.align(Alignment.TopEnd).width(PANEL_WIDTH).fillMaxHeight(),
-                )
+                Panel.SETTINGS -> SettingsSheet(stream, client, controls.prefs, onClose = { controls.openPanel(null) })
                 null -> Unit
             }
         }
