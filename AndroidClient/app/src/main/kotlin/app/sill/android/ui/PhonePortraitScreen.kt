@@ -167,7 +167,8 @@ internal fun PhonePortraitScreen(stream: StreamUi, client: StreamClient, decoder
             for (r in layout.dim) PanelScrim(Modifier.at(r)) { controls.openPanel(null) }
         }
         PanelHost(controls.panel.takeIf { it == Panel.APPS }) { _, presence ->
-            AppDrawer(stream, client, onClose = { controls.openPanel(null) }, Modifier.at(layout.panel).panelPresence(presence))
+            AppDrawer(
+                stream, client, controls.drawerQuery, controls.setDrawerQuery, controls.drawerDeckTyping, onClose = { controls.openPanel(null) }, Modifier.at(layout.panel).panelPresence(presence))
         }
         if (controls.panel == Panel.SETTINGS) SettingsSheet(stream, client, controls.prefs, onClose = { controls.openPanel(null) })
     }

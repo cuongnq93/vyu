@@ -150,7 +150,8 @@ internal fun BookScreen(stream: StreamUi, client: StreamClient, decoder: HevcDec
                     val centre = (controls.appsCenterPx - origin.x) / density.density
                     val left = (if (centre.isNaN()) rightLimit - panelWidth else centre - panelWidth / 2)
                         .coerceIn(minLeft, (rightLimit - panelWidth).coerceAtLeast(minLeft))
-                    AppDrawer(stream, client, onClose = closePanel, sized.absoluteOffset(left.dp, top.dp).panelPresence(presence))
+                    AppDrawer(
+                        stream, client, controls.drawerQuery, controls.setDrawerQuery, controls.drawerDeckTyping, onClose = closePanel, sized.absoluteOffset(left.dp, top.dp).panelPresence(presence))
                 }
             }
         }

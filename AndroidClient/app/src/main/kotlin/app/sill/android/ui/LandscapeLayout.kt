@@ -42,7 +42,7 @@ import app.sill.android.video.HevcDecoder
 import app.sill.protocol.model.StreamSource
 
 private val BAR_HEIGHT = 48.dp
-private val DRAWER_WIDTH = 380.dp
+private val DRAWER_WIDTH = 360.dp
 
 /**
  * The cover display on its side (design/android/layout.md "Màn ngoài", Postures.md "Màn ngoài
@@ -106,7 +106,7 @@ internal fun LandscapeLayout(stream: StreamUi, client: StreamClient, decoder: He
             if (controls.panel == Panel.APPS) PanelScrim(Modifier.matchParentSize()) { controls.openPanel(null) }
             PanelHost(controls.panel.takeIf { it == Panel.APPS }) { _, presence ->
                 AppDrawer(
-                    stream, client, onClose = { controls.openPanel(null) },
+                    stream, client, controls.drawerQuery, controls.setDrawerQuery, controls.drawerDeckTyping, onClose = { controls.openPanel(null) },
                     Modifier.align(Alignment.TopStart).width(DRAWER_WIDTH).fillMaxHeight().panelPresence(presence, side = -1f),
                 )
             }

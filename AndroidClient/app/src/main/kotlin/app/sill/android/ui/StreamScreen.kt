@@ -140,6 +140,11 @@ internal class StreamControls(
     val hapticsTyping: Boolean,
     /** PointerSpeed.factor of the setting. */
     val pointerSpeed: Float,
+    /** The Apps drawer's search text: here so the deck's keys can fill it; cleared when the drawer closes. */
+    val drawerQuery: String,
+    val setDrawerQuery: (String) -> Unit,
+    /** The drawer is open over an arrangement whose Mac keyboard shows: the deck types into its search field. */
+    val drawerDeckTyping: Boolean,
 ) {
     /** A bar button's panel: opened, or closed when it is the one open. */
     fun toggle(p: Panel) = openPanel(if (panel == p) null else p)
@@ -201,6 +206,9 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
     // The book's Mac keyboard: wanted by the person; it shows only while no panel is open, as the system keyboard does.
     var macKeyboardWanted by remember { mutableStateOf(false) }
     var inBook by remember { mutableStateOf(false) }
+    var drawerQuery by remember { mutableStateOf("") }
+    // The arrangement shows the Mac keyboard's keys: always on the laptop, on the book while its keyboard is up.
+    var layoutHasKeys by remember { mutableStateOf(false) }
     // TEST ONLY (sillOpen): what the hook opened that a control opens by itself: the first window's lights, the Aa ruler.
     var hookOpened by remember { mutableStateOf<String?>(null) }
 
@@ -222,6 +230,7 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
             keyboard?.releaseHeld()
             deck.releaseAll()
         }
+        if (p != Panel.APPS) drawerQuery = ""
         panel = p
     }
 
@@ -243,8 +252,21 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
         }
     }
 
+    // While the drawer is open over the deck, its keys fill the search field and nothing typed reaches the Mac.
+    val deckTyping = panel == Panel.APPS && layoutHasKeys
+    val streamNow by rememberUpdatedState(stream)
+    val deckField = remember {
+        object : DeckTarget.Field {
+            override fun type(c: Char) { drawerQuery += c }
+            override fun delete() { drawerQuery = drawerQuery.dropLast(1) }
+            override fun submit() {
+                if (openFirstApp(streamNow, client, drawerQuery)) openPanel(null)
+            }
+            override fun escape() = openPanel(null)
+        }
+    }
     SideEffect {
-        deck.target = DeckTarget.Mac(client::sendInput)
+        deck.target = if (deckTyping) deckField else DeckTarget.Mac(client::sendInput)
         deck.onLatch = { modifiers = it }
         deck.onCaps = { capsOn = it }
         deck.onFn = { fnHeld = it }
@@ -355,6 +377,9 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
         touchPicture = touchPicture,
         hapticsTyping = hapticsTyping,
         pointerSpeed = PointerSpeed.factor(pointerSpeed),
+        drawerQuery = drawerQuery,
+        setDrawerQuery = { drawerQuery = it },
+        drawerDeckTyping = deckTyping,
     )
     val fold = rememberFoldInfo()
     LaunchedEffect(fold) { fold?.let { Log.i(TAG, "fold: $it") } }
@@ -376,7 +401,10 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
             LaunchedEffect(kind) { shownKind = kind }
             val barOnly = layout is StreamLayout.CoverLandscape
             val noTrackpad = barOnly || layout is StreamLayout.Book
-            SideEffect { inBook = layout is StreamLayout.Book }
+            SideEffect {
+                inBook = layout is StreamLayout.Book
+                layoutHasKeys = layout is StreamLayout.Laptop || (layout is StreamLayout.Book && controls.macKeyboardShown)
+            }
             LaunchedEffect(noTrackpad) { client.setPortraitPointer(!noTrackpad) }
             LaunchedEffect(barOnly) { if (barOnly) setModifiers(modifiers.cleared()) }
             LaunchedEffect(layout, widthDp, heightDp) {

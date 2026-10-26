@@ -79,7 +79,8 @@ internal fun LaptopScreen(stream: StreamUi, client: StreamClient, decoder: HevcD
                     val centre = (controls.appsCenterPx - origin.x) / density.density
                     val left = (if (centre.isNaN()) width - panelWidth - PANEL_GAP_DP else centre - panelWidth / 2)
                         .coerceIn(SCREEN_GAP_DP, width - panelWidth - SCREEN_GAP_DP)
-                    AppDrawer(stream, client, onClose = closePanel, sized.absoluteOffset(left.dp, PANEL_GAP_DP.dp).panelPresence(presence))
+                    AppDrawer(
+                        stream, client, controls.drawerQuery, controls.setDrawerQuery, controls.drawerDeckTyping, onClose = closePanel, sized.absoluteOffset(left.dp, PANEL_GAP_DP.dp).panelPresence(presence))
                 }
             }
         }
