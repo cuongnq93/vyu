@@ -24,6 +24,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * ResolveQueue's rules (a refused resolve tried again, an unanswered one left behind). Browsing
  * that fails to start is tried again while it is wanted. All bookkeeping runs on one thread of its
  * own, and every callback checks the generation it belongs to.
+ *
+ * Beside NsdManager, [unicast] asks the network itself every 3 s (UnicastDnsSd): on a network that
+ * keeps multicast from this device it is the only way a Mac is found (the Nokia 5.4, 2026-10-26). It
+ * runs from [start] to [stop] whatever NsdManager does; a name both find is NSD's row.
  */
 class NsdBrowser(context: Context) {
     data class Found(val name: String, val host: InetAddress, val port: Int, val txt: Map<String, String?>)
@@ -46,14 +50,32 @@ class NsdBrowser(context: Context) {
     private val watches = HashMap<String, Any>() // Android 14+: NsdManager.ServiceInfoCallback by service name
     private var queue = newQueue() // before Android 14
 
+    /** The rows the unicast query heard, and whether it runs: on the executor. */
+    private var unicastFound: List<Found> = emptyList()
+    private var unicastRunning = false
+
+    /** Advanced as the unicast query stops and starts: a list it posted before a stop is dropped. */
+    @Volatile private var unicastSerial = 0
+    private val unicast = UnicastDnsSd({ serviceType }) { list ->
+        val serial = unicastSerial
+        executor.execute {
+            if (serial == unicastSerial) {
+                unicastFound = list
+                publish()
+            }
+        }
+    }
+
     fun start() = executor.execute {
         wanted = true
         if (listener == null) begin()
+        startUnicast()
     }
 
     fun stop() = executor.execute {
         wanted = false
         end()
+        stopUnicast()
     }
 
     private fun begin() {
@@ -109,6 +131,23 @@ class NsdBrowser(context: Context) {
         // A resolve still in flight cannot be cancelled before Android 14: the next generation's are refused until it answers, and retried.
         queue = newQueue()
         byName.clear()
+        publish()
+    }
+
+    private fun startUnicast() {
+        if (unicastRunning) return
+        unicastRunning = true
+        unicastSerial++
+        unicast.start()
+    }
+
+    private fun stopUnicast() {
+        if (!unicastRunning) return
+        unicastRunning = false
+        // No list comes once stop() has returned; one posted before it carries the old serial.
+        unicast.stop()
+        unicastSerial++
+        unicastFound = emptyList()
         publish()
     }
 
@@ -178,7 +217,8 @@ class NsdBrowser(context: Context) {
     }
 
     private fun publish() {
-        _found.value = byName.values.toList()
+        // NSD's row wins for a name both found: the system resolved it and keeps it up to date.
+        _found.value = byName.values.toList() + unicastFound.filter { it.name !in byName }
     }
 
     @RequiresApi(34)

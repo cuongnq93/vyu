@@ -18,10 +18,12 @@ shots="$android/build/device-check"
 mkdir -p "$shots"
 work="$(mktemp -d "${TMPDIR:-/tmp}/sill-device.XXXXXX")"
 host_pid=""
+proxy_pid=""
 reversed=""
 cleanup() {
     for p in $reversed; do adb reverse --remove "tcp:$p" >/dev/null 2>&1 || true; done
     if [ -n "$host_pid" ]; then kill "$host_pid" 2>/dev/null || true; fi
+    if [ -n "$proxy_pid" ]; then kill "$proxy_pid" 2>/dev/null || true; fi
     rm -rf "$work"
 }
 trap cleanup EXIT
@@ -128,21 +130,43 @@ wait_log "session: connected to" 60 3
 check "$work/home2.log" "Client connected" "the restarted host served the session"
 shot 5-reconnected
 
-echo "6. The rows: the test host on this network, tapped (only when the device shares this Mac's Wi-Fi)"
+echo "6. The rows: the test host listed on this network, tapped (only when the device shares this Mac's Wi-Fi)"
 stop_host
 export SILL_TEST_SERVICE_TYPE=_silltest._tcp
 HOST_DIR="$work/home" start_host rows
 unset SILL_TEST_SERVICE_TYPE
 reverse "$home_port"
+# The host listens on 127.0.0.1 alone, so its own registration is on lo0 alone (dns-sd -L says
+# "interface 1", 2026-10-26) and no device sees it. dns-sd registers a stand-in on every interface
+# for the rest of this step: the test type (never _sill._tcp), the host's port, and its own TXT
+# record (p, and r, so the row reads Paired). The device dials the row at 127.0.0.1 (sillDialLoopback),
+# which adb reverse takes to the host. The tag stays in $work: it is never printed.
+for _ in $(seq 1 20); do
+    if grep -q 'Test service registered as' "$work/rows.log"; then break; fi
+    sleep 0.25
+done
+service="$(sed -n 's/.*Test service registered as "\([^"]*\)".*/\1/p' "$work/rows.log" | head -1)"
+[ -n "$service" ] || { echo "FAIL: the test host did not register its test type"; cat "$work/rows.log"; exit 1; }
+dns-sd -L "$service" _silltest._tcp local > "$work/lookup.txt" 2>&1 &
+lookup_pid=$!
+sleep 2
+kill "$lookup_pid" 2>/dev/null || true
+tag="$(grep -o 'r=[A-Za-z0-9_-]*' "$work/lookup.txt" | head -1 | cut -c3- || true)"
+[ -n "$tag" ] || { echo "FAIL: no recognition tag in the test host's TXT record"; exit 1; }
+dns-sd -R "Sill test LAN" _silltest._tcp local "$home_port" p=1 "r=$tag" > "$work/proxy.log" 2>&1 &
+proxy_pid=$!
 adb shell am force-stop "$app"
 adb logcat -c
 adb shell am start -n "$activity" --es sillServiceType _silltest._tcp --ez sillDialLoopback true --es sillTapRow "'Sill test'" >/dev/null
-if wait_quietly "nsd: found Sill test" 20; then
+if wait_quietly "found Sill test LAN" 20; then
     echo "  ok: the app listed the test host"
+    applog | grep -E '(nsd|mdns): found Sill test LAN' | sed 's/^/    /' || true
     wait_log "session: dialing" 10
     wait_log "session: connected to" 30
     shot 6-row
 else
     echo "  SKIP: no row in 20 s (is the device on this Mac's Wi-Fi?); the rows were not checked on the device"
 fi
+kill "$proxy_pid" 2>/dev/null || true
+proxy_pid=""
 echo "All device checks passed."
