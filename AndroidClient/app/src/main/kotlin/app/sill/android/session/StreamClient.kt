@@ -43,6 +43,9 @@ import app.sill.protocol.policy.AutoDesktop
 import app.sill.protocol.policy.ConnectRows
 import app.sill.protocol.policy.FoundRow
 import app.sill.protocol.policy.GoodbyePolicy
+import app.sill.protocol.policy.RowStatus
+import app.sill.protocol.policy.RowStatuses
+import app.sill.protocol.policy.StatusAction
 import app.sill.protocol.policy.ReconnectPolicy
 import app.sill.protocol.policy.RefusalSuspicion
 import app.sill.protocol.policy.RowLabel
@@ -212,6 +215,7 @@ class StreamClient(
      * or why not; a saved row ("saved:‹macID›") dials where its Mac was last reached.
      */
     fun tapRow(key: String) {
+        _state.update { it.copy(statusAction = null) }
         if (key.startsWith(SAVED_ROW)) {
             val mac = saved.byMacID(key.removePrefix(SAVED_ROW))
             val to = mac?.let(ConnectRows::dialTo)
@@ -753,6 +757,8 @@ class StreamClient(
         val outcome = GoodbyePolicy.outcome(l.goodbye, saved = t.mac != null)
         t.mac?.let { mac -> if (outcome.revoke) save(saved.updated(mac.macID) { it.copy(revoked = true) }) }
         val words = outcome.message ?: goodbyeWords(outcome, _state.value.stream?.macName ?: t.name)
+        // Removed, or asked to pair: "Pair" taps the Mac's row again, which asks.
+        val action = RowStatuses.actionAfter(outcome.words, t.rowName ?: t.mac?.let { SAVED_ROW + it.macID })
         if (outcome.reconnect) {
             // A goodbye before the first window list on a reconnect's dial (busy, a notice that asks to come back)
             // continues the reconnect's schedule; starting it over would dial again at once, every time.
@@ -761,12 +767,12 @@ class StreamClient(
             // A dial made from the connect screen stays there: no empty stream screen.
             if (!connected && r == null && _state.value.stream == null) {
                 stopReconnect()
-                return toConnect(words)
+                return toConnect(words, action)
             }
             return startReconnect(t, outcome.firstDialDelayMs, if (outcome.words == GoodbyePolicy.Words.DISCONNECTED) null else words)
         }
         stopReconnect()
-        toConnect(words)
+        toConnect(words, action)
     }
 
     private fun goodbyeWords(o: GoodbyePolicy.Outcome, mac: String): String = when (o.words) {
@@ -882,10 +888,10 @@ class StreamClient(
                 RowLabel.Open -> R.string.row_open
                 RowLabel.NeedsUpdate -> R.string.row_needs_update
             }
-            RowUi(key = row.found.serviceName, name = row.found.serviceName, word = res.getString(word))
+            RowUi(key = row.found.serviceName, name = row.found.serviceName, word = res.getString(word), status = RowStatuses.of(row.label))
         }
         is ConnectRows.Row.Saved ->
-            RowUi(key = SAVED_ROW + row.mac.macID, name = row.mac.name, word = res.getString(R.string.row_saved), kind = RowUi.Kind.SAVED)
+            RowUi(key = SAVED_ROW + row.mac.macID, name = row.mac.name, word = res.getString(R.string.row_saved), status = RowStatus.SAVED, kind = RowUi.Kind.SAVED)
     }
 
     /** The rows changed: a reconnect whose Mac is listed again dials now; Sill check taps its row. */
@@ -931,13 +937,13 @@ class StreamClient(
         refreshRows()
     }
 
-    private fun toConnect(words: String?) {
-        _state.update { UiState(rows = it.rows, status = words) }
+    private fun toConnect(words: String?, action: StatusAction? = null) {
+        _state.update { UiState(rows = it.rows, status = words, statusAction = action) }
         updateBrowsing()
     }
 
     private fun status(words: String?) {
-        _state.update { it.copy(status = words) }
+        _state.update { it.copy(status = words, statusAction = null) }
     }
 
     private fun save(macs: SavedMacs) {

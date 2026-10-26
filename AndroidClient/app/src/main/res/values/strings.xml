@@ -58,6 +58,10 @@
     <string name="row_open">Open</string>
     <string name="row_needs_update">Update Sill on the Mac</string>
     <string name="row_saved">Saved</string>
+    <string name="rows_empty_title">No Mac found yet</string>
+    <string name="rows_empty_body">Install Sill on your Mac and open it. This device finds it on the same network.</string>
+    <string name="get_sill">Get Sill for Mac</string>
+    <string name="address_field_description">Address, typed on the deck</string>
     <string name="status_needs_update">Update Sill on %1$s to connect from this device.</string>
     <string name="link_cant_keep_up">The link can’t keep up with %1$s. Lower it in Settings.</string>
     <string name="link_too_slow">The link to %1$s can’t keep up.</string>

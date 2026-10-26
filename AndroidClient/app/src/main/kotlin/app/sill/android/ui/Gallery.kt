@@ -15,7 +15,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import app.sill.android.session.RowUi
+import app.sill.protocol.policy.RowStatus
+import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -62,6 +66,7 @@ fun Gallery() {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         GallerySection("Sill bar") { SillBarSection() }
+        GallerySection("Mac rows") { MacRowSection() }
         GallerySection("Keyboard") { KeyboardSection() }
         GallerySection("Glyphs") { GlyphSection() }
     }
@@ -227,5 +232,26 @@ private fun SillBarSection() {
         Column(Modifier.padding(top = 56.dp)) {
             SillBar(stream, emptyList(), null, false, SillBarActions.None, hookLights = true, hookRuler = false)
         }
+    }
+}
+
+/** The chip's five looks, and a row that is connecting (Task 17): the live rows need a Mac on the network. */
+@Composable
+private fun MacRowSection() {
+    val colors = MaterialTheme.colorScheme
+    val rows = listOf(
+        RowUi("a", "Studio", stringResource(R.string.row_paired), RowStatus.PAIRED),
+        RowUi("b", "Mac mini", stringResource(R.string.row_not_paired), RowStatus.NOT_PAIRED),
+        RowUi("c", "Guest MacBook Pro with a long name that wraps onto two lines", stringResource(R.string.row_open), RowStatus.OPEN),
+        RowUi("d", "Old iMac", stringResource(R.string.row_needs_update), RowStatus.NEEDS_UPDATE),
+        RowUi("e", "Office Mac", stringResource(R.string.row_saved), RowStatus.SAVED, RowUi.Kind.SAVED),
+    )
+    Column(Modifier.fillMaxWidth().background(colors.surfaceContainerLow, MaterialTheme.shapes.medium)) {
+        for ((i, row) in rows.withIndex()) {
+            if (i > 0) HorizontalDivider(color = colors.outlineVariant)
+            MacRow(row, connecting = false) {}
+        }
+        HorizontalDivider(color = colors.outlineVariant)
+        MacRow(rows[0].copy(name = "Studio (connecting)"), connecting = true) {}
     }
 }
