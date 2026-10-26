@@ -65,7 +65,7 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
             private val stale get() = mine != generation
 
             override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-                if (stale) return true
+                if (stale || !forwarding()) return true
                 val typed = text.toString()
                 // A latch applies only when nothing is composing on the Mac: a region already typed there
                 // is committed as it stands, and the latch waits for the next key.
@@ -82,7 +82,7 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
             }
 
             override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
-                if (stale) return true
+                if (stale || !forwarding()) return true
                 val typed = text.toString()
                 // An input method that composes every letter (Gboard's Telex) calls this before commitText.
                 // Typing the letter first would replace the Mac's selection before ⌘C could copy it, so a
@@ -100,13 +100,13 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
             }
 
             override fun finishComposingText(): Boolean {
-                if (stale) return true
+                if (stale || !forwarding()) return true
                 send(composer.finish())
                 return true
             }
 
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-                if (stale) return true
+                if (stale || !forwarding()) return true
                 val keys = if (beforeLength > 0) LatchedKeys.backspace(latched()) else null
                 if (keys != null) {
                     // ⌘⌫ deletes on the Mac what it deletes; the region it was part of is over.
@@ -119,7 +119,7 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
                 return true
             }
 
-            override fun sendKeyEvent(event: KeyEvent): Boolean = this@KeyboardSink.dispatchKeyEvent(event)
+            override fun sendKeyEvent(event: KeyEvent): Boolean = !forwarding() || this@KeyboardSink.dispatchKeyEvent(event)
         }
     }
 
@@ -133,7 +133,7 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
     fun releaseHeld() = send(forwarded.releaseAll())
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (!forwarding()) return true
+        if (!forwarding()) return super.onKeyDown(keyCode, event) // nothing to the Mac; Back and the volume keys go on
         val usage = HidUsage.of(keyCode)
         if (usage == null) {
             val text = unmapped.began(keyCode, event.getUnicodeChar(event.metaState), HidUsage.modifiers(event.metaState))
@@ -173,7 +173,7 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (!forwarding()) return true
+        if (!forwarding()) return super.onKeyUp(keyCode, event)
         // An unmapped key's up is taken only when its down was typed.
         val usage = HidUsage.of(keyCode) ?: return unmapped.ended(keyCode) || super.onKeyUp(keyCode, event)
         forwarded.ended(usage)?.let { send(listOf(it)) }

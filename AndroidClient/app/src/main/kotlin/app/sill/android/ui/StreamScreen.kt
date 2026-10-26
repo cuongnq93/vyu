@@ -126,10 +126,13 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
 
     fun openPanel(p: Panel?) {
         if (p == panel) return
-        if (panel == null) {
-            keyboardBeforePanel = keyboardShown
-            if (keyboardShown) keyboard?.hideKeyboard()
-        } else if (p == null && keyboardBeforePanel) {
+        val was = panel
+        if (was == null) keyboardBeforePanel = keyboardShown
+        // Down on every change: the stream's keyboard, or the drawer's search field's.
+        if (keyboardShown) keyboard?.hideKeyboard()
+        // The drawer's search field had the focus: the sink takes it back.
+        if (was == Panel.APPS) keyboard?.requestFocus()
+        if (p == null && keyboardBeforePanel) {
             keyboardBeforePanel = false
             keyboard?.showKeyboard()
         }
