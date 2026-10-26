@@ -6,7 +6,11 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import app.sill.protocol.design.Palette
 
-/** The frame screens' Material 3 scheme, from [Palette]: Graphite (dark) or Silver (light). Never dynamic. */
+/**
+ * The frame screens' Material 3 scheme, from [Palette]: Graphite (dark) or Silver (light). Never dynamic.
+ * The design names no background or surface-variant role; Material's convention is used (background is
+ * surface, surfaceVariant the highest container) so no Material default colour shows through.
+ */
 fun sillColorScheme(dark: Boolean): ColorScheme =
     if (dark) darkColorScheme(
             primary = Color(Palette.primary.of(dark)),
@@ -26,6 +30,10 @@ fun sillColorScheme(dark: Boolean): ColorScheme =
             errorContainer = Color(Palette.errorContainer.of(dark)),
             onErrorContainer = Color(Palette.onErrorContainer.of(dark)),
             surface = Color(Palette.surface.of(dark)),
+            background = Color(Palette.surface.of(dark)),
+            onBackground = Color(Palette.onSurface.of(dark)),
+            surfaceVariant = Color(Palette.surfaceContainerHighest.of(dark)),
+            surfaceTint = Color(Palette.primary.of(dark)),
             surfaceDim = Color(Palette.surfaceDim.of(dark)),
             surfaceBright = Color(Palette.surfaceBright.of(dark)),
             surfaceContainerLowest = Color(Palette.surfaceContainerLowest.of(dark)),
@@ -59,6 +67,10 @@ fun sillColorScheme(dark: Boolean): ColorScheme =
             errorContainer = Color(Palette.errorContainer.of(dark)),
             onErrorContainer = Color(Palette.onErrorContainer.of(dark)),
             surface = Color(Palette.surface.of(dark)),
+            background = Color(Palette.surface.of(dark)),
+            onBackground = Color(Palette.onSurface.of(dark)),
+            surfaceVariant = Color(Palette.surfaceContainerHighest.of(dark)),
+            surfaceTint = Color(Palette.primary.of(dark)),
             surfaceDim = Color(Palette.surfaceDim.of(dark)),
             surfaceBright = Color(Palette.surfaceBright.of(dark)),
             surfaceContainerLowest = Color(Palette.surfaceContainerLowest.of(dark)),
