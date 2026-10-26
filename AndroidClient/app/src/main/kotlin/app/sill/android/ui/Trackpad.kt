@@ -5,8 +5,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.stateDescription
+import app.sill.android.ui.theme.LocalDeckColors
+import app.sill.android.ui.theme.SillMotion
+import app.sill.android.ui.theme.rememberReduceMotion
+import app.sill.android.ui.theme.sillTween
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -19,9 +33,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
@@ -34,7 +46,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.sill.android.R
 import app.sill.android.TAG
 import app.sill.android.input.TrackpadSender
@@ -44,28 +55,32 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-// iOSClient/StreamScreen.swift's Palette: the trackpad's well, and muted text.
-private val WELL = Color(0xFF101215)
-private val WELL_HINT = Color(0xFFA4ABB5)
-
 /**
- * The relative trackpad (iOSClient/TrackpadView.swift's Trackpad): the well, its dot grid, the hint,
- * and the touch surface. One finger moves the Mac's pointer from wherever it is, a tap clicks, a press
- * held still then moved drags, two fingers tap to right-click and slide to scroll. [verticalSpanPx]:
- * what vertical motion is measured against (null: the pad's height; TrackpadSender). [latched]: the key
- * row's modifiers, pressed around a click or a drag, which then calls [onLatchSpent].
+ * The glass trackpad (design/android/components/Trackpad.md; preview.css .sl-trackpad): `deck-trackpad`,
+ * a 1 dp inner edge, 12 dp corners, no text but the first uses' hint ([hint]: one finger to move, tap
+ * to click, two fingers to scroll; it stays [SillMotion.HINT] ms, fades in [SillMotion.HINT_FADE] and
+ * calls [onHintShown] once: the screen decides when to show it). One finger moves the Mac's pointer from
+ * wherever it is, a tap clicks, a press held still then moved drags, two fingers tap to right-click and
+ * slide to scroll. [verticalSpanPx]: what vertical motion is measured against (null: the pad's height;
+ * TrackpadSender). [latched]: the modifiers in force (latched, locked, held on the deck), pressed
+ * around a click or a drag, which then calls [onLatchSpent]. [enabled] false: dimmed and deaf.
  */
 @Composable
 fun Trackpad(
     client: StreamClient,
     verticalSpanPx: Float?,
-    latched: Long,
+    latched: () -> Long,
     onLatchSpent: () -> Unit,
     modifier: Modifier = Modifier,
+    hint: Boolean = false,
+    onHintShown: () -> Unit = {},
+    enabled: Boolean = true,
 ) {
     val density = LocalDensity.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
+    val deck = LocalDeckColors.current
+    val reduce = rememberReduceMotion()
     val sender = remember(client) {
         TrackpadSender(client::sendInput, client::setOwnPointer, client::padAnchor, density.density) { view.performHapticFeedback(it) }
     }
@@ -77,36 +92,38 @@ fun Trackpad(
     var coastJob by remember { mutableStateOf<Job?>(null) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     var origin by remember { mutableStateOf(Offset.Zero) }
+    val hintAlpha = remember { Animatable(if (hint) 1f else 0f) }
+    val shown by rememberUpdatedState(onHintShown)
+    LaunchedEffect(hint) {
+        if (!hint) {
+            hintAlpha.snapTo(0f)
+            return@LaunchedEffect
+        }
+        hintAlpha.snapTo(1f)
+        shown()
+        delay(SillMotion.HINT.toLong())
+        hintAlpha.animateTo(0f, sillTween(SillMotion.HINT_FADE, LinearEasing, reduce))
+    }
     val label = stringResource(R.string.trackpad)
-    val shape = RoundedCornerShape(22.dp)
+    val hintText = stringResource(R.string.trackpad_hint)
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier
+            .alpha(if (enabled) 1f else 0.38f)
             .clip(shape)
-            .background(WELL)
-            .drawBehind {
-                // 1 dp dots on an 18 dp grid: the texture that says this is the surface to drag on.
-                val step = 18.dp.toPx()
-                val radius = 1.dp.toPx()
-                val dot = Color.White.copy(alpha = 0.07f)
-                var y = step / 2
-                while (y < this.size.height) {
-                    var x = step / 2
-                    while (x < this.size.width) {
-                        drawCircle(dot, radius, Offset(x, y))
-                        x += step
-                    }
-                    y += step
-                }
-            }
-            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+            .background(deck.deckTrackpad)
+            .border(1.dp, deck.deckTrackpadEdge, shape)
             .onSizeChanged {
                 size = it
                 sender.width = it.width.toFloat()
                 sender.height = it.height.toFloat()
             }
             .onGloballyPositioned { origin = it.positionInWindow() }
-            .semantics { contentDescription = label }
-            .trackpadTouch(sender) {
+            .semantics {
+                contentDescription = label
+                if (enabled) stateDescription = hintText else disabled()
+            }
+            .then(if (enabled) Modifier.trackpadTouch(sender) {
                 if (coastJob?.isActive != true) {
                     coastJob = scope.launch {
                         var last = withFrameNanos { it }
@@ -117,15 +134,20 @@ fun Trackpad(
                         }
                     }
                 }
-            },
+            } else Modifier.pointerInput(Unit) {
+                awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+            }),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            stringResource(R.string.trackpad_hint),
-            color = WELL_HINT,
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(18.dp).clearAndSetSemantics {},
-        )
+        if (hintAlpha.value > 0f) {
+            Text(
+                hintText,
+                color = deck.deckKeyLabelMuted,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = 240.dp).alpha(hintAlpha.value).clearAndSetSemantics {},
+            )
+        }
     }
     if (size.width > 0 && size.height > 0) {
         // Where the pad is on screen, for tools/device-check.sh's swipes (as the picture logs its own).

@@ -50,6 +50,9 @@ private fun cells(placements: List<List<KeyPlacement>>): List<Cell> = placements
     }
 }
 
+/** Every drawn key's id and rect in dp from the placements' origin, a stacked place as its two halves: for the logs the touch tools read. */
+internal fun keyRects(placements: List<List<KeyPlacement>>): List<Pair<String, LayoutRect>> = cells(placements).map { it.key.id to it.rect }
+
 /**
  * The deck's Mac keyboard (design/android/components/Keyboard.md): [placements] drawn from their own
  * origin, every finger taken at once by one pointer handler (a pointer keeps the key it went down on,

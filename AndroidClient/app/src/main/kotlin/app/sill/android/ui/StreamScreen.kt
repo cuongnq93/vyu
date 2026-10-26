@@ -28,7 +28,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,7 +58,19 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.sill.android.TAG
 import app.sill.android.TestHooks
+import android.os.SystemClock
 import app.sill.android.input.KeyboardSink
+import app.sill.android.input.MainScheduler
+import app.sill.android.session.DevicePrefs
+import app.sill.android.ui.deck.SillBarActions
+import app.sill.android.ui.theme.Haptic
+import app.sill.android.ui.theme.haptic
+import app.sill.protocol.input.DeckFeedback
+import app.sill.protocol.input.DeckKeys
+import app.sill.protocol.input.DeckTarget
+import app.sill.protocol.input.ModifierLatch
+import app.sill.protocol.model.StreamSource
+import androidx.compose.runtime.mutableFloatStateOf
 import app.sill.android.input.TouchSender
 import app.sill.android.input.macTouch
 import app.sill.android.session.StreamClient
@@ -80,6 +91,9 @@ private val CONTROL_OPEN = Color(0xFF2C3550)
 /** TEST ONLY: how long after the Mac's first window list the sillOpen hook acts. */
 private const val OPEN_HOOK_DELAY_MS = 1_500L
 
+/** The trackpad's hint shows for this many uses of the stream screen (DevicePrefs.trackpadHints). */
+private const val TRACKPAD_HINT_USES = 3
+
 /** Which panel hangs over the picture: one at a time. */
 enum class Panel { SETTINGS, APPS }
 
@@ -94,8 +108,27 @@ internal class StreamControls(
     val openPanel: (Panel?) -> Unit,
     val keyboardShown: Boolean,
     val toggleKeyboard: () -> Unit,
-    val latched: Long,
-    val setLatched: (Long) -> Unit,
+    /** ⇧ ⌃ ⌥ ⌘ in three states (tap latches, double tap locks), shared by the deck, the key row, the trackpad and the keyboard sink. */
+    val modifiers: ModifierLatch,
+    val setModifiers: (ModifierLatch) -> Unit,
+    /** A click, a character or a key used the latched modifiers: they let go (the locked stay). */
+    val spendModifiers: () -> Unit,
+    /** The one DeckKeys of the stream screen (the Mac keyboard's keys, the bar's esc and F-keys). */
+    val deck: DeckKeys,
+    /** fn is held: the Sill bar shows F1 to F12. */
+    val fnHeld: Boolean,
+    /** Caps lock, by this device's guess. */
+    val capsOn: Boolean,
+    val windowOrder: List<Long>,
+    val setWindowOrder: (List<Long>) -> Unit,
+    /** What the Sill bar does, made once here for every arrangement. */
+    val barActions: SillBarActions,
+    /** The first few uses of the trackpad show its hint (DevicePrefs.trackpadHints < 3). */
+    val trackpadHint: Boolean,
+    val onTrackpadHintShown: () -> Unit,
+    /** The Apps button's centre in the window's pixels, written by the bar; NaN before it is laid out. */
+    val appsCenterPx: Float,
+    val setAppsCenterPx: (Float) -> Unit,
     /** TEST ONLY (sillOpen): what the hook opened that a control opens by itself, "lights" or "aa"; null without it. */
     val hookOpened: String?,
     /**
@@ -123,14 +156,33 @@ internal class StreamControls(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, hooks: TestHooks) {
+fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, prefs: DevicePrefs, hooks: TestHooks) {
     Immersive()
     var keyboard by remember { mutableStateOf<KeyboardSink?>(null) }
     val keyboardShown = WindowInsets.isImeVisible
     var panel by remember { mutableStateOf<Panel?>(null) }
     // A panel takes the keyboard down while it is open, and puts back one it took (iOS's Settings panel).
     var keyboardBeforePanel by remember { mutableStateOf(false) }
-    var latched by remember { mutableLongStateOf(0L) }
+    var modifiers by remember { mutableStateOf(ModifierLatch()) }
+    var fnHeld by remember { mutableStateOf(false) }
+    var capsOn by remember { mutableStateOf(false) }
+    var appsCenterPx by remember { mutableFloatStateOf(Float.NaN) }
+    val view = LocalView.current
+    // One DeckKeys for the whole stream screen: MacKeyboardView's touch handler is not keyed on it.
+    val deck = remember {
+        DeckKeys(MainScheduler, SystemClock::uptimeMillis) { f ->
+            view.haptic(when (f) { DeckFeedback.KEY -> Haptic.KEY; DeckFeedback.LATCH -> Haptic.LATCH; DeckFeedback.UNLATCH -> Haptic.UNLATCH })
+        }
+    }
+    // The latch lives in two places that must agree at once (a second click before a recomposition
+    // must not see the old one), so every change goes through here.
+    fun setModifiers(m: ModifierLatch) {
+        modifiers = m
+        deck.setLatch(m)
+    }
+    var windowOrder by remember(stream.macName) { mutableStateOf(prefs.windowOrder(stream.macName)) }
+    val trackpadHint = remember { prefs.trackpadHints < TRACKPAD_HINT_USES }
+    var hintCounted by remember { mutableStateOf(false) }
     // TEST ONLY (sillOpen): what the hook opened that a control opens by itself: the first window's lights, the Aa ruler.
     var hookOpened by remember { mutableStateOf<String?>(null) }
 
@@ -148,7 +200,10 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
         }
         // While a panel shows no hardware key reaches the Mac (iOS's panel takes the keyboard): what is
         // held on the Mac comes up as the panel opens, and the sink forwards nothing until it closes.
-        if (p != null) keyboard?.releaseHeld()
+        if (p != null) {
+            keyboard?.releaseHeld()
+            deck.releaseAll()
+        }
         panel = p
     }
 
@@ -158,6 +213,36 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
         keyboardBeforePanel = false
         openPanel(null)
         if (show) keyboard?.showKeyboard() else keyboard?.hideKeyboard()
+    }
+
+    SideEffect {
+        deck.target = DeckTarget.Mac(client::sendInput)
+        deck.onLatch = { modifiers = it }
+        deck.onCaps = { capsOn = it }
+        deck.onFn = { fnHeld = it }
+        deck.onFnTap = { toggleKeyboard() }
+    }
+    // Made once; each action reads the screen's state as it is when it runs.
+    val panelNow by rememberUpdatedState(panel)
+    val openPanelNow by rememberUpdatedState<(Panel?) -> Unit> { openPanel(it) }
+    val toggleKeyboardNow by rememberUpdatedState<() -> Unit> { toggleKeyboard() }
+    val orderPrefs by rememberUpdatedState(stream.macName)
+    val barActions = remember(client, deck, stream.macName) {
+        SillBarActions(
+            onEsc = { if (panelNow != null) openPanelNow(null) else deck.escape() },
+            onDesktop = { client.select(StreamSource.Desktop) },
+            onWindow = { client.select(StreamSource.Window(it)) },
+            onWindowCommand = client::windowCommand,
+            onReorder = { ids ->
+                windowOrder = ids
+                prefs.setWindowOrder(orderPrefs, ids)
+            },
+            onApps = { openPanelNow(if (panelNow == Panel.APPS) null else Panel.APPS) },
+            onScale = client::setScale,
+            onKeyboard = { toggleKeyboardNow() },
+            onSettings = { openPanelNow(if (panelNow == Panel.SETTINGS) null else Panel.SETTINGS) },
+            onFunctionKey = deck::functionKey,
+        )
     }
 
     BackHandler(onBack = client::disconnect)
@@ -202,8 +287,27 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
         openPanel = { openPanel(it) },
         keyboardShown = keyboardShown,
         toggleKeyboard = { toggleKeyboard() },
-        latched = latched,
-        setLatched = { latched = it },
+        modifiers = modifiers,
+        setModifiers = { setModifiers(it) },
+        spendModifiers = { setModifiers(deck.latch.spent()) },
+        deck = deck,
+        fnHeld = fnHeld,
+        capsOn = capsOn,
+        windowOrder = windowOrder,
+        setWindowOrder = { ids ->
+            windowOrder = ids
+            prefs.setWindowOrder(stream.macName, ids)
+        },
+        barActions = barActions,
+        trackpadHint = trackpadHint,
+        onTrackpadHintShown = {
+            if (!hintCounted) {
+                hintCounted = true
+                prefs.trackpadHintShown()
+            }
+        },
+        appsCenterPx = appsCenterPx,
+        setAppsCenterPx = { appsCenterPx = it },
         hookOpened = hookOpened,
         onPane = { pane = it },
     )
@@ -224,13 +328,13 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
             val barOnly = layout is StreamLayout.CoverLandscape || layout is StreamLayout.Book
             LaunchedEffect(barOnly) {
                 client.setPortraitPointer(!barOnly)
-                if (barOnly) latched = 0L
+                if (barOnly) setModifiers(modifiers.cleared())
             }
             LaunchedEffect(layout, widthDp, heightDp) {
                 Log.i(TAG, "layout: $layout at ${widthDp.roundToInt()}×${heightDp.roundToInt()} dp")
             }
             when (layout) {
-                is StreamLayout.Laptop -> SplitScreen(stream, client, decoder, controls, StreamLayout.split(layout, heightDp))
+                is StreamLayout.Laptop -> LaptopScreen(stream, client, decoder, controls, layout)
                 is StreamLayout.Book -> LandscapeLayout(stream, client, decoder, compact = false, controls, band = layout.band)
                 StreamLayout.CoverPortrait -> PhonePortraitScreen(stream, client, decoder, controls)
                 StreamLayout.CoverLandscape -> LandscapeLayout(stream, client, decoder, compact = true, controls, band = null)
@@ -244,8 +348,8 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
                 KeyboardSink(context, client::sendInput).also { sink ->
                     sink.takesFocusBack = { panel != Panel.APPS }
                     sink.forwarding = { panel == null }
-                    sink.latched = { latched }
-                    sink.onLatchSpent = { latched = 0L }
+                    sink.latched = { modifiers.active }
+                    sink.onLatchSpent = { setModifiers(deck.latch.spent()) }
                     keyboard = sink
                     sink.post { sink.requestFocus() }
                 }

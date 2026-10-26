@@ -66,6 +66,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -523,6 +524,8 @@ fun SillBar(
     hookLights: Boolean,
     hookRuler: Boolean,
     modifier: Modifier = Modifier,
+    /** The Apps button's centre in the window's pixels, for the arrangement that hangs the drawer from it. */
+    onAppsCenter: (Float) -> Unit = {},
 ) {
     val deck = LocalDeckColors.current
     val reduce = rememberReduceMotion()
@@ -531,7 +534,10 @@ fun SillBar(
     val dim = aa.open
     Box(modifier.height(40.dp).fillMaxWidth()) {
         Row(
-            Modifier.fillMaxSize().alpha(if (offline) 0.38f else 1f).background(deck.deckBar, RoundedCornerShape(8.dp)).padding(horizontal = 4.dp),
+            Modifier.fillMaxSize().alpha(if (offline) 0.38f else 1f)
+                // No session: TalkBack and switch access see a disabled bar, with no action to run.
+                .then(if (offline) Modifier.clearAndSetSemantics { disabled() } else Modifier)
+                .background(deck.deckBar, RoundedCornerShape(8.dp)).padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             EscKey(actions.onEsc, dim = dim)
@@ -550,7 +556,10 @@ fun SillBar(
                         AaStops(aa)
                     }
                 }
-                DeckBarButton(R.drawable.ms_apps, null, stringResource(R.string.apps), open = panel == Panel.APPS, dim = dim, onClick = actions.onApps)
+                DeckBarButton(
+                    R.drawable.ms_apps, null, stringResource(R.string.apps), open = panel == Panel.APPS, dim = dim, onClick = actions.onApps,
+                    modifier = Modifier.onGloballyPositioned { onAppsCenter(it.positionInWindow().x + it.size.width / 2f) },
+                )
                 AaButton(stream.scale, aa, actions.onScale)
                 DeckBarButton(R.drawable.ms_settings, null, stringResource(R.string.settings), open = panel == Panel.SETTINGS, dim = dim, onClick = actions.onSettings)
             }

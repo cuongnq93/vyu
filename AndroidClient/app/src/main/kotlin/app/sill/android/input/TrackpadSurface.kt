@@ -1,6 +1,7 @@
 package app.sill.android.input
 
 import android.os.SystemClock
+import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
@@ -53,7 +54,7 @@ class TrackpadSender(
     var verticalSpanPx: Float? = null
 
     /** The key row's latched modifiers, pressed around a click or a drag; the stream screen's. */
-    var latched = 0L
+    var latched: () -> Long = { 0L }
 
     /** A click or a drag used the latch: the stream screen lets go of it. */
     var onLatchSpent: () -> Unit = {}
@@ -87,10 +88,11 @@ class TrackpadSender(
             TrackpadGestures.Action.Click -> click(PointerAction.LEFT_DOWN, PointerAction.LEFT_UP)
             TrackpadGestures.Action.RightClick -> click(PointerAction.RIGHT_DOWN, PointerAction.RIGHT_UP)
             TrackpadGestures.Action.DragStart -> {
-                haptic(HapticFeedbackConstants.LONG_PRESS)
+                // design: haptic-drag, DRAG_START from API 34 and the long press's below it.
+                haptic(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.DRAG_START else HapticFeedbackConstants.LONG_PRESS)
                 catchUp()
                 val f = here()
-                held = latched
+                held = latched()
                 send(KeyChord.modifiersDown(held) + pointer(PointerAction.LEFT_DOWN, f))
             }
             TrackpadGestures.Action.DragEnd -> {
@@ -128,17 +130,17 @@ class TrackpadSender(
      * own key goes down before the button and up after it: a ⌘-click is exactly that on the Mac.
      */
     private fun click(down: PointerAction, up: PointerAction) {
-        haptic(HapticFeedbackConstants.VIRTUAL_KEY)
+        // haptic-click, and haptic-right-click for the two-finger tap.
+        haptic(if (down == PointerAction.RIGHT_DOWN) HapticFeedbackConstants.CONTEXT_CLICK else HapticFeedbackConstants.VIRTUAL_KEY)
         catchUp()
         val f = here()
-        send(KeyChord.modifiersDown(latched) + pointer(down, f) + pointer(up, f) + KeyChord.modifiersUp(latched))
+        val mods = latched()
+        send(KeyChord.modifiersDown(mods) + pointer(down, f) + pointer(up, f) + KeyChord.modifiersUp(mods))
         spendLatch()
     }
 
     /** The latch is a one-shot: forgotten here at once, so a second click before the screen recomposes is a plain one. */
     private fun spendLatch() {
-        if (latched == 0L) return
-        latched = 0L
         onLatchSpent()
     }
 

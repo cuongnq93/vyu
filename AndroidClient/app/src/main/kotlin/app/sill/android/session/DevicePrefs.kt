@@ -4,8 +4,8 @@ import android.content.Context
 
 /**
  * This device's own settings and memory, kept on this device and never sent to the Mac (backup is
- * off in the manifest). For now only the order of the Sill bar's thumbnails, per Mac; Tasks 11, 12
- * and 14 add the hints already shown and the three "This device" settings.
+ * off in the manifest). The order of the Sill bar's thumbnails, per Mac, and how often the
+ * trackpad's hint has shown; Tasks 12 and 14 add the other hints and the three "This device" settings.
  */
 class DevicePrefs(context: Context) {
     private val prefs = context.getSharedPreferences("sill_device", Context.MODE_PRIVATE)
@@ -19,6 +19,18 @@ class DevicePrefs(context: Context) {
 
     fun setWindowOrder(mac: String, ids: List<Long>) {
         prefs.edit().putString(windowOrderKey(mac), ids.joinToString(",")).apply()
+    }
+
+    /** How many stream screens have shown the trackpad's hint; it shows for the first few. */
+    val trackpadHints: Int get() = try {
+        prefs.getInt("trackpadHints", 0)
+    } catch (_: Exception) {
+        0
+    }
+
+    /** The hint was shown once more. */
+    fun trackpadHintShown() {
+        prefs.edit().putInt("trackpadHints", trackpadHints + 1).apply()
     }
 
     private fun windowOrderKey(mac: String) = "windowOrder:$mac"

@@ -1,5 +1,6 @@
 package app.sill.android.ui
 
+import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -34,6 +35,8 @@ import androidx.compose.ui.unit.sp
 import app.sill.android.R
 import app.sill.protocol.input.HidCharacters
 import app.sill.protocol.input.LatchedKeys
+import app.sill.protocol.input.ModState
+import app.sill.protocol.input.ModifierLatch
 import app.sill.protocol.model.InputEvent
 import app.sill.protocol.model.KeyModifiers
 
@@ -93,14 +96,14 @@ private val CAPS: Map<KeyRowSet, List<Cap>> = mapOf(
  * keyboard; [KeyRowSet.COMPACT]: the six and the keyboard. A modifier cap latches: lit until something
  * uses it (a key here, a typed character, a trackpad click) or until it is tapped again. esc, tab and the arrows go down and up carrying what is
  * latched, and spend the latch. The caps share the width, 8 dp apart, 44 dp tall; a [modifier] with
- * its own height wins. [latched] lives in the stream screen, which hands it to the keyboard and the
+ * its own height wins. [modifiers] (three states, a double tap locks) lives in the stream screen, which hands it to the keyboard and the
  * trackpad too.
  */
 @Composable
 fun KeyRow(
     set: KeyRowSet,
-    latched: Long,
-    onLatched: (Long) -> Unit,
+    modifiers: ModifierLatch,
+    onModifiers: (ModifierLatch) -> Unit,
     keyboardShown: Boolean,
     onKeyboard: () -> Unit,
     send: (List<InputEvent>) -> Unit,
@@ -113,16 +116,16 @@ fun KeyRow(
                     open = false,
                     label = stringResource(cap.label),
                     onClick = {
-                        send(LatchedKeys.press(cap.usage, latched))
-                        onLatched(0L)
+                        send(LatchedKeys.press(cap.usage, modifiers.active))
+                        onModifiers(modifiers.spent())
                     },
                 ) { CapText(stringResource(cap.title), lit = false, arrow = cap.arrow) }
                 is Cap.Latch -> {
-                    val on = latched and cap.flag != 0L
+                    val on = modifiers.state(cap.flag) != ModState.OFF
                     CapButton(
                         open = on,
                         label = stringResource(if (on) R.string.key_latched else R.string.key_latch, stringResource(cap.label)),
-                        onClick = { onLatched(latched xor cap.flag) },
+                        onClick = { onModifiers(modifiers.tapped(cap.flag, SystemClock.uptimeMillis())) },
                     ) { CapText(stringResource(cap.title), lit = on) }
                 }
                 Cap.Keyboard -> CapButton(

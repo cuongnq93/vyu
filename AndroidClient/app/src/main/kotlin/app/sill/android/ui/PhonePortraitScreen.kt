@@ -85,13 +85,13 @@ internal fun PhonePortraitScreen(stream: StreamUi, client: StreamClient, decoder
             WindowStrip(stream, client, Modifier.at(layout.strip), hookLights = controls.hookLights, compact = true)
         }
         KeyRow(
-            set = KeyRowSet.PHONE, latched = controls.latched, onLatched = controls.setLatched,
+            set = KeyRowSet.PHONE, modifiers = controls.modifiers, onModifiers = controls.setModifiers,
             keyboardShown = controls.keyboardShown, onKeyboard = controls.toggleKeyboard,
             send = client::sendInput, modifier = Modifier.at(layout.keys),
         )
         Trackpad(
-            client, verticalSpanPx = layout.trackpadSpan * density, latched = controls.latched,
-            onLatchSpent = { controls.setLatched(0L) }, modifier = Modifier.at(layout.trackpad),
+            client, verticalSpanPx = layout.trackpadSpan * density, latched = { controls.deck.modifiers },
+            onLatchSpent = controls.spendModifiers, modifier = Modifier.at(layout.trackpad),
         )
         if (controls.panel != null) {
             for (r in layout.dim) PanelScrim(Modifier.at(r)) { controls.openPanel(null) }
@@ -121,4 +121,4 @@ private fun logPhone(layout: PhonePortraitLayout, origin: Offset, density: Float
 }
 
 /** This element at [r], in a box with AbsoluteAlignment.TopLeft: never mirrored, as the Mac's controls keep their places. */
-private fun Modifier.at(r: LayoutRect): Modifier = absoluteOffset(r.left.dp, r.top.dp).size(r.width.dp, r.height.dp)
+internal fun Modifier.at(r: LayoutRect): Modifier = absoluteOffset(r.left.dp, r.top.dp).size(r.width.dp, r.height.dp)
