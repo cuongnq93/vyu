@@ -6,7 +6,9 @@
 # no other app on the device is touched. The host is lib/testhost.sh's: --synthetic, loopback only,
 # the software encoder, its input logged and never posted; never Sill.app.
 #   AndroidClient/tools/device-check.sh      (ANDROID_SERIAL picks the device when several are attached)
-# Screenshots go to AndroidClient/build/device-check/.
+# Screenshots go to AndroidClient/build/device-check/. It refuses to run while the device is locked
+# (SKIP, exit 2) and never tries to unlock it; it taps, swipes, types and photographs only while Sill
+# check owns the focused window (lib/device.sh), and Sill check is stopped however it ends.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 android="$(cd "$here/.." && pwd)"
@@ -16,6 +18,8 @@ app=app.sill.android.check
 activity="$app/app.sill.android.MainActivity"
 shots="$android/build/device-check"
 mkdir -p "$shots"
+# device_ready, require_focus and app_nodes: look.sh's guards.
+source "$here/lib/device.sh"
 work="$(mktemp -d "${TMPDIR:-/tmp}/sill-device.XXXXXX")"
 host_pid=""
 proxy_pid=""
@@ -24,11 +28,13 @@ cleanup() {
     for p in $reversed; do adb reverse --remove "tcp:$p" >/dev/null 2>&1 || true; done
     if [ -n "$host_pid" ]; then kill "$host_pid" 2>/dev/null || true; fi
     if [ -n "$proxy_pid" ]; then kill "$proxy_pid" 2>/dev/null || true; fi
+    # Sill check would otherwise keep dialling a host that is gone.
+    adb shell am force-stop "$app" >/dev/null 2>&1 || true
     rm -rf "$work"
 }
 trap cleanup EXIT
 
-adb get-state >/dev/null 2>&1 || { echo "FAIL: no Android device (adb devices -l)"; exit 1; }
+device_ready
 echo "Building SillHost and Sill check…"
 (cd "$root" && swift build -c release --product SillHost > "$work/build.log" 2>&1) || { cat "$work/build.log"; exit 1; }
 (cd "$android" && ./gradlew -q :app:assembleDebug -Psill.testHooks=true)
@@ -69,9 +75,17 @@ wait_quietly() {
 }
 
 shot() {
+    require_focus
     adb exec-out screencap -p > "$shots/$1.png"
     echo "  shot: $shots/$1.png"
 }
+
+# tap_xy X Y, swipe X1 Y1 X2 Y2 MS, type_text TEXT, key KEYCODE: input to the device, each only while
+# Sill check owns the focused window.
+tap_xy() { require_focus; adb shell input tap "$1" "$2"; }
+swipe() { require_focus; adb shell input swipe "$@"; }
+type_text() { require_focus; adb shell input text "$1"; }
+key() { require_focus; adb shell input keyevent "$1"; }
 
 # wait_hold: Sill check logged that window commands are held (every launch against a test host waits for it).
 wait_hold() { wait_log "test hooks: window picks, window commands and launches are held" 10; }
@@ -95,11 +109,11 @@ relaunch() {
     sleep 3
 }
 
-# ui_bounds TEXT: "left top right bottom" of the first element on the screen whose text, or content
-# description (a window's lights, the trackpad), starts with TEXT, any case (uiautomator's dump to the
-# terminal, no file on the device); nothing when none.
+# ui_bounds TEXT: "left top right bottom" of the first element of Sill check's on the screen whose
+# text, or content description (a window's lights, the trackpad), starts with TEXT, any case
+# (app_nodes: uiautomator's dump to the terminal, no file on the device); nothing when none.
 ui_bounds() {
-    adb exec-out uiautomator dump /dev/tty 2>/dev/null | tr '>' '\n' | grep -i -m1 -F -e "text=\"$1" -e "content-desc=\"$1" \
+    app_nodes | grep -i -m1 -F -e "text=\"$1" -e "content-desc=\"$1" \
         | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | grep -o '[0-9][0-9]*' | tr '\n' ' ' || true
 }
 
@@ -108,7 +122,7 @@ tap_text() {
     local b
     read -r -a b <<< "$(ui_bounds "$1")"
     [ "${#b[@]}" -eq 4 ] || { echo "FAIL: nothing on the screen reads \"$1\""; exit 1; }
-    adb shell input tap $(((b[0] + b[2]) / 2)) $(((b[1] + b[3]) / 2))
+    tap_xy $(((b[0] + b[2]) / 2)) $(((b[1] + b[3]) / 2))
 }
 
 # tap_below TEXT PIXELS: a tap PIXELS under the first element whose text starts with TEXT; 1 when none.
@@ -116,14 +130,14 @@ tap_below() {
     local b
     read -r -a b <<< "$(ui_bounds "$1")"
     [ "${#b[@]}" -eq 4 ] || return 1
-    adb shell input tap $(((b[0] + b[2]) / 2)) $((b[3] + $2))
+    tap_xy $(((b[0] + b[2]) / 2)) $((b[3] + $2))
 }
 
 # logged NAME: the centres the phone arrangement logged for NAME (buttons or caps), "x,y" each in screen pixels.
 logged() { applog | grep -o "phone: $1 at [0-9, ]*" | tail -1 | sed "s/phone: $1 at //" || true; }
 
 # tap_at X,Y: a tap at a point as the app logs it.
-tap_at() { adb shell input tap "${1%,*}" "${1#*,}"; }
+tap_at() { tap_xy "${1%,*}" "${1#*,}"; }
 
 # count FILE PATTERN: how many lines of FILE hold PATTERN.
 count() { grep -c -- "$2" "$1" || true; }
@@ -134,8 +148,8 @@ picture_lit() {
     local px py pw ph
     read -r px py pw ph <<< "$(applog | grep -o 'stream: picture on screen at [0-9]*,[0-9]* [0-9]*x[0-9]*' | tail -1 | sed 's/.* at //; s/[,x]/ /g')"
     [ -n "${ph:-}" ] || { echo "FAIL: the app logged no picture position"; exit 1; }
-    adb exec-out screencap > "$work/screen.raw"
     shot "$1"
+    adb exec-out screencap > "$work/screen.raw"
     python3 -I - "$work/screen.raw" "$px" "$py" "$pw" "$ph" <<'PY' || { echo "FAIL: the picture is black after the change (at $px,$py ${pw}x$ph)"; exit 1; }
 import struct, sys
 raw = open(sys.argv[1], "rb").read()
@@ -164,6 +178,7 @@ one_codec() {
 }
 
 echo "1. Pairing by address, then the session"
+device_ready # again: the build took a while
 start_host home
 reverse "$home_port"
 adb logcat -c
@@ -187,21 +202,21 @@ read -r px py pw ph <<< "$(applog | grep -o 'stream: picture on screen at [0-9]*
 [ -n "${ph:-}" ] || { echo "FAIL: the app logged no picture position"; exit 1; }
 cx=$((px + pw / 2))
 cy=$((py + ph / 2))
-adb shell input tap "$cx" "$cy"
+tap_xy "$cx" "$cy"
 sleep 1
 check "$work/home.log" "Test input: left mouse down" "a tap clicked"
-adb shell input swipe "$((cx - pw / 4))" "$cy" "$((cx + pw / 4))" "$cy" 500
+swipe "$((cx - pw / 4))" "$cy" "$((cx + pw / 4))" "$cy" 500
 sleep 1
 check "$work/home.log" "Test input: left mouse drag" "a swipe dragged"
-adb shell input swipe "$cx" "$cy" "$cx" "$cy" 900
+swipe "$cx" "$cy" "$cx" "$cy" 900
 sleep 1
 check "$work/home.log" "Test input: right mouse down" "a press held still right-clicked"
-adb shell input text sill
+type_text sill
 sleep 1
 check "$work/home.log" "Test input: key" "typed text reached the Mac"
 shot 3-input
 echo "4. Away and back: the session closes in the background and comes back in front"
-adb shell input keyevent KEYCODE_HOME
+key KEYCODE_HOME
 wait_log "lifecycle: in the background" 10
 sleep 1
 check "$work/home.log" "Client left" "the host saw the session close"
@@ -276,7 +291,7 @@ shot 7-settings
 if [ -z "$(ui_bounds "Standard")" ]; then
     # A phone's panel is shorter than the Settings: Resolution sits under Quality's seven rows.
     read -r sw sh <<< "$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | tr x ' ')"
-    adb shell input swipe $((sw / 2)) $((sh * 5 / 6)) $((sw / 2)) $((sh / 2)) 300
+    swipe $((sw / 2)) $((sh * 5 / 6)) $((sw / 2)) $((sh / 2)) 300
     sleep 1
 fi
 tap_text "Standard"
@@ -314,7 +329,7 @@ aa="$(logged buttons | cut -d' ' -f2)"
 [ -n "$aa" ] || { echo "FAIL: the app logged no row 1 (is the phone arrangement on screen?)"; exit 1; }
 dpi="$(adb shell wm density | grep -o '[0-9][0-9]*' | tail -1)"
 step=$((36 * dpi / 160))
-adb shell input swipe "${aa%,*}" "${aa#*,}" $((${aa%,*} + 2 * step + step / 3)) "${aa#*,}" 600
+swipe "${aa%,*}" "${aa#*,}" $((${aa%,*} + 2 * step + step / 3)) "${aa#*,}" 600
 wait_log "scale 1.5" 5
 
 echo "11. The Mac's pointer over the picture"
@@ -332,13 +347,13 @@ check "$work/ui.log" "Test input: key 48 down (command)" "cmd then tab sent ⌘T
 read -r tx ty tw th <<< "$(applog | grep -o 'phone: trackpad at [0-9]*,[0-9]* [0-9]*x[0-9]*' | tail -1 | sed 's/.* at //; s/[,x]/ /g')"
 [ -n "${th:-}" ] || { echo "FAIL: the app logged no trackpad"; exit 1; }
 moves="$(count "$work/ui.log" "Test input: pointer move")"
-adb shell input swipe $((tx + tw / 4)) $((ty + th / 2)) $((tx + tw / 2)) $((ty + th / 2)) 500
+swipe $((tx + tw / 4)) $((ty + th / 2)) $((tx + tw / 2)) $((ty + th / 2)) 500
 sleep 1
 [ "$(count "$work/ui.log" "Test input: pointer move")" -gt "$moves" ] || { echo "FAIL: a stroke on the trackpad moved nothing"; exit 1; }
 echo "  ok: a stroke on the trackpad moved the Mac's pointer"
 shot 12-trackpad
 clicks="$(count "$work/ui.log" "Test input: left mouse down (none)")"
-adb shell input tap $((tx + tw / 2)) $((ty + th / 2))
+tap_xy $((tx + tw / 2)) $((ty + th / 2))
 sleep 1
 [ "$(count "$work/ui.log" "Test input: left mouse down (none)")" -gt "$clicks" ] || { echo "FAIL: a tap on the trackpad clicked nothing, or with a modifier still held"; exit 1; }
 echo "  ok: a tap on the trackpad clicked, the latch spent"

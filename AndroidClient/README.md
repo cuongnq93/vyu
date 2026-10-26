@@ -63,8 +63,11 @@ session, the picture, touch and typing (the host logs each event and posts none)
 back, the host restarting, and the rows when the device shares this Mac's Wi-Fi; then the Settings
 panel and a change the Mac takes, the Apps drawer and a window's buttons, Aa, the Mac's pointer, a
 latched ⌘ on the key row and the trackpad, a photograph of each arrangement (phone, landscape,
-halves, tabletop), and a turn and a fold mid-session that keep the picture and its decoder. Screenshots go to `build/device-check/`. It never touches Sill.app. A normal
-build ignores every test extra.
+halves, tabletop), and a turn and a fold mid-session that keep the picture and its decoder.
+Screenshots go to `build/device-check/`. It never touches Sill.app. Like `tools/look.sh` (both
+source `tools/lib/device.sh`), it refuses a locked device (SKIP, exit 2) and never unlocks one, taps,
+types and photographs only while Sill check has the focus, reads only Sill check's nodes from the
+screen, and stops Sill check however it ends. A normal build ignores every test extra.
 
 The test host acts for real on a window picked, a window's buttons and an app's launch (it lists
 this Mac's own windows and apps), so every check runs Sill check with `sillHoldCommands`, which logs

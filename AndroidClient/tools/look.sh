@@ -29,23 +29,12 @@ activity="$app/app.sill.android.MainActivity"
 shots="$android/build/look"
 kept="$shots/kept.env"
 mkdir -p "$shots"
+# device_ready, require_focus (only Sill check is ever photographed or tapped) and app_nodes.
+source "$here/lib/device.sh"
 
 usage() {
     echo "usage: tools/look.sh NAME [--no-connect] [--keep] [extra…] | shoot NAME | tap TEXT | stop"
     exit 2
-}
-
-# The device is attached and unlocked; the screen is woken (never unlocked).
-device_ready() {
-    adb get-state >/dev/null 2>&1 || { echo "FAIL: no Android device (adb devices -l)"; exit 1; }
-    adb shell input keyevent KEYCODE_WAKEUP
-    local keyguard
-    keyguard="$(adb shell 'dumpsys window | grep -o isKeyguardShowing=[a-z]*' || true)"
-    case "$keyguard" in
-        *isKeyguardShowing=true*) echo "SKIP: the device is locked; unlock it, then run this again"; exit 2 ;;
-        *isKeyguardShowing=false*) ;;
-        *) echo "FAIL: could not tell whether the device is locked"; exit 1 ;;
-    esac
 }
 
 # NAME is a file name under build/look: letters, digits, - and _ only.
@@ -53,27 +42,6 @@ valid_name() {
     case "$1" in
         "" | *[!A-Za-z0-9_-]*) echo "usage: NAME may hold only letters, digits, - and _"; exit 2 ;;
     esac
-}
-
-# Only Sill check is ever photographed or tapped: its window must have the focus.
-require_focus() {
-    local focus hash owner
-    focus="$(adb shell 'dumpsys window | grep mCurrentFocus' || true)"
-    case "$focus" in
-        *"$app/"*) return 0 ;;
-    esac
-    # A popup of Sill check's own (the window lights) has no component name, only a localized title:
-    # decide by the owner of the focused window, the `package=` its block in `dumpsys window windows`
-    # names. A system window (the shade, a dialog) or another app's overlay names another package.
-    hash="$(printf '%s' "$focus" | sed -n 's/.*Window{\([0-9a-f]*\) u0 .*/\1/p')"
-    if [ -n "$hash" ]; then
-        owner="$(adb shell dumpsys window windows | awk -v h="$hash" '
-            /^ *Window #[0-9]+ Window\{/ { inblock = index($0, "{" h " ") > 0; next }
-            inblock && /package=/ { match($0, /package=[^ ]*/); print substr($0, RSTART + 8, RLENGTH - 8); exit }')"
-        [ "$owner" = "$app" ] && return 0
-    fi
-    echo "FAIL: $app does not have the focus, so nothing is photographed or tapped (${focus:-no focused window})"
-    exit 1
 }
 
 # Is pid $1 the test host this script started?
@@ -92,15 +60,13 @@ shoot() {
 # logged PATTERN: Sill check has logged PATTERN since the log was last cleared.
 logged() { [ "$(adb logcat -d -s Sill:I | grep -c -- "$1" || true)" -ge 1 ]; }
 
-# tap TEXT: the middle of the first element whose text (or content description) is exactly TEXT,
-# from a uiautomator dump of the screen.
+# tap TEXT: the middle of the first element of Sill check's whose text (or content description) is
+# exactly TEXT, from a uiautomator dump of the screen.
 tap() {
-    local out bounds x1 y1 x2 y2
+    local bounds x1 y1 x2 y2
     require_focus
-    out="$(adb shell uiautomator dump /sdcard/sill-look.xml 2>&1 || true)"
-    bounds="$(adb exec-out cat /sdcard/sill-look.xml 2>/dev/null | tr '>' '\n' | grep -F "package=\"$app\"" | grep -F -e "text=\"$1\"" -e "content-desc=\"$1\"" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1 || true)"
-    adb shell rm -f /sdcard/sill-look.xml
-    [ -n "$bounds" ] || { echo "FAIL: nothing on screen reads \"$1\" ($out)"; exit 1; }
+    bounds="$(app_nodes | grep -F -e "text=\"$1\"" -e "content-desc=\"$1\"" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1 || true)"
+    [ -n "$bounds" ] || { echo "FAIL: nothing on screen reads \"$1\""; exit 1; }
     read -r x1 y1 x2 y2 <<< "$(echo "$bounds" | grep -o '[0-9][0-9]*' | tr '\n' ' ')"
     adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
     echo "tapped \"$1\" at $(((x1 + x2) / 2)),$(((y1 + y2) / 2))"
