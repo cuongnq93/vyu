@@ -8,6 +8,7 @@ import app.sill.protocol.layout.StreamLayout.LandscapeBar
 import app.sill.protocol.layout.StreamLayout.PhonePortrait
 import app.sill.protocol.layout.StreamLayout.Tabletop
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -85,5 +86,37 @@ class StreamLayoutTest {
     @Test fun aSquareIsABar() {
         assertEquals(LandscapeBar(compact = true), choose(500f, 500f))
         assertEquals(LandscapeBar(compact = false), choose(700f, 700f))
+    }
+
+    @Test fun halvesSplitAtTheMiddle() = assertEquals(StreamLayout.Split(446f, 446f), StreamLayout.split(Halves, 891.43f))
+
+    @Test fun tabletopSplitsAtTheHingeNeverIntoIt() {
+        assertEquals(StreamLayout.Split(433f, 458f), StreamLayout.split(Tabletop(433.71f, 457.71f), 891.43f))
+        assertEquals(StreamLayout.Split(420f, 421f), StreamLayout.split(Tabletop(420.5f, 420.5f), 841f))
+        assertEquals(StreamLayout.Split(800f, 800f), StreamLayout.split(Tabletop(810f, 830f), 800f))
+    }
+
+    @Test fun theBarsAndThePhoneHaveNoSplit() {
+        assertNull(StreamLayout.split(LandscapeBar(compact = true), 411f))
+        assertNull(StreamLayout.split(PhonePortrait, 891f))
+    }
+
+    @Test fun aSpineGivesTheBarABand() {
+        assertEquals(420f..440f, StreamLayout.barBand(spine(701f, 420f, 20f), 860f))
+        // Flat and seamless: still no control across it (spec §11: flat or book).
+        assertEquals(430f..430f, StreamLayout.barBand(spine(701f, 430f, halfOpened = false), 860f))
+    }
+
+    @Test fun aHingeAcrossOrNoFoldGivesNoBand() {
+        assertNull(StreamLayout.barBand(hinge(860f, 350f), 860f))
+        assertNull(StreamLayout.barBand(null, 860f))
+        assertNull(StreamLayout.barBand(spine(701f, 0f, 20f), 860f))
+        assertNull(StreamLayout.barBand(spine(701f, 850f, 20f), 860f))
+    }
+
+    @Test fun theStandInHingeIsTabletopAcrossTheMiddle() {
+        val fold = StreamLayout.standInHinge(411f, 891f)
+        assertEquals(FoldInfo(halfOpened = true, horizontal = true, bounds = LayoutRect(0f, 433.5f, 411f, 24f), occludes = false), fold)
+        assertEquals(Tabletop(433.5f, 457.5f), StreamLayout.choose(411f, 891f, fold))
     }
 }

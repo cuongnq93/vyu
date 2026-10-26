@@ -12,7 +12,8 @@ import android.content.Intent
  *   --es sillTapRow PREFIX           tap the first row whose name starts with PREFIX, once
  *   --ez sillHoldCommands true       log a window picked, a window's light and an app launched instead of sending them
  *   --es sillOpen settings           1.5 s after the session's window list, open what it names on the stream screen
- *   --es sillLayout NAME             draw this stream arrangement whatever the size: landscape or phone
+ *   --es sillLayout NAME             draw this stream arrangement whatever the size: landscape, phone, halves,
+ *                                    or tabletop (a stand-in hinge 24 dp tall across the middle)
  *   --es sillOrient portrait|landscape   hold the activity in this orientation (the arrangements' photographs)
  *   --ei sillDecoderMaxWidth N       no decoder starts a picture wider than N px (the decoder's notice, with the test pattern)
  */

@@ -175,11 +175,13 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
         setLatched = { latched = it },
         hookOpened = hookOpened,
     )
+    val fold = rememberFoldInfo()
+    LaunchedEffect(fold) { fold?.let { Log.i(TAG, "fold: $it") } }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val widthDp = maxWidth.value
             val heightDp = maxHeight.value
-            val layout = forcedLayout(hooks.layout, widthDp, heightDp) ?: StreamLayout.choose(widthDp, heightDp, fold = null)
+            val layout = forcedLayout(hooks.layout, widthDp, heightDp) ?: StreamLayout.choose(widthDp, heightDp, fold)
             // The device draws its own pointer only where it has a trackpad (PointerPresence).
             val drawsOwnPointer = layout !is StreamLayout.LandscapeBar
             LaunchedEffect(drawsOwnPointer) { client.setPortraitPointer(drawsOwnPointer) }
@@ -187,10 +189,11 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
                 Log.i(TAG, "layout: $layout at ${widthDp.roundToInt()}×${heightDp.roundToInt()} dp")
             }
             when (layout) {
-                is StreamLayout.LandscapeBar -> LandscapeLayout(stream, client, decoder, layout.compact, controls)
+                is StreamLayout.LandscapeBar ->
+                    LandscapeLayout(stream, client, decoder, layout.compact, controls, band = StreamLayout.barBand(fold, widthDp))
                 StreamLayout.PhonePortrait -> PhonePortraitScreen(stream, client, decoder, controls)
-                // Halves and Tabletop get their own arrangements with the fold (FoldLayouts.kt); until then the bar's.
-                StreamLayout.Halves, is StreamLayout.Tabletop -> LandscapeLayout(stream, client, decoder, compact = false, controls = controls)
+                StreamLayout.Halves -> HalvesScreen(stream, client, decoder, controls)
+                is StreamLayout.Tabletop -> TabletopScreen(stream, client, decoder, controls, layout)
             }
         }
         // The keyboard's sink: 1 dp, focused from the start, so a hardware keyboard reaches the Mac with
@@ -212,10 +215,15 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
     }
 }
 
-/** TEST ONLY (Sill check's sillLayout): an arrangement the hook asks for, whatever the size; null for the size's own. */
+/**
+ * TEST ONLY (Sill check's sillLayout): an arrangement the hook asks for, whatever the size; null for
+ * the size's own. `tabletop` goes through StreamLayout.choose with a stand-in hinge across the middle.
+ */
 private fun forcedLayout(name: String?, widthDp: Float, heightDp: Float): StreamLayout? = when (name) {
     "landscape" -> StreamLayout.LandscapeBar(compact = heightDp < StreamLayout.COMPACT_MAX_HEIGHT)
     "phone" -> StreamLayout.PhonePortrait
+    "halves" -> StreamLayout.Halves
+    "tabletop" -> StreamLayout.choose(widthDp, heightDp, StreamLayout.standInHinge(widthDp, heightDp))
     else -> null
 }
 
