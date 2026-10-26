@@ -104,7 +104,7 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
     var panel by remember { mutableStateOf<Panel?>(null) }
     // A panel takes the keyboard down while it is open, and puts back one it took (iOS's Settings panel).
     var keyboardBeforePanel by remember { mutableStateOf(false) }
-    // TEST ONLY (sillOpen): what the hook opened that a control opens by itself: the first window's lights.
+    // TEST ONLY (sillOpen): what the hook opened that a control opens by itself: the first window's lights, the Aa ruler.
     var hookOpened by remember { mutableStateOf<String?>(null) }
     fun openPanel(p: Panel?) {
         if (p == panel) return
@@ -130,7 +130,7 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
         when (what) {
             "settings" -> openPanel(Panel.SETTINGS)
             "apps" -> openPanel(Panel.APPS)
-            "lights" -> { hookOpened = what }
+            "lights", "aa" -> { hookOpened = what }
         }
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -143,6 +143,7 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
                     }
                 },
             ) {
+                TextScaleButton(stream.scale, client::setScale, hookRuler = hookOpened == "aa")
                 BarButton(stringResource(if (keyboardShown) R.string.keyboard_hide else R.string.keyboard), open = keyboardShown) {
                     if (keyboardShown) keyboard?.hideKeyboard() else keyboard?.showKeyboard()
                 }

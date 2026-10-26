@@ -107,4 +107,6 @@
     <string name="light_close">Close window</string>
     <string name="light_minimize">Minimize window</string>
     <string name="light_full_screen">Full Screen window</string>
+    <string name="text_scale">Text size</string>
+    <string name="text_scale_button">Aa %1$s</string>
 </resources>

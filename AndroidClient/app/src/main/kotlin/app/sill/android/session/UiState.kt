@@ -38,6 +38,8 @@ data class StreamUi(
     val apps: List<AppInfo> = emptyList(),
     /** App icons (kind 4) by bundle ID. */
     val icons: Map<String, ImageBitmap> = emptyMap(),
+    /** Aa (kind 9's scale): null until the first pick, which leaves the Mac window alone. Kept across a reconnect. */
+    val scale: Double? = null,
 )
 
 /** The Settings panel's data (HostSettingsController). */

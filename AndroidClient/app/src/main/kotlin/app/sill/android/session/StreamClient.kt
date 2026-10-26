@@ -16,6 +16,7 @@ import app.sill.protocol.client.ClosedAfterHandshakeException
 import app.sill.protocol.client.LinkSecond
 import app.sill.protocol.client.LiveSession
 import app.sill.protocol.client.PairingClient
+import app.sill.protocol.input.TextScale
 import app.sill.protocol.model.AppInfo
 import app.sill.protocol.model.Goodbye
 import app.sill.protocol.model.HostSettingsChange
@@ -670,13 +671,20 @@ class StreamClient(
         }
     }
 
+    /** Aa (spec §11): the Mac fits a streamed window to the picture divided by [scale]; it goes with the viewport, now or when a session starts. */
+    fun setScale(scale: Double) {
+        if (_state.value.stream?.scale == scale) return
+        _state.update { s -> s.stream?.let { s.copy(stream = it.copy(scale = scale)) } ?: s }
+        sendViewport()
+    }
+
     private fun sendViewport() {
         val (w, h) = viewport ?: return
         val l = live ?: return
         if (l.windowList == null) return
-        val v = Viewport(w, h, scale = null, fps = device.wantedFps())
+        val v = Viewport(w, h, scale = _state.value.stream?.scale, fps = device.wantedFps())
         l.session?.send(Kind.VIEWPORT, Viewport.serializer(), v)
-        Log.i(TAG, "session: viewport ${w.roundToInt()}×${h.roundToInt()} dp, ${v.fps} fps")
+        Log.i(TAG, "session: viewport ${w.roundToInt()}×${h.roundToInt()} dp, ${v.fps} fps, scale ${v.scale?.let(TextScale::label) ?: "none"}")
     }
 
     private fun ended(l: Live, error: Throwable?) {
