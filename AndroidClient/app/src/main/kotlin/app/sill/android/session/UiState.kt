@@ -1,8 +1,11 @@
 package app.sill.android.session
 
 import androidx.compose.ui.graphics.ImageBitmap
+import app.sill.protocol.model.HostSettingsState
+import app.sill.protocol.model.StreamSettings
 import app.sill.protocol.model.StreamSource
 import app.sill.protocol.model.WindowInfo
+import app.sill.protocol.policy.SettingsField
 
 /** Everything the screens show, from StreamClient. A non-null [stream] means the stream screen. */
 data class UiState(
@@ -25,6 +28,25 @@ data class StreamUi(
     val thumbnails: Map<Long, ImageBitmap> = emptyMap(),
     /** Over the picture while the session is being made again (Task 10). */
     val reconnectLine: String? = null,
+    val settings: SettingsUi = SettingsUi(),
+    /** "Wi‑Fi" when this device's network was Wi‑Fi as the session connected, else null. */
+    val routeWord: String? = null,
+    /** The worst round trip of the last second that measured one, in ms; null until the session has one. */
+    val rttMs: Int? = null,
+)
+
+/** The Settings panel's data (HostSettingsController). */
+data class SettingsUi(
+    /** The Mac's last kind 16 on this session, `answering` stripped; null before one. */
+    val host: HostSettingsState? = null,
+    /** `host.settings` with this device's unanswered picks laid over it. */
+    val displayed: StreamSettings? = null,
+    /** Fields with a pick waiting for its answer. */
+    val pending: Set<SettingsField> = emptySet(),
+    /** No kind 16 within 2 s of the first window list: the Mac's Sill is too old to be changed from here. */
+    val unsupported: Boolean = false,
+    /** A pick that went back: "‹Mac› kept its setting." or "‹Mac› didn’t answer. Try again." Cleared by the next pick. */
+    val notice: String? = null,
 )
 
 /** [kind]: a row of the Macs on this network, or a saved Mac this network does not list. */

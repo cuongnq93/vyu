@@ -62,4 +62,7 @@
     <string name="reconnect_line">Reconnecting to %1$s…</string>
     <string name="reconnect_quiet">%1$s isn’t answering. It may be asleep. Sill keeps trying.</string>
     <string name="reconnect_stopped">Stopped trying to reach %1$s. Connect again to try.</string>
+    <string name="route_wifi">Wi‑Fi</string>
+    <string name="settings_kept">%1$s kept its setting.</string>
+    <string name="settings_no_answer">%1$s didn’t answer. Try again.</string>
 </resources>

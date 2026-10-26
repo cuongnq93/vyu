@@ -2,6 +2,8 @@ package app.sill.android.session
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
@@ -15,6 +17,8 @@ import app.sill.protocol.client.LinkSecond
 import app.sill.protocol.client.LiveSession
 import app.sill.protocol.client.PairingClient
 import app.sill.protocol.model.Goodbye
+import app.sill.protocol.model.HostSettingsChange
+import app.sill.protocol.model.HostSettingsState
 import app.sill.protocol.model.InputEvent
 import app.sill.protocol.model.InputEventSerializer
 import app.sill.protocol.model.PairResult
@@ -110,6 +114,9 @@ class StreamClient(
         var noAnswer: Job? = null
         var desktopAsk: Job? = null
         var seconds = 0
+
+        /** How this device reaches the Mac, read as the session connects (the Settings panel's connection line). */
+        var routeWord: String? = null
     }
 
     /** A Mac showing its code for [target]: the key that answered the ask, which the code's connection pins. */
@@ -132,6 +139,14 @@ class StreamClient(
     private var viewport: Pair<Double, Double>? = null
     private val autoDesktop = AutoDesktop()
     private val suspicion = RefusalSuspicion()
+    private val connectivity: ConnectivityManager? = context.getSystemService(ConnectivityManager::class.java)
+
+    /** The Mac's streaming settings on the live session (kinds 16 and 17), onto the stream screen's state. */
+    private val hostSettings = HostSettingsController(
+        scope, res,
+        macName = { _state.value.stream?.macName ?: live?.target?.name.orEmpty() },
+        worstRoundTripMs = { live?.session?.worstRoundTripMs ?: 0L },
+    ) { ui -> _state.update { s -> s.stream?.let { s.copy(stream = it.copy(settings = ui)) } ?: s } }
 
     /** Macs that may no longer know this device: the next connection to one asks first. */
     private val suspected = HashSet<String>()
@@ -237,6 +252,15 @@ class StreamClient(
     fun sendInput(events: List<InputEvent>) {
         val s = live?.session ?: return
         for (e in events) s.send(Kind.INPUT, InputEventSerializer, e)
+    }
+
+    /**
+     * A Settings panel row (spec §10): its field set to an absolute value. Sent only when it changes
+     * what the panel shows, and never before the session's first kind 16 (HostSettingsLedger).
+     */
+    fun changeSettings(change: HostSettingsChange) {
+        val out = hostSettings.pick(change) ?: return
+        live?.session?.send(Kind.CHANGE_SETTINGS, HostSettingsChange.serializer(), out)
     }
 
     /** The picture's panel in dp (spec §10): sent now while a session runs, else when one starts. */
@@ -489,6 +513,8 @@ class StreamClient(
 
         override fun onSecond(second: LinkSecond) {
             if (++l.seconds % 5 == 0) Log.i(TAG, "link: ${second.fps} fps, frame age ${second.frameAgeMs} ms, rtt ${second.rttMs} ms")
+            // A second without a pong keeps the last figure, as LiveSession's worst round trip does.
+            if (second.rttMaxMs >= 0) scope.launch { rtt(l, second.rttMaxMs) }
         }
 
         override fun onEnded(error: Throwable?) {
@@ -501,7 +527,8 @@ class StreamClient(
         when (m.header.kind) {
             Kind.WINDOW_LIST -> WireJson.decode<WindowList>(m.payload)?.let { windowList(l, it) }
             Kind.GOODBYE -> l.goodbye = WireJson.decode<Goodbye>(m.payload) ?: Goodbye("")
-            else -> Unit // kinds 4, 5, 14, 16, 18 and 26: plans 3 and 4
+            Kind.HOST_SETTINGS -> WireJson.decode<HostSettingsState>(m.payload)?.let(hostSettings::receive)
+            else -> Unit // kinds 4, 5, 14, 18 and 26: plans 3 and 4
         }
     }
 
@@ -513,11 +540,13 @@ class StreamClient(
         if (first) connected(l, macName, list)
         val listed = list.windows.map { it.id }.toSet()
         _state.update { s ->
-            val stream = s.stream ?: StreamUi(macName)
+            val stream = s.stream ?: StreamUi(macName, settings = hostSettings.ui)
             s.copy(
                 stream = stream.copy(
                     macName = macName, windows = list.windows, active = list.active,
                     thumbnails = stream.thumbnails.filterKeys { it in listed }, reconnectLine = null,
+                    // A new session's route, and no round trip until it has measured one.
+                    routeWord = l.routeWord, rttMs = if (first) null else stream.rttMs,
                 ),
             )
         }
@@ -537,6 +566,8 @@ class StreamClient(
             save(saved.updated(mac.macID) { it.copy(name = macName, lastConnectedAt = now(), lastWorked = t.label, bonjourName = t.rowName ?: it.bonjourName) })
         }
         _state.update { it.copy(status = null, pairing = null) }
+        l.routeWord = routeWord()
+        hostSettings.sessionStarted()
         Log.i(TAG, "session: connected to $macName, ${list.windows.size} windows, active ${list.active}")
         sendViewport()
     }
@@ -544,6 +575,23 @@ class StreamClient(
     private fun thumbnail(l: Live, windowID: Long, image: ImageBitmap) {
         if (live !== l) return
         _state.update { s -> s.stream?.let { st -> s.copy(stream = st.copy(thumbnails = st.thumbnails + (windowID to image))) } ?: s }
+    }
+
+    /** The Settings panel's round trip: posted once a second, kept only when it changed. */
+    private fun rtt(l: Live, ms: Int) {
+        if (live !== l) return
+        _state.update { s -> s.stream?.takeIf { it.rttMs != ms }?.let { s.copy(stream = it.copy(rttMs = ms)) } ?: s }
+    }
+
+    /**
+     * "Wi‑Fi" when this device's network is Wi‑Fi as the session connects, else null: the panel's
+     * connection line. It is the device's network, not the session's own path (iOS reads the
+     * connection's interface): a session through adb reverse still says Wi‑Fi.
+     */
+    private fun routeWord(): String? {
+        val cm = connectivity ?: return null
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return null
+        return if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) res.getString(R.string.route_wifi) else null
     }
 
     /** Nothing streams: the Desktop, by AutoDesktop's rule. A list that repeats while it waits does not cut the wait short. */
@@ -584,6 +632,7 @@ class StreamClient(
         l.desktopAsk?.cancel()
         l.session?.stop()
         video.reset()
+        hostSettings.reset()
         val t = l.target
         val connected = l.windowList != null
         val why = error?.let { "${it::class.simpleName}: ${it.message}" } ?: l.goodbye?.let { "goodbye ${it.reason}" } ?: "closed by the Mac"
@@ -646,6 +695,7 @@ class StreamClient(
         l.desktopAsk?.cancel()
         l.session?.stop()
         video.reset()
+        hostSettings.reset()
     }
 
     // Reconnect (spec §12, ReconnectPolicy).
