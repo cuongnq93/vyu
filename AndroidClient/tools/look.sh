@@ -42,13 +42,38 @@ device_ready() {
     local keyguard
     keyguard="$(adb shell 'dumpsys window | grep -o isKeyguardShowing=[a-z]*' || true)"
     case "$keyguard" in
-        *isKeyguardShowing=false*) ;;
         *isKeyguardShowing=true*) echo "SKIP: the device is locked; unlock it, then run this again"; exit 2 ;;
+        *isKeyguardShowing=false*) ;;
         *) echo "FAIL: could not tell whether the device is locked"; exit 1 ;;
     esac
 }
 
+# NAME is a file name under build/look: letters, digits, - and _ only.
+valid_name() {
+    case "$1" in
+        "" | *[!A-Za-z0-9_-]*) echo "usage: NAME may hold only letters, digits, - and _"; exit 2 ;;
+    esac
+}
+
+# Only Sill check is ever photographed or tapped: its window must have the focus.
+require_focus() {
+    local focus
+    focus="$(adb shell 'dumpsys window | grep mCurrentFocus' || true)"
+    case "$focus" in
+        *"$app/"*) ;;
+        *) echo "FAIL: $app does not have the focus, so nothing is photographed or tapped (${focus:-no focused window})"; exit 1 ;;
+    esac
+}
+
+# Is pid $1 the test host this script started?
+is_test_host() {
+    local cmd
+    cmd="$(ps -p "$1" -o command= 2>/dev/null || true)"
+    case "$cmd" in *SillHost*--synthetic*) return 0 ;; *) return 1 ;; esac
+}
+
 shoot() {
+    require_focus
     adb exec-out screencap -p > "$shots/$1.png"
     echo "shot: $shots/$1.png"
 }
@@ -60,8 +85,9 @@ logged() { [ "$(adb logcat -d -s Sill:I | grep -c -- "$1" || true)" -ge 1 ]; }
 # from a uiautomator dump of the screen.
 tap() {
     local out bounds x1 y1 x2 y2
+    require_focus
     out="$(adb shell uiautomator dump /sdcard/sill-look.xml 2>&1 || true)"
-    bounds="$(adb exec-out cat /sdcard/sill-look.xml 2>/dev/null | tr '>' '\n' | grep -F -e "text=\"$1\"" -e "content-desc=\"$1\"" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1 || true)"
+    bounds="$(adb exec-out cat /sdcard/sill-look.xml 2>/dev/null | tr '>' '\n' | grep -F "package=\"$app\"" | grep -F -e "text=\"$1\"" -e "content-desc=\"$1\"" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1 || true)"
     adb shell rm -f /sdcard/sill-look.xml
     [ -n "$bounds" ] || { echo "FAIL: nothing on screen reads \"$1\" ($out)"; exit 1; }
     read -r x1 y1 x2 y2 <<< "$(echo "$bounds" | grep -o '[0-9][0-9]*' | tr '\n' ' ')"
@@ -74,7 +100,7 @@ check_kept() {
     [ -f "$kept" ] || return 0
     local host_pid="" home_port="" work=""
     source "$kept"
-    if [ -n "$host_pid" ] && ! kill -0 "$host_pid" 2>/dev/null; then
+    if [ -n "$host_pid" ] && ! is_test_host "$host_pid"; then
         echo "WARNING: the host --keep left (pid $host_pid) is gone"
     fi
 }
@@ -85,7 +111,9 @@ end_kept() {
     local host_pid="" home_port="" work=""
     source "$kept"
     if [ -n "$home_port" ]; then adb reverse --remove "tcp:$home_port" >/dev/null 2>&1 || true; fi
-    if [ -n "$host_pid" ]; then kill "$host_pid" 2>/dev/null || true; fi
+    if [ -n "$host_pid" ]; then
+        if is_test_host "$host_pid"; then kill "$host_pid" 2>/dev/null || true; else echo "note: pid $host_pid is not a test host any more; not killed"; fi
+    fi
     adb shell am force-stop "$app" >/dev/null 2>&1 || true
     if [ -n "$work" ]; then rm -rf "$work"; fi
     rm -f "$kept"
@@ -93,12 +121,13 @@ end_kept() {
 
 case "${1:-}" in
     "" | -*) usage ;;
-    shoot) [ -n "${2:-}" ] || usage; device_ready; check_kept; shoot "$2"; exit 0 ;;
+    shoot) [ -n "${2:-}" ] || usage; valid_name "$2"; device_ready; check_kept; shoot "$2"; exit 0 ;;
     tap) [ -n "${2:-}" ] || usage; device_ready; check_kept; tap "$2"; exit 0 ;;
     stop) end_kept; echo "stopped"; exit 0 ;;
 esac
 
 name="$1"
+valid_name "$name"
 shift
 connect=1
 keep=0
