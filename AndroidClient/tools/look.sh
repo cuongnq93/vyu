@@ -57,17 +57,23 @@ valid_name() {
 
 # Only Sill check is ever photographed or tapped: its window must have the focus.
 require_focus() {
-    local focus app_focus
+    local focus hash owner
     focus="$(adb shell 'dumpsys window | grep mCurrentFocus' || true)"
-    app_focus="$(adb shell 'dumpsys window | grep mFocusedApp' || true)"
     case "$focus" in
-        *"$app/"*) ;;
-        # A popup of Sill check's own (the window lights): its window has no component name, only a
-        # localized title, and the focused app is still Sill check. A system window (the shade, another
-        # app) names its component or leaves another app focused.
-        *"u0 "*[!/]) case "$app_focus" in *"$app/"*) ;; *) echo "FAIL: $app is not the focused app (${focus:-no focused window})"; exit 1 ;; esac ;;
-        *) echo "FAIL: $app does not have the focus, so nothing is photographed or tapped (${focus:-no focused window})"; exit 1 ;;
+        *"$app/"*) return 0 ;;
     esac
+    # A popup of Sill check's own (the window lights) has no component name, only a localized title:
+    # decide by the owner of the focused window, the `package=` its block in `dumpsys window windows`
+    # names. A system window (the shade, a dialog) or another app's overlay names another package.
+    hash="$(printf '%s' "$focus" | sed -n 's/.*Window{\([0-9a-f]*\) u0 .*/\1/p')"
+    if [ -n "$hash" ]; then
+        owner="$(adb shell dumpsys window windows | awk -v h="$hash" '
+            /^ *Window #[0-9]+ Window\{/ { inblock = index($0, "{" h " ") > 0; next }
+            inblock && /package=/ { match($0, /package=[^ ]*/); print substr($0, RSTART + 8, RLENGTH - 8); exit }')"
+        [ "$owner" = "$app" ] && return 0
+    fi
+    echo "FAIL: $app does not have the focus, so nothing is photographed or tapped (${focus:-no focused window})"
+    exit 1
 }
 
 # Is pid $1 the test host this script started?
