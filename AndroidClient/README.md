@@ -9,7 +9,8 @@ A Kotlin client for Sill's Mac host, for Android foldables first. The design is
   keys, as `Sources/StreamProtocol` has them. Plain Kotlin/JVM: its tests run on the Mac.
 - `cli` — a JVM client for end-to-end checks against a real Sill host.
 - `app` — the Android app: Compose and Material 3; `StreamClient` (dial, pair, session, reconnect),
-  `HevcDecoder` (MediaCodec), touch and keyboard input, `NsdBrowser`.
+  `HevcDecoder` (MediaCodec), touch, keyboard and trackpad input, `NsdBrowser` with a unicast mDNS
+  query, and the stream screen's arrangements (`StreamLayout`, androidx.window's fold).
 
 ## Build and test
 
@@ -28,12 +29,29 @@ the hardware encoder, its input logged and never posted.
 
     ./gradlew :app:assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk
 
-The app finds Macs running Sill on this network, or connects to an address (`host:port`; 7455 when the
-port is left out). An unpaired Mac shows its 12-digit code when asked; type it on the pairing card. A
-session shows the Desktop or a window picked in the bar; tap to click, drag with one finger, hold
-still to right-click, scroll with two fingers; Keyboard brings up the soft keyboard, and a Bluetooth
-keyboard types too (Ctrl is ⌃, Alt ⌥, the Meta key ⌘). Back disconnects. Leaving the app closes the
-session; coming back reconnects. Lost at home, it reconnects by itself.
+The app finds Macs running Sill on this network (NSD, and a unicast mDNS query for networks that
+keep multicast from the phone), lists the Macs it paired with that the network does not show
+("Saved"), or connects to an address (`host:port`; 7455 when the port is left out). An unpaired Mac
+shows its 12-digit code when asked; type it on the pairing card.
+
+The stream screen takes the arrangement the window's size and the fold call for. A phone held
+upright gets the picture in a 16:10 pane at the top, a row of Apps, Aa, Keyboard, Desktop and
+Settings, the window strip, six keys (esc, tab, and ctrl, opt, cmd and shift, which latch for the
+next key or click) and a trackpad; nothing moves when the soft keyboard comes up. On its side, a
+bar over the picture. A foldable's inner display held upright gets the picture in the top half and
+the bar, a full key row (with the arrows and the keyboard) and the trackpad in the bottom one; half
+open with the hinge across (tabletop), the picture above the hinge and the controls below it, and
+the landscape bar keeps its buttons off a fold down the screen.
+
+On the picture: tap to click, drag with one finger, hold still to right-click, scroll with two
+fingers. On the trackpad: one finger moves the Mac's pointer, a tap clicks, a two-finger tap
+right-clicks, two fingers scroll, hold then drag to drag. Apps lists the Mac's open apps (a tap
+shows one's window, again its next) and the rest (a tap opens it); hold a window's thumbnail for its
+close, minimize and full-screen buttons; Aa slides between five text sizes, applied when you let
+go; Settings has Quality, Resolution, Frame Rate and Disconnect. The Mac's pointer shows over the
+picture while the Mac moves it. Keyboard brings up the soft keyboard, and a Bluetooth keyboard types
+too (Ctrl is ⌃, Alt ⌥, the Meta key ⌘). Back closes a panel, else disconnects. Leaving the app
+closes the session; coming back reconnects. Lost at home, it reconnects by itself.
 
 ## Checking on a device
 
@@ -42,8 +60,38 @@ session; coming back reconnects. Lost at home, it reconnects by itself.
 `TestHooks.kt`), installs it on the device attached over USB, clears its data, and runs it against a
 test `SillHost --synthetic --pairing` on this Mac through `adb reverse`: pairing by address, the
 session, the picture, touch and typing (the host logs each event and posts none), the background and
-back, the host restarting, and the rows when the device shares this Mac's Wi-Fi. Screenshots go to
-`build/device-check/`. It never touches Sill.app. A normal build ignores every test extra.
+back, the host restarting, and the rows when the device shares this Mac's Wi-Fi; then the Settings
+panel and a change the Mac takes, the Apps drawer and a window's buttons, Aa, the Mac's pointer, a
+latched ⌘ on the key row and the trackpad, and a photograph of each arrangement (phone, landscape,
+halves, tabletop). Screenshots go to `build/device-check/`. It never touches Sill.app. A normal
+build ignores every test extra.
+
+The test host acts for real on a window picked, a window's buttons and an app's launch (it lists
+this Mac's own windows and apps), so every check runs Sill check with `sillHoldCommands`, which logs
+those as `held: …` and sends nothing.
+
+## One state on the screen
+
+`tools/look.sh NAME [--no-connect] [--keep] [extra…]` builds Sill check and a test host, pairs,
+connects and photographs the screen to `build/look/NAME.png`; the extras put the app in a state
+first (NAME always comes first):
+
+    tools/look.sh phone --es sillOrient portrait
+    tools/look.sh settings --es sillOpen settings
+    tools/look.sh tabletop --es sillOrient portrait --es sillLayout tabletop
+
+`--no-connect` stops at the connect screen. `--keep` leaves the host and the app running and writes
+`build/look/kept.env` (`host_pid`, `home_port`, `work`; the host's log is `$work/look.log`), so a
+step can `source` it; `tools/look.sh shoot NAME` photographs again, `tools/look.sh tap TEXT` taps
+the first thing on the screen whose text or content description is TEXT, and `tools/look.sh stop`
+ends what `--keep` left (the host, the `adb reverse`, Sill check).
+
+The TEST ONLY launch extras: `sillConnect`, `sillCode`, `sillServiceType`, `sillDialLoopback` and
+`sillTapRow`; `sillOpen settings|apps|lights|aa` (the Settings panel, the Apps drawer, the first
+thumbnail's buttons or the Aa ruler, 1.5 s after the first window list); `sillDecoderMaxWidth N` (no
+decoder takes a picture wider than N px: the decoder's notice with the test pattern); `sillLayout
+landscape|phone|halves|tabletop` (an arrangement whatever the size; `tabletop` stands a hinge 24 dp
+tall across the middle); `sillOrient portrait|landscape`; `sillHoldCommands true`.
 
 The app logs with the tag `Sill` (`adb logcat -s Sill:I`); a line never holds a pairing code, a proof
 or a key.

@@ -2,7 +2,7 @@
 # TEST ONLY: Sill check (the app built with -Psill.testHooks=true, application ID
 # app.sill.android.check) on the Android device attached over USB, against a test SillHost on this
 # Mac reached through adb reverse (the device's 127.0.0.1:PORT is the Mac's). It pairs with the code
-# the host prints, then checks what plan 2 built, step by step. Sill check's data is cleared first;
+# the host prints, then checks what plans 2 and 3 built, step by step. Sill check's data is cleared first;
 # no other app on the device is touched. The host is lib/testhost.sh's: --synthetic, loopback only,
 # the software encoder, its input logged and never posted; never Sill.app.
 #   AndroidClient/tools/device-check.sh      (ANDROID_SERIAL picks the device when several are attached)
@@ -72,6 +72,49 @@ shot() {
     adb exec-out screencap -p > "$shots/$1.png"
     echo "  shot: $shots/$1.png"
 }
+
+# relaunch [EXTRA…]: Sill check started afresh against the ui host (paired in step 7), window
+# commands held (the test host acts on them for real), with these extras; waits for the session.
+relaunch() {
+    adb shell am force-stop "$app"
+    adb logcat -c
+    adb shell am start -n "$activity" --es sillConnect "127.0.0.1:$home_port" --es sillCode "$code" --ez sillHoldCommands true "$@" >/dev/null
+    wait_log "session: connected to" 30
+    sleep 3
+}
+
+# ui_bounds TEXT: "left top right bottom" of the first element on the screen whose text, or content
+# description (a window's lights, the trackpad), starts with TEXT, any case (uiautomator's dump to the
+# terminal, no file on the device); nothing when none.
+ui_bounds() {
+    adb exec-out uiautomator dump /dev/tty 2>/dev/null | tr '>' '\n' | grep -i -m1 -F -e "text=\"$1" -e "content-desc=\"$1" \
+        | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | grep -o '[0-9][0-9]*' | tr '\n' ' ' || true
+}
+
+# tap_text TEXT: a tap in the middle of the first element whose text or content description starts with TEXT, else fail.
+tap_text() {
+    local b
+    read -r -a b <<< "$(ui_bounds "$1")"
+    [ "${#b[@]}" -eq 4 ] || { echo "FAIL: nothing on the screen reads \"$1\""; exit 1; }
+    adb shell input tap $(((b[0] + b[2]) / 2)) $(((b[1] + b[3]) / 2))
+}
+
+# tap_below TEXT PIXELS: a tap PIXELS under the first element whose text starts with TEXT; 1 when none.
+tap_below() {
+    local b
+    read -r -a b <<< "$(ui_bounds "$1")"
+    [ "${#b[@]}" -eq 4 ] || return 1
+    adb shell input tap $(((b[0] + b[2]) / 2)) $((b[3] + $2))
+}
+
+# logged NAME: the centres the phone arrangement logged for NAME (buttons or caps), "x,y" each in screen pixels.
+logged() { applog | grep -o "phone: $1 at [0-9, ]*" | tail -1 | sed "s/phone: $1 at //" || true; }
+
+# tap_at X,Y: a tap at a point as the app logs it.
+tap_at() { adb shell input tap "${1%,*}" "${1#*,}"; }
+
+# count FILE PATTERN: how many lines of FILE hold PATTERN.
+count() { grep -c -- "$2" "$1" || true; }
 
 echo "1. Pairing by address, then the session"
 start_host home
@@ -169,4 +212,96 @@ else
 fi
 kill "$proxy_pid" 2>/dev/null || true
 proxy_pid=""
+echo "7. Settings: the panel opens, and Standard reaches the Mac"
+stop_host
+start_host ui
+reverse "$home_port"
+adb shell pm clear "$app" >/dev/null
+adb logcat -c
+adb shell am start -n "$activity" --es sillConnect "127.0.0.1:$home_port" --es sillCode "$code" --ez sillHoldCommands true --es sillOpen settings >/dev/null
+wait_log "pairing: paired with" 60
+wait_log "session: connected to" 30
+sleep 3
+shot 7-settings
+if [ -z "$(ui_bounds "Standard")" ]; then
+    # A phone's panel is shorter than the Settings: Resolution sits under Quality's seven rows.
+    adb shell input swipe 360 1300 360 700 300
+    sleep 1
+fi
+tap_text "Standard"
+sleep 2
+check "$work/ui.log" "Settings from .*Retina → points" "Standard reached the Mac"
+shot 7-standard
+
+echo "8. The Apps drawer: a tap on an app is held, nothing sent"
+relaunch --es sillOpen apps
+shot 8-apps
+tap_below "Open now" 60 || tap_below "All apps" 60 || { echo "FAIL: no app list on the screen"; exit 1; }
+wait_log "held: " 5
+echo "  $(applog | grep -o 'held: .*' | tail -1)"
+
+echo "9. A window's lights: a tap on one is held, nothing sent"
+if grep 'Catalog → ' "$work/ui.log" | tail -1 | grep -q ': 0 windows'; then
+    echo "  SKIP: this Mac lists no window, so there is no thumbnail to hold"
+else
+    relaunch --es sillOpen lights
+    shot 9-lights
+    # The lights' symbols are for the eye; TalkBack and uiautomator read their labels (Task 6).
+    tap_text "Minimize window"
+    wait_log "held: window" 5
+fi
+
+echo "10. Aa: a slide on the ruler to 1.5×"
+relaunch --es sillOrient portrait --es sillOpen aa
+shot 10-aa
+# The hook's ruler covers the button (a popup of its own, closed by a tap on it), so the slide starts
+# on a fresh screen, as a finger's would.
+relaunch --es sillOrient portrait
+aa="$(logged buttons | cut -d' ' -f2)"
+[ -n "$aa" ] || { echo "FAIL: the app logged no row 1 (is the phone arrangement on screen?)"; exit 1; }
+dpi="$(adb shell wm density | grep -o '[0-9][0-9]*' | tail -1)"
+step=$((36 * dpi / 160))
+adb shell input swipe "${aa%,*}" "${aa#*,}" $((${aa%,*} + 2 * step + step / 3)) "${aa#*,}" 600
+wait_log "scale 1.5" 5
+
+echo "11. The Mac's pointer over the picture"
+relaunch --es sillOrient portrait
+shot 11-pointer
+
+echo "12. The phone held upright: a latched ⌘ on a key, then the trackpad"
+read -r -a caps <<< "$(logged caps)"
+[ "${#caps[@]}" -eq 6 ] || { echo "FAIL: the app logged no key row (is the phone arrangement on screen?)"; exit 1; }
+tap_at "${caps[4]}"
+sleep 0.5
+tap_at "${caps[1]}"
+sleep 1
+check "$work/ui.log" "Test input: key 48 down (command)" "cmd then tab sent ⌘Tab"
+read -r tx ty tw th <<< "$(applog | grep -o 'phone: trackpad at [0-9]*,[0-9]* [0-9]*x[0-9]*' | tail -1 | sed 's/.* at //; s/[,x]/ /g')"
+[ -n "${th:-}" ] || { echo "FAIL: the app logged no trackpad"; exit 1; }
+moves="$(count "$work/ui.log" "Test input: pointer move")"
+adb shell input swipe $((tx + tw / 4)) $((ty + th / 2)) $((tx + tw / 2)) $((ty + th / 2)) 500
+sleep 1
+[ "$(count "$work/ui.log" "Test input: pointer move")" -gt "$moves" ] || { echo "FAIL: a stroke on the trackpad moved nothing"; exit 1; }
+echo "  ok: a stroke on the trackpad moved the Mac's pointer"
+shot 12-trackpad
+clicks="$(count "$work/ui.log" "Test input: left mouse down (none)")"
+adb shell input tap $((tx + tw / 2)) $((ty + th / 2))
+sleep 1
+[ "$(count "$work/ui.log" "Test input: left mouse down (none)")" -gt "$clicks" ] || { echo "FAIL: a tap on the trackpad clicked nothing, or with a modifier still held"; exit 1; }
+echo "  ok: a tap on the trackpad clicked, the latch spent"
+
+echo "13. The four arrangements"
+relaunch --es sillOrient portrait
+wait_log "layout: PhonePortrait" 5
+shot 13-phone
+relaunch --es sillOrient landscape
+wait_log "layout: LandscapeBar(compact=true)" 5
+shot 13-landscape
+relaunch --es sillOrient portrait --es sillLayout halves
+wait_log "layout: Halves" 5
+shot 13-halves
+relaunch --es sillOrient portrait --es sillLayout tabletop
+wait_log "layout: Tabletop" 5
+shot 13-tabletop
+adb shell am force-stop "$app"
 echo "All device checks passed."
