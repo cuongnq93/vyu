@@ -104,6 +104,12 @@
         <item quantity="other">%d windows</item>
     </plurals>
     <string name="window_actions">Window actions</string>
+    <string name="thumb_viewing">viewing</string>
+    <string name="thumb_description">%1$s — %2$s</string>
+    <string name="bar_esc" translatable="false">esc</string>
+    <string name="bar_esc_description">Escape</string>
+    <string name="bar_function_key" translatable="false">F%1$d</string>
+    <string name="bar_function_description">Function key F%1$d</string>
     <string name="light_close">Close window</string>
     <string name="light_minimize">Minimize window</string>
     <string name="light_full_screen">Full Screen window</string>

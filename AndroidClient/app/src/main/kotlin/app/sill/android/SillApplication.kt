@@ -4,6 +4,7 @@ import android.app.Application
 import app.sill.android.discovery.NsdBrowser
 import app.sill.android.identity.DeviceIdentity
 import app.sill.android.session.DeviceInfo
+import app.sill.android.session.DevicePrefs
 import app.sill.android.session.StreamClient
 import app.sill.android.video.HevcDecoder
 import app.sill.protocol.saved.SavedMacsFile
@@ -20,6 +21,9 @@ class SillApplication : Application() {
 class AppGraph(app: Application) {
     val store = SavedMacsFile(app.filesDir)
     val device = DeviceInfo(app)
+
+    /** This device's own settings and memory (the Sill bar's thumbnail order, per Mac). */
+    val prefs = DevicePrefs(app)
 
     /** Made at the first launch (the keystore can take a second); a new key forgets every saved Mac. */
     val credentials: DeviceCredentials = DeviceIdentity.load(store)

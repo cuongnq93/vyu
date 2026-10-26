@@ -43,6 +43,11 @@ import app.sill.protocol.input.ModifierLatch
 import app.sill.protocol.layout.DeckGeometry
 import app.sill.protocol.model.KeyModifiers
 import app.sill.android.ui.theme.LocalDeckColors
+import app.sill.protocol.model.WindowInfo
+import app.sill.protocol.model.StreamSource
+import app.sill.android.ui.deck.SillBarActions
+import app.sill.android.ui.deck.SillBar
+import app.sill.android.session.StreamUi
 
 /**
  * TEST ONLY: Sill check's sillGallery shows this instead of the connect screen, so the deck's parts
@@ -55,6 +60,7 @@ fun Gallery() {
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        GallerySection("Sill bar") { SillBarSection() }
         GallerySection("Keyboard") { KeyboardSection() }
         GallerySection("Glyphs") { GlyphSection() }
     }
@@ -178,6 +184,30 @@ private fun KeyboardSection() {
                 MacKeyboardView(geometry.placements, live, latch, caps, true, Modifier.fillMaxWidth().height(height))
                 MacKeyboardView(geometry.placements, fixed, preset, false, true, Modifier.fillMaxWidth().height(height))
             }
+        }
+    }
+}
+
+/** The Sill bar at the screen's width less the gallery's padding: normal, fn held, Aa open, a thumbnail's three buttons showing. */
+@Composable
+private fun SillBarSection() {
+    val deck = LocalDeckColors.current
+    val windows = remember {
+        listOf(
+            WindowInfo(1, "Inbox", "Mail", "com.apple.mail", 1200, 800),
+            WindowInfo(2, "Sill", "Xcode", "com.apple.dt.Xcode", 1400, 900),
+            WindowInfo(3, "Docs", "Safari", "com.apple.Safari", 1200, 750),
+            WindowInfo(4, "Notes", "Notes", "com.apple.Notes", 900, 700),
+            WindowInfo(5, "Terminal", "Terminal", "com.apple.Terminal", 800, 500),
+        )
+    }
+    val stream = remember { StreamUi(macName = "MacBook Pro", windows = windows, active = StreamSource.Window(2)) }
+    Column(Modifier.fillMaxWidth().background(deck.deckSurface).padding(8.dp), verticalArrangement = Arrangement.spacedBy(48.dp)) {
+        SillBar(stream, emptyList(), null, false, SillBarActions.None, hookLights = false, hookRuler = false)
+        SillBar(stream, emptyList(), null, true, SillBarActions.None, hookLights = false, hookRuler = false)
+        SillBar(stream, emptyList(), Panel.APPS, false, SillBarActions.None, hookLights = false, hookRuler = true)
+        Column(Modifier.padding(top = 56.dp)) {
+            SillBar(stream, emptyList(), null, false, SillBarActions.None, hookLights = true, hookRuler = false)
         }
     }
 }
