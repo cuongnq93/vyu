@@ -205,7 +205,7 @@ class HevcDecoder : VideoSink {
             Log.w(TAG, "video: the parameter sets give no size")
             return
         }
-        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, size.width, size.height).apply {
+        fun format(lowLatency: Boolean) = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, size.width, size.height).apply {
             setByteBuffer("csd-0", ByteBuffer.wrap(AnnexB.csd(p)))
             // No KEY_MAX_WIDTH or KEY_MAX_HEIGHT: the size is the cropped one, below the coded size
             // (1512x948 coded as 1512x952), which some decoders mishandle; new parameter sets
@@ -213,30 +213,34 @@ class HevcDecoder : VideoSink {
             setInteger(MediaFormat.KEY_PRIORITY, 0)
             // A Retina keyframe is 1-2 MB; the decoder's default input buffer would drop it.
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(2 * 1024 * 1024, size.width * size.height))
+            if (lowLatency && Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
         }
-        val choice = decoderFor(format) ?: run {
+        val choices = decodersFor(format(lowLatency = false))
+        if (choices.isEmpty()) {
             Log.w(TAG, "video: this device has no HEVC decoder")
             return
         }
-        if (choice.lowLatency && Build.VERSION.SDK_INT >= 30) format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
-        var c: MediaCodec? = null
-        try {
-            c = MediaCodec.createByCodecName(choice.name)
-            generation++
-            inputs.clear()
-            c.setCallback(callback(generation), handler)
-            c.configure(format, s, null, 0)
-            c.start()
-            codec = c
-            nalLength = p.nalUnitHeaderLength.coerceIn(1, 4)
-            waitingForKeyframe = true
-            Log.i(TAG, "video: configured ${size.width}x${size.height} on ${choice.name}${if (choice.lowLatency) ", low latency" else ""}")
-        } catch (e: Exception) {
-            // IOException, IllegalArgumentException, IllegalStateException, MediaCodec.CodecException.
-            Log.w(TAG, "video: the decoder did not start: ${e.message}")
-            c?.release()
-            codec = null
+        for (choice in choices) {
+            var c: MediaCodec? = null
+            try {
+                c = MediaCodec.createByCodecName(choice.name)
+                generation++
+                inputs.clear()
+                c.setCallback(callback(generation), handler)
+                c.configure(format(choice.lowLatency), s, null, 0)
+                c.start()
+                codec = c
+                nalLength = p.nalUnitHeaderLength.coerceIn(1, 4)
+                waitingForKeyframe = true
+                Log.i(TAG, "video: configured ${size.width}x${size.height} on ${choice.name}${if (choice.lowLatency) ", low latency" else ""}")
+                return
+            } catch (e: Exception) {
+                // IOException, IllegalArgumentException, IllegalStateException, MediaCodec.CodecException.
+                Log.w(TAG, "video: ${choice.name} did not start ${size.width}x${size.height}: ${e.message}")
+                c?.release()
+            }
         }
+        Log.w(TAG, "video: no decoder on this device starts ${size.width}x${size.height}")
     }
 
     /** Under lock. */
@@ -283,17 +287,23 @@ class HevcDecoder : VideoSink {
 
     private class Choice(val name: String, val lowLatency: Boolean)
 
-    /** A hardware HEVC decoder that takes [format], else any that does, else any at all. */
-    private fun decoderFor(format: MediaFormat): Choice? {
+    /** Every HEVC decoder, in the order to try them for [format] (DecoderOrder). */
+    private fun decodersFor(format: MediaFormat): List<Choice> {
         val type = MediaFormat.MIMETYPE_VIDEO_HEVC
         val all = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { info ->
             !info.isEncoder && info.supportedTypes.any { it.equals(type, ignoreCase = true) }
         }
-        val usable = all.filter { info -> runCatching { info.getCapabilitiesForType(type).isFormatSupported(format) }.getOrDefault(false) }
-        val pick = usable.firstOrNull { it.isHardwareAccelerated } ?: usable.firstOrNull() ?: all.firstOrNull() ?: return null
-        val lowLatency = Build.VERSION.SDK_INT >= 30 &&
-            pick.getCapabilitiesForType(type).isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)
-        return Choice(pick.name, lowLatency)
+        val byName = all.associateBy { it.name }
+        val decoders = all.map { info ->
+            val takes = runCatching { info.getCapabilitiesForType(type).isFormatSupported(format) }.getOrDefault(false)
+            DecoderOrder.Decoder(info.name, info.isHardwareAccelerated, takes)
+        }
+        return DecoderOrder.rank(decoders).map { d ->
+            val lowLatency = Build.VERSION.SDK_INT >= 30 && runCatching {
+                byName.getValue(d.name).getCapabilitiesForType(type).isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)
+            }.getOrDefault(false)
+            Choice(d.name, lowLatency)
+        }
     }
 
     companion object {
