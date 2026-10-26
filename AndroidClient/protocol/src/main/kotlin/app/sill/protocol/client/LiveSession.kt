@@ -16,6 +16,7 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
@@ -56,6 +57,15 @@ class LiveSession private constructor(
     /** The worst round trip of the last second that measured one, in ms; 0 before any. */
     val worstRoundTripMs: Long get() = worstRttMs
 
+    /**
+     * Input messages (kind 8) this session has queued for the Mac, counted as each is queued: what a
+     * kind 26's `seen` is judged against (Pointer.swift, §3.3). The Mac counts the ones it read on
+     * this connection, and the writer keeps their order, so a report whose `seen` is below this was
+     * built before the Mac read this device's latest input.
+     */
+    val inputsSent: Int get() = inputs.get()
+
+    private val inputs = AtomicInteger()
     private val ended = AtomicBoolean(false)
     private val window = LinkWindow()
     @Volatile private var worstRttMs = 0L
@@ -70,9 +80,12 @@ class LiveSession private constructor(
         timer.scheduleAtFixedRate({ tick() }, PING_MS, PING_MS, TimeUnit.MILLISECONDS)
     }
 
-    /** Queues a message for the writer thread; nothing once the session has ended. */
+    /** Queues a message for the writer thread, counting input ([inputsSent]); nothing once the session has ended. */
     fun send(kind: Kind, payload: ByteArray = ByteArray(0)) {
         if (ended.get()) return
+        // Counted here, before the writer runs: a report judged right after this call already
+        // counts the input it may have been built before.
+        if (kind == Kind.INPUT) inputs.incrementAndGet()
         try {
             writer.execute {
                 try {

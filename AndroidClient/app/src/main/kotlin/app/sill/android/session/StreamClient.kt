@@ -16,6 +16,8 @@ import app.sill.protocol.client.ClosedAfterHandshakeException
 import app.sill.protocol.client.LinkSecond
 import app.sill.protocol.client.LiveSession
 import app.sill.protocol.client.PairingClient
+import app.sill.protocol.input.PadAnchor
+import app.sill.protocol.input.PointerSprite
 import app.sill.protocol.input.TextScale
 import app.sill.protocol.model.AppInfo
 import app.sill.protocol.model.Goodbye
@@ -24,6 +26,7 @@ import app.sill.protocol.model.HostSettingsState
 import app.sill.protocol.model.InputEvent
 import app.sill.protocol.model.InputEventSerializer
 import app.sill.protocol.model.LaunchApp
+import app.sill.protocol.model.MacPointer
 import app.sill.protocol.model.PairResult
 import app.sill.protocol.model.StreamSource
 import app.sill.protocol.model.StreamSourceSerializer
@@ -93,6 +96,15 @@ class StreamClient(
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
+
+    /** Who moved the Mac's pointer last, and what the sprite shows (kinds 14 and 26). */
+    private val pointerController = PointerController()
+
+    /** Where the pointer sprite's tip goes, a fraction of the frame, or null to hide it. */
+    val pointer: StateFlow<PointerSprite?> = pointerController.pointer
+
+    /** The Mac's cursor (kind 14), or null for the built-in arrow. */
+    val cursorShape: StateFlow<CursorShapeUi?> = pointerController.cursorShape
 
     private var saved: SavedMacs = store.load()
 
@@ -279,6 +291,8 @@ class StreamClient(
     fun sendInput(events: List<InputEvent>) {
         val s = live?.session ?: return
         for (e in events) s.send(Kind.INPUT, InputEventSerializer, e)
+        // Every input hands this device the pointer; the count it raised is what kind 26 is judged against.
+        pointerController.onSent(events)
     }
 
     /**
@@ -297,6 +311,15 @@ class StreamClient(
         viewport = v
         sendViewport()
     }
+
+    /** The layout has the on-screen trackpad (Tasks 11–12: every layout but the landscape bar), the only place this device's own pointer shows. */
+    fun setPortraitPointer(portrait: Boolean) = pointerController.setPortrait(portrait)
+
+    /** Where a trackpad stroke carries on from, and the count PadCursor compares to go on from it again. */
+    fun padAnchor(): PadAnchor = pointerController.anchor()
+
+    /** The trackpad's cursor, a fraction of the frame: this device's own pointer. The trackpad calls it with the move it sends. */
+    fun setOwnPointer(x: Double, y: Double) = pointerController.setOwn(x, y)
 
     /** Disconnect: no word to the Mac, and no reconnect. */
     fun disconnect() {
@@ -546,6 +569,10 @@ class StreamClient(
                     val image = BitmapFactory.decodeByteArray(icon.png, 0, icon.png.size)?.asImageBitmap() ?: return
                     scope.launch { appIcon(l, icon.bundleID, image) }
                 }
+                Kind.CURSOR_SHAPE -> {
+                    val shape = CursorShapeUi.decode(message.payload) ?: return
+                    scope.launch { if (live === l) pointerController.onCursorShape(shape) }
+                }
                 else -> scope.launch { handle(l, message) }
             }
         }
@@ -565,10 +592,13 @@ class StreamClient(
         if (live !== l) return
         when (m.header.kind) {
             Kind.WINDOW_LIST -> WireJson.decode<WindowList>(m.payload)?.let { windowList(l, it) }
+            // Judged here, on the main thread where input is sent and counted (sendInput), against the
+            // count as it stands now: a report the Mac built before reading this device's latest input is stale.
+            Kind.MAC_POINTER -> WireJson.decode<MacPointer>(m.payload)?.let { pointerController.onMacPointer(it, l.session?.inputsSent ?: 0) }
             Kind.GOODBYE -> l.goodbye = WireJson.decode<Goodbye>(m.payload) ?: Goodbye("")
             Kind.APP_LIST -> WireJson.decode<List<AppInfo>>(m.payload)?.let { appList(it) }
             Kind.HOST_SETTINGS -> WireJson.decode<HostSettingsState>(m.payload)?.let(hostSettings::receive)
-            else -> Unit // kinds 14, 18 and 26: plans 3 and 4
+            else -> Unit // kind 18: plan 4
         }
     }
 
@@ -595,6 +625,7 @@ class StreamClient(
             stopReconnect()
             updateBrowsing()
         }
+        pointerController.setStreaming(list.active != StreamSource.None)
         scheduleDesktop(l, list.active, previous)
     }
 
@@ -694,6 +725,7 @@ class StreamClient(
         l.desktopAsk?.cancel()
         l.session?.stop()
         video.reset()
+        pointerController.reset()
         hostSettings.reset()
         val t = l.target
         val connected = l.windowList != null
@@ -757,6 +789,7 @@ class StreamClient(
         l.desktopAsk?.cancel()
         l.session?.stop()
         video.reset()
+        pointerController.reset()
         hostSettings.reset()
     }
 

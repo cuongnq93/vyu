@@ -235,6 +235,9 @@ private fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecoder
                 }
             },
         )
+        // The pointer over the picture and its touch layer, taking no touch itself.
+        PointerSprite(client, touchRect, Modifier.matchParentSize())
+        stream.reconnectLine?.let { Text(it, color = Color.White, modifier = Modifier.align(Alignment.Center)) }
         stream.reconnectLine?.let { Text(it, color = Color.White, modifier = Modifier.align(Alignment.Center)) }
     }
 }

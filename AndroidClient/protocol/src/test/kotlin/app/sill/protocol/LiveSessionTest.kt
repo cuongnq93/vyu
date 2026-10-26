@@ -5,7 +5,11 @@ import app.sill.protocol.client.LiveSession
 import app.sill.protocol.model.ClientStats
 import app.sill.protocol.model.Goodbye
 import app.sill.protocol.model.Hello
+import app.sill.protocol.model.InputEvent
+import app.sill.protocol.model.InputEventSerializer
+import app.sill.protocol.model.PointerAction
 import app.sill.protocol.model.StreamSource
+import app.sill.protocol.model.Viewport
 import app.sill.protocol.model.WindowList
 import app.sill.protocol.model.WireJson
 import app.sill.protocol.tls.SoftwareCredentials
@@ -176,6 +180,31 @@ class LiveSessionTest {
             Thread.sleep(3_600)
             session.stop()
             assertTrue("seconds: ${heard.seconds.size}", heard.seconds.size >= 3)
+        }
+    }
+
+    @Test fun inputMessagesAreCountedAsTheyAreQueued() {
+        TestMacServer().use { mac ->
+            val inputs = CountDownLatch(3)
+            mac.acceptOnce { s ->
+                val r = s.reader()
+                while (true) {
+                    val m = r.next() ?: break
+                    if (m.header.kind == Kind.INPUT) inputs.countDown()
+                }
+            }
+            val heard = Heard()
+            val session = open(mac, heard)
+            session.start()
+            assertEquals(0, session.inputsSent)
+            val move = InputEvent.Pointer(PointerAction.MOVE, 0.5, 0.5)
+            repeat(3) { session.send(Kind.INPUT, InputEventSerializer, move) }
+            session.send(Kind.VIEWPORT, Viewport.serializer(), Viewport(400.0, 300.0))
+            assertEquals("counted as queued, before the writer ran; only kind 8", 3, session.inputsSent)
+            assertTrue(inputs.await(3, TimeUnit.SECONDS))
+            session.stop()
+            session.send(Kind.INPUT, InputEventSerializer, move)
+            assertEquals("nothing counts once the session has ended", 3, session.inputsSent)
         }
     }
 }
