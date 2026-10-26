@@ -72,8 +72,8 @@ fun KeyFace(key: MacKey, pressed: Boolean, mod: ModState, capsOn: Boolean, modif
     val restColor = if (latched) deck.deckModLatched else deck.deckKey
     // Down at once, back in duration-key-up.
     val face by animateColorAsState(
-        if (pressed) deck.deckKeyPressed else restColor,
-        if (pressed) snap() else sillTween(SillMotion.KEY_UP, SillMotion.Standard, reduce),
+        if (pressed && !latched) deck.deckKeyPressed else restColor,
+        if (pressed && !latched) snap() else sillTween(SillMotion.KEY_UP, SillMotion.Standard, reduce),
         label = "key",
     )
     val label = if (latched) deck.onDeckModLatched else deck.deckKeyLabel

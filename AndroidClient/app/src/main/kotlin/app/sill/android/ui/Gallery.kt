@@ -151,7 +151,7 @@ private fun KeyboardSection() {
                 @Composable { KeyFace(MacKeyboard.key(id), pressed, mod, caps, Modifier.size(w.dp, 38.dp)) }
             val keys = listOf(
                 key("q", 42.6f), key("1", 42.6f), key("tab", 65.9f), key("delete", 65.9f),
-                key("lcommand", 54.3f), key("lcommand", 54.3f, mod = ModState.LATCHED), key("lcommand", 54.3f, mod = ModState.LOCKED),
+                key("lcommand", 54.3f), key("lcommand", 54.3f, mod = ModState.LATCHED), key("lcommand", 54.3f, mod = ModState.LOCKED), key("lcommand", 54.3f, pressed = true, mod = ModState.LATCHED),
                 key("rcommand", 54.3f, mod = ModState.LOCKED), key("rcommand", 54.3f),
                 key("capslock", 65.9f), key("capslock", 65.9f, caps = true), key("fn", 42.6f),
                 key("q", 42.6f, pressed = true), key("lshift", 66f, pressed = true), key("left", 42.6f), key("space", 120f),

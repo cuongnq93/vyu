@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.stateDescription
@@ -128,10 +129,14 @@ fun MacKeyboardView(
                         contentDescription = c.key.spoken
                         if (state != null) stateDescription = state
                         role = Role.Button
-                        onClick {
-                            deck.down(c.key)
-                            deck.up(c.key)
-                            true
+                        if (enabled) {
+                            onClick {
+                                deck.down(c.key)
+                                deck.up(c.key)
+                                true
+                            }
+                        } else {
+                            disabled()
                         }
                     },
             )
