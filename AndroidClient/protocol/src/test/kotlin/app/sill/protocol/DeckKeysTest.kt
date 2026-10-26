@@ -211,4 +211,27 @@ class DeckKeysTest {
         tap("a")
         assertEquals("", typed.toString())
     }
+
+    @Test
+    fun aModifierHeldThroughAClickIsAChordAndLatchesNothing() {
+        keys.down(k("lcommand"))
+        assertEquals(COMMAND, keys.chordModifiers())
+        felt.clear()
+        keys.up(k("lcommand"))
+        assertEquals(ModState.OFF, keys.latch.state(COMMAND))
+        assertFalse(felt.contains(DeckFeedback.LATCH))
+    }
+
+    @Test
+    fun aClickStillTakesTheLatchedModifiers() {
+        tap("lcommand")
+        assertEquals(COMMAND, keys.chordModifiers())
+        assertEquals(COMMAND, keys.latch.active)
+    }
+
+    @Test
+    fun aModifierTappedWithNoClickStillLatches() {
+        tap("lcommand")
+        assertEquals(ModState.LATCHED, keys.latch.state(COMMAND))
+    }
 }

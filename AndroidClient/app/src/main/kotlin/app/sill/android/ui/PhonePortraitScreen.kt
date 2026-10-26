@@ -90,7 +90,7 @@ internal fun PhonePortraitScreen(stream: StreamUi, client: StreamClient, decoder
             send = client::sendInput, modifier = Modifier.at(layout.keys),
         )
         Trackpad(
-            client, verticalSpanPx = layout.trackpadSpan * density, latched = { controls.deck.modifiers },
+            client, verticalSpanPx = layout.trackpadSpan * density, latched = { controls.deck.chordModifiers() },
             onLatchSpent = controls.spendModifiers, modifier = Modifier.at(layout.trackpad),
         )
         if (controls.panel != null) {

@@ -111,7 +111,7 @@ internal fun Deck(
         }
         geometry.trackpad?.let { pad ->
             Trackpad(
-                client, verticalSpanPx = null, latched = { controls.deck.modifiers }, onLatchSpent = controls.spendModifiers,
+                client, verticalSpanPx = null, latched = { controls.deck.chordModifiers() }, onLatchSpent = controls.spendModifiers,
                 modifier = Modifier.at(pad).rises(2), hint = controls.trackpadHint, onHintShown = controls.onTrackpadHintShown,
                 enabled = !offline,
             )

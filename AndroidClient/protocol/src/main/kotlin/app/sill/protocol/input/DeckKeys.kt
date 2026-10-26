@@ -62,6 +62,13 @@ class DeckKeys(private val scheduler: Scheduler, private val now: () -> Long, pr
     /** What a click carries now: the latched, the locked and the held. */
     val modifiers: Long get() = latch.active or held.flags
 
+    /**
+     * What a click or a drag carries, taken at that moment: the latched, the locked and the held modifiers,
+     * and every held one is marked as used, so letting it go afterwards is no tap (it was a chord with
+     * the click, ModifierKey.md). The latch itself is spent by the caller, as a key spends it.
+     */
+    fun chordModifiers(): Long = latch.active or held.otherKey()
+
     /** The stream screen's latch changed elsewhere (the key row, a click that spent it, an arrangement that cleared it). */
     fun setLatch(l: ModifierLatch) {
         latch = l

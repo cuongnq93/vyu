@@ -104,7 +104,7 @@ absent() {
 relaunch() {
     adb shell am force-stop "$app"
     adb logcat -c
-    adb shell am start -n "$activity" --es sillConnect "127.0.0.1:$home_port" --es sillCode "$code" --ez sillHoldCommands true "$@" >/dev/null
+    adb shell am start -n "$activity" --es sillConnect "127.0.0.1:$home_port" --es sillCode "$code" --ez sillHoldCommands true --es sillOrient portrait "$@" >/dev/null
     wait_hold
     wait_log "session: connected to" 30
     sleep 3
@@ -183,7 +183,7 @@ device_ready # again: the build took a while
 start_host home
 reverse "$home_port"
 adb logcat -c
-adb shell am start -n "$activity" --es sillConnect "127.0.0.1:$home_port" --es sillCode "$code" --ez sillHoldCommands true >/dev/null
+adb shell am start -n "$activity" --es sillConnect "127.0.0.1:$home_port" --es sillCode "$code" --ez sillHoldCommands true --es sillOrient portrait >/dev/null
 wait_hold
 wait_log "pairing: card for" 30
 wait_log "pairing: paired with" 30
@@ -221,7 +221,7 @@ key KEYCODE_HOME
 wait_log "lifecycle: in the background" 10
 sleep 1
 check "$work/home.log" "Client left" "the host saw the session close"
-adb shell am start -n "$activity" >/dev/null
+adb shell am start -n "$activity" --es sillOrient portrait >/dev/null
 wait_log "lifecycle: in front again" 10
 wait_log "session: connected to" 30 2
 sleep 3
@@ -264,7 +264,7 @@ dns-sd -R "Sill test LAN" _silltest._tcp local "$home_port" p=1 "r=$tag" > "$wor
 proxy_pid=$!
 adb shell am force-stop "$app"
 adb logcat -c
-adb shell am start -n "$activity" --es sillServiceType _silltest._tcp --ez sillDialLoopback true --es sillTapRow "'Sill test'" --ez sillHoldCommands true >/dev/null
+adb shell am start -n "$activity" --es sillServiceType _silltest._tcp --ez sillDialLoopback true --es sillTapRow "'Sill test'" --ez sillHoldCommands true --es sillOrient portrait >/dev/null
 wait_hold
 if wait_quietly "found Sill test LAN" 20; then
     echo "  ok: the app listed the test host"
@@ -283,7 +283,7 @@ start_host ui
 reverse "$home_port"
 adb shell pm clear "$app" >/dev/null
 adb logcat -c
-adb shell am start -n "$activity" --es sillConnect "127.0.0.1:$home_port" --es sillCode "$code" --ez sillHoldCommands true --es sillOpen settings >/dev/null
+adb shell am start -n "$activity" --es sillConnect "127.0.0.1:$home_port" --es sillCode "$code" --ez sillHoldCommands true --es sillOpen settings --es sillOrient portrait >/dev/null
 wait_hold
 wait_log "pairing: paired with" 60
 wait_log "session: connected to" 30
