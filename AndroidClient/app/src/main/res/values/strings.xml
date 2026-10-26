@@ -133,4 +133,6 @@
     <string name="key_latch">%1$s, hold for the next key</string>
     <string name="key_keyboard_show">Show the keyboard</string>
     <string name="key_keyboard_hide">Hide the keyboard</string>
+    <string name="trackpad">Trackpad</string>
+    <string name="trackpad_hint">Drag to move the pointer. Tap to click, two fingers to scroll.</string>
 </resources>
