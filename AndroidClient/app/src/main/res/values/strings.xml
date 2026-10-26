@@ -94,4 +94,17 @@
     <string name="decoder_use_standard">Use Standard</string>
     <string name="decoder_pick_smaller">Pick a smaller window.</string>
     <string name="decoder_pick_smaller_or_standard">Pick a smaller window or choose Standard in Settings.</string>
+    <string name="apps">Apps</string>
+    <string name="apps_search">Search apps on %1$s</string>
+    <string name="apps_search_description">Search apps on this Mac</string>
+    <string name="apps_open_now">Open now</string>
+    <string name="apps_all">All apps</string>
+    <plurals name="apps_windows">
+        <item quantity="one">%d window</item>
+        <item quantity="other">%d windows</item>
+    </plurals>
+    <string name="window_actions">Window actions</string>
+    <string name="light_close">Close window</string>
+    <string name="light_minimize">Minimize window</string>
+    <string name="light_full_screen">Full Screen window</string>
 </resources>

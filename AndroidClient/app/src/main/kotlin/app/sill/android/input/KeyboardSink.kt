@@ -97,15 +97,21 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
     }
 
     /**
+     * Whether the focus comes back here when something else takes it. False while a text field of
+     * Sill's own may hold it (the Apps drawer's search): the stream screen says when.
+     */
+    var takesFocusBack: () -> Boolean = { true }
+
+    /**
      * Focus gone: every key still down on the Mac comes up, as Android sends this view no more key
-     * events. Nothing else on the stream screen takes keys, so the focus comes back here at once (a
-     * tap on the picture must not leave a hardware keyboard typing nowhere).
+     * events. The focus comes back here at once unless [takesFocusBack] says otherwise: a tap on the
+     * picture must not leave a hardware keyboard typing nowhere, but the drawer's search field keeps it.
      */
     override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
         if (!gainFocus) {
             send(forwarded.releaseAll())
-            post { if (isAttachedToWindow && !hasFocus()) requestFocus() }
+            post { if (isAttachedToWindow && !hasFocus() && takesFocusBack()) requestFocus() }
         }
     }
 

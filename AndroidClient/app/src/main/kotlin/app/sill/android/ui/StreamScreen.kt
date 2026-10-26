@@ -4,9 +4,7 @@ import android.app.Activity
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +18,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
@@ -30,8 +27,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,9 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
@@ -80,7 +73,6 @@ import app.sill.android.input.macTouch
 import app.sill.android.session.StreamClient
 import app.sill.android.session.StreamUi
 import app.sill.android.video.HevcDecoder
-import app.sill.protocol.model.StreamSource
 import app.sill.protocol.video.FrameMapping
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
@@ -112,6 +104,8 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
     var panel by remember { mutableStateOf<Panel?>(null) }
     // A panel takes the keyboard down while it is open, and puts back one it took (iOS's Settings panel).
     var keyboardBeforePanel by remember { mutableStateOf(false) }
+    // TEST ONLY (sillOpen): what the hook opened that a control opens by itself: the first window's lights.
+    var hookOpened by remember { mutableStateOf<String?>(null) }
     fun openPanel(p: Panel?) {
         if (p == panel) return
         if (panel == null) {
@@ -125,14 +119,30 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
     }
     // Composed after the one above, so it goes first while a panel is open.
     BackHandler(enabled = panel != null) { openPanel(null) }
+    // The Apps drawer's search field may take the focus from the keyboard's sink while the drawer is open;
+    // once it closes, the sink takes it back, so a hardware keyboard reaches the Mac again.
+    LaunchedEffect(keyboard, panel) {
+        val sink = keyboard ?: return@LaunchedEffect
+        sink.takesFocusBack = { panel != Panel.APPS }
+        if (panel != Panel.APPS && !sink.hasFocus()) sink.requestFocus()
+    }
     OpenHook(hooks.open, stream) { what ->
         when (what) {
             "settings" -> openPanel(Panel.SETTINGS)
+            "apps" -> openPanel(Panel.APPS)
+            "lights" -> { hookOpened = what }
         }
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Column(Modifier.fillMaxSize()) {
-            StreamBar(stream, client) {
+            StreamBar(
+                stream, client, hookLights = hookOpened == "lights",
+                leading = {
+                    BarButton(stringResource(R.string.apps), open = panel == Panel.APPS) {
+                        openPanel(if (panel == Panel.APPS) null else Panel.APPS)
+                    }
+                },
+            ) {
                 BarButton(stringResource(if (keyboardShown) R.string.keyboard_hide else R.string.keyboard), open = keyboardShown) {
                     if (keyboardShown) keyboard?.hideKeyboard() else keyboard?.showKeyboard()
                 }
@@ -148,6 +158,12 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
                     SettingsPanel(
                         stream, client, onClose = { openPanel(null) },
                         modifier = Modifier.align(Alignment.TopEnd).width(360.dp).fillMaxHeight(),
+                    )
+                }
+                if (panel == Panel.APPS) {
+                    AppDrawer(
+                        stream, client, onClose = { openPanel(null) },
+                        modifier = Modifier.align(Alignment.TopStart).width(380.dp).fillMaxHeight(),
                     )
                 }
             }
@@ -264,9 +280,19 @@ private fun Immersive() {
     }
 }
 
-/** The bar over the picture: the Desktop and the Mac's windows to pick from, then [extra] buttons. Disconnect is in the Settings panel's foot. */
+/**
+ * The bar over the picture: [leading] buttons, the Desktop and the Mac's windows to pick from
+ * (WindowStrip; [hookLights] is its TEST ONLY hook), then [extra] buttons. Disconnect is in the
+ * Settings panel's foot.
+ */
 @Composable
-internal fun StreamBar(stream: StreamUi, client: StreamClient, extra: @Composable RowScope.() -> Unit = {}) {
+internal fun StreamBar(
+    stream: StreamUi,
+    client: StreamClient,
+    hookLights: Boolean = false,
+    leading: @Composable RowScope.() -> Unit = {},
+    extra: @Composable RowScope.() -> Unit = {},
+) {
     Row(
         Modifier.fillMaxWidth().background(BAR)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -274,14 +300,8 @@ internal fun StreamBar(stream: StreamUi, client: StreamClient, extra: @Composabl
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item(key = "desktop") {
-                SourceTile(stringResource(R.string.desktop), null, stream.active == StreamSource.Desktop) { client.select(StreamSource.Desktop) }
-            }
-            items(stream.windows, key = { it.id }) { w ->
-                SourceTile(w.appName, stream.thumbnails[w.id], stream.active == StreamSource.Window(w.id)) { client.select(StreamSource.Window(w.id)) }
-            }
-        }
+        leading()
+        WindowStrip(stream, client, Modifier.weight(1f), hookLights = hookLights)
         extra()
     }
 }
@@ -304,25 +324,6 @@ internal fun BarButton(label: String, open: Boolean = false, modifier: Modifier 
         Text(
             label, color = if (open) MaterialTheme.colorScheme.onPrimary else Color.White,
             style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun SourceTile(title: String, image: ImageBitmap?, active: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
-    Column(
-        Modifier.width(96.dp).clip(shape)
-            .border(2.dp, if (active) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
-            .clickable(onClick = onClick).padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.fillMaxWidth().height(48.dp).background(TILE, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
-            if (image != null) Image(image, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        }
-        Text(
-            title, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp),
         )
     }
 }

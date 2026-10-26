@@ -57,10 +57,15 @@ valid_name() {
 
 # Only Sill check is ever photographed or tapped: its window must have the focus.
 require_focus() {
-    local focus
+    local focus app_focus
     focus="$(adb shell 'dumpsys window | grep mCurrentFocus' || true)"
+    app_focus="$(adb shell 'dumpsys window | grep mFocusedApp' || true)"
     case "$focus" in
         *"$app/"*) ;;
+        # A popup of Sill check's own (the window lights): its window has no component name, only a
+        # localized title, and the focused app is still Sill check. A system window (the shade, another
+        # app) names its component or leaves another app focused.
+        *"u0 "*[!/]) case "$app_focus" in *"$app/"*) ;; *) echo "FAIL: $app is not the focused app (${focus:-no focused window})"; exit 1 ;; esac ;;
         *) echo "FAIL: $app does not have the focus, so nothing is photographed or tapped (${focus:-no focused window})"; exit 1 ;;
     esac
 }
