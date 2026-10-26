@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -40,6 +39,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
@@ -51,6 +51,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -62,7 +64,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.sill.android.R
+import app.sill.android.session.DevicePrefs
 import app.sill.android.input.MainScheduler
 import app.sill.android.session.RowUi
 import app.sill.android.session.StreamClient
@@ -96,7 +100,7 @@ private const val CURSOR_BLINK_MS = 530L
  * above and the deck's keys below, which type into it. Every other posture is one scrolling column.
  */
 @Composable
-fun ConnectScreen(state: UiState, client: StreamClient) {
+fun ConnectScreen(state: UiState, client: StreamClient, prefs: DevicePrefs) {
     val address = rememberSaveable { mutableStateOf("") }
     var typing by rememberSaveable { mutableStateOf(false) }
     val fold = rememberFoldInfo()
@@ -104,7 +108,7 @@ fun ConnectScreen(state: UiState, client: StreamClient) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val layout = StreamLayout.choose(maxWidth.value, maxHeight.value, fold)
         if (layout is StreamLayout.Laptop) {
-            LaptopConnect(state, client, layout, address, typing) { typing = it }
+            LaptopConnect(state, client, prefs, layout, address, typing) { typing = it }
         } else {
             val big = maxWidth >= 600.dp && maxHeight >= 600.dp
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -140,7 +144,7 @@ private fun Rows(state: UiState, client: StreamClient) {
     Text(stringResource(R.string.rows_title), Modifier.padding(top = 24.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
     val rows = lan + saved
     if (rows.isNotEmpty()) {
-        Column(Modifier.fillMaxWidth().background(colors.surfaceContainerLow, MaterialTheme.shapes.medium).clip12()) {
+        Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainerLow)) {
             for ((i, row) in rows.withIndex()) {
                 if (i > 0) HorizontalDivider(color = colors.outlineVariant)
                 MacRow(row, connecting = isConnecting(state, row)) { client.tapRow(row.key) }
@@ -155,8 +159,6 @@ private fun Rows(state: UiState, client: StreamClient) {
         if (waited) EmptyState()
     }
 }
-
-private fun Modifier.clip12(): Modifier = this.then(Modifier.clip(RoundedCornerShape(12.dp)))
 
 @Composable
 private fun EmptyState() {
@@ -224,6 +226,7 @@ private fun AddressForm(address: MutableState<String>, client: StreamClient) {
 private fun LaptopConnect(
     state: UiState,
     client: StreamClient,
+    prefs: DevicePrefs,
     layout: StreamLayout.Laptop,
     address: MutableState<String>,
     typing: Boolean,
@@ -232,11 +235,14 @@ private fun LaptopConnect(
     val view = LocalView.current
     val clientNow by rememberUpdatedState(client)
     val setTypingNow by rememberUpdatedState(setTyping)
+    val hapticsTyping by prefs.hapticsTyping.collectAsStateWithLifecycle()
+    val typingHaptics by rememberUpdatedState(hapticsTyping)
     // Made once: pointerInput is keyed on it, and releaseAll is per instance.
     val deck = remember {
         DeckKeys(MainScheduler, SystemClock::uptimeMillis) { f ->
             when (f) {
-                DeckFeedback.KEY -> view.haptic(Haptic.KEY)
+                // "Haptics when typing" turns off the key's feel only; a latch still feels like a switch.
+                DeckFeedback.KEY -> if (typingHaptics) view.haptic(Haptic.KEY)
                 DeckFeedback.LATCH -> view.haptic(Haptic.LATCH)
                 DeckFeedback.UNLATCH -> view.haptic(Haptic.UNLATCH)
             }
@@ -261,6 +267,15 @@ private fun LaptopConnect(
         deck.target = if (typing) field else null
         deck.onLatch = { latch = it }
         deck.onCaps = { capsOn = it }
+    }
+    // Typing ended or the screen left: every finger gone, and no latch or caps lock carried into the next spell.
+    DisposableEffect(typing) {
+        onDispose {
+            deck.releaseAll()
+            deck.setLatch(ModifierLatch())
+            latch = ModifierLatch()
+            capsOn = false
+        }
     }
     val scroll = rememberScrollState()
     LaunchedEffect(typing) {
@@ -347,7 +362,7 @@ private fun DeckAddressField(text: String, modifier: Modifier = Modifier) {
             if (text.isEmpty()) Text(stringResource(R.string.address_placeholder), style = textStyle, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(text, style = textStyle, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.weight(1f, fill = false))
-                Box(Modifier.size(2.dp, 22.dp).background(if (cursorOn) colors.primary else androidx.compose.ui.graphics.Color.Transparent))
+                Box(Modifier.size(2.dp, 22.dp).background(if (cursorOn) colors.primary else Color.Transparent))
             }
         }
     }

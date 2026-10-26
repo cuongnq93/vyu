@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -63,7 +64,7 @@ internal fun Deck(
     val density = LocalDensity.current
     val reduce = rememberReduceMotion()
     val offline = stream.reconnectLine != null
-    var origin by remember { mutableStateOf(Offset.Zero) }
+    var origin by remember { mutableStateOf(Offset.Unspecified) }
 
     val animate = rise && !reduce
     val progress = remember { listOf(Animatable(if (animate) 0f else 1f), Animatable(if (animate) 0f else 1f), Animatable(if (animate) 0f else 1f)) }
@@ -120,6 +121,8 @@ internal fun Deck(
 
     // Where the targets are in window pixels, once per geometry, for the tools that tap the keys.
     LaunchedEffect(geometry.width, geometry.height, origin) {
+        // Not before the first layout: a zero origin would put the keys at the wrong place.
+        if (origin.isUnspecified) return@LaunchedEffect
         val d = density.density
         fun x(dp: Float) = (origin.x + dp * d).roundToInt()
         fun y(dp: Float) = (origin.y + dp * d).roundToInt()

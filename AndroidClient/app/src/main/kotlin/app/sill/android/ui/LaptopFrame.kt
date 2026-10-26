@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -48,7 +49,7 @@ fun LaptopFrame(
         val split = StreamLayout.split(fold, height)
         val deckHeight = height - split.deckTopDp
         val geometry = remember(width, deckHeight) { DeckGeometry(width, deckHeight) }
-        var origin by remember { mutableStateOf(Offset.Zero) }
+        var origin by remember { mutableStateOf(Offset.Unspecified) }
         Box(Modifier.at(LayoutRect(0f, 0f, width, split.pictureBottomDp))) { top() }
         Box(
             Modifier.at(LayoutRect(0f, split.deckTopDp, width, deckHeight)).background(LocalDeckColors.current.deckSurface)
@@ -59,7 +60,7 @@ fun LaptopFrame(
             bottom(geometry)
         }
         LaunchedEffect(keysShown, geometry, origin) {
-            if (!keysShown) return@LaunchedEffect
+            if (!keysShown || origin.isUnspecified) return@LaunchedEffect
             val d = density.density
             fun x(dp: Float) = (origin.x + dp * d).roundToInt()
             fun y(dp: Float) = (origin.y + dp * d).roundToInt()
