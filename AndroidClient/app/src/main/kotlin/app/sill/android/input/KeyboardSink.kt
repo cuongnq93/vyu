@@ -12,6 +12,7 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import app.sill.protocol.input.ForwardedKeys
 import app.sill.protocol.input.HidUsage
+import app.sill.protocol.input.LatchedKeys
 import app.sill.protocol.input.TextComposer
 import app.sill.protocol.input.UnmappedKeys
 import app.sill.protocol.model.InputEvent
@@ -27,6 +28,17 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
     private val composer = TextComposer()
     private val forwarded = ForwardedKeys()
     private val unmapped = UnmappedKeys()
+
+    /**
+     * The key row's latched modifiers (the stream screen's), read whenever text is typed: LatchedKeys
+     * turns a character typed under ⌃, ⌥ or ⌘ into its shortcut, and return or tab under shift into
+     * ⇧Return or ⇧Tab. A latch that typed text used is spent through [onLatchSpent].
+     */
+    var latched: () -> Long = { 0L }
+
+    /** The latch was used: the stream screen lets go of it. */
+    var onLatchSpent: () -> Unit = {}
+
     private val imm = context.getSystemService(InputMethodManager::class.java)
 
     init {
@@ -42,7 +54,16 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_ACTION_NONE
         return object : BaseInputConnection(this, false) {
             override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-                send(composer.commit(text.toString()))
+                val typed = text.toString()
+                val keys = LatchedKeys.typed(typed, latched())
+                if (keys != null) {
+                    // The commit replaces the composing region with a shortcut: what the region typed goes, then the keys.
+                    send(composer.commit("") + keys)
+                    onLatchSpent()
+                } else {
+                    send(composer.commit(typed))
+                    if (typed.isNotEmpty()) spendLatch()
+                }
                 return true
             }
 
@@ -57,7 +78,15 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
             }
 
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-                send(composer.deleteBefore(beforeLength))
+                val keys = if (beforeLength > 0) LatchedKeys.backspace(latched()) else null
+                if (keys != null) {
+                    // ⌘⌫ deletes on the Mac what it deletes; the region it was part of is over.
+                    send(composer.finish() + keys)
+                    onLatchSpent()
+                } else {
+                    send(composer.deleteBefore(beforeLength))
+                    if (beforeLength > 0) spendLatch()
+                }
                 return true
             }
 
@@ -70,7 +99,7 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
         if (usage == null) {
             val text = unmapped.began(keyCode, event.getUnicodeChar(event.metaState), HidUsage.modifiers(event.metaState))
                 ?: return super.onKeyDown(keyCode, event)
-            send(listOf(InputEvent.Text(text)))
+            typeFromKey(text)
             return true
         }
         forwarded.began(usage, HidUsage.modifiers(event.metaState))?.let {
@@ -85,8 +114,23 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
                 .takeIf { it > 0 && it and KeyCharacterMap.COMBINING_ACCENT == 0 }
                 ?.let { String(Character.toChars(it)) }
         } ?: return super.onKeyDown(keyCode, event)
-        send(listOf(InputEvent.Text(text)))
+        typeFromKey(text)
         return true
+    }
+
+    /**
+     * Text a key event types (a hardware keyboard's letter, the soft keyboard's Enter or Delete sent as
+     * a key event): the latch applies to it as to the soft keyboard's text, as on iOS, where both reach
+     * insertText and deleteBackward. A key ForwardedKeys sends as a key carries its own modifiers and
+     * leaves the latch alone.
+     */
+    private fun typeFromKey(text: String) {
+        send(LatchedKeys.typed(text, latched()) ?: listOf(InputEvent.Text(text)))
+        spendLatch()
+    }
+
+    private fun spendLatch() {
+        if (latched() != 0L) onLatchSpent()
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
