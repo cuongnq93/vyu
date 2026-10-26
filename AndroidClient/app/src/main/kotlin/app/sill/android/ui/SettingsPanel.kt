@@ -1,6 +1,5 @@
 package app.sill.android.ui
 
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,8 +23,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +36,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import app.sill.android.ui.theme.sillColorScheme
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -112,9 +110,7 @@ fun SettingsPanel(stream: StreamUi, client: StreamClient, onClose: () -> Unit, m
  */
 @Composable
 internal fun PanelColors(content: @Composable () -> Unit) {
-    val context = LocalContext.current
-    val colors = if (Build.VERSION.SDK_INT >= 31) dynamicDarkColorScheme(context) else darkColorScheme()
-    MaterialTheme(colorScheme = colors, shapes = MaterialTheme.shapes, typography = MaterialTheme.typography, content = content)
+    MaterialTheme(colorScheme = sillColorScheme(dark = true), shapes = MaterialTheme.shapes, typography = MaterialTheme.typography, content = content)
 }
 
 /**

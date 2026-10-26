@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,8 +17,8 @@ import app.sill.android.session.PairingUi
 import app.sill.android.session.StreamClient
 import app.sill.android.ui.ConnectScreen
 import app.sill.android.ui.PairingCard
-import app.sill.android.ui.SillTheme
 import app.sill.android.ui.StreamScreen
+import app.sill.android.ui.theme.SillTheme
 
 class MainActivity : ComponentActivity() {
     private val graph get() = (application as SillApplication).graph
@@ -39,7 +40,7 @@ class MainActivity : ComponentActivity() {
         // TEST ONLY: null in every build but Sill check, and then only with the extra.
         graph.decoder.testMaxWidth = hooks.decoderMaxWidth
         setContent {
-            SillTheme {
+            SillTheme(dark = when (hooks.theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }) {
                 val state by client.state.collectAsStateWithLifecycle()
                 val stream = state.stream
                 if (stream != null) StreamScreen(stream, client, graph.decoder, hooks) else ConnectScreen(state, client)

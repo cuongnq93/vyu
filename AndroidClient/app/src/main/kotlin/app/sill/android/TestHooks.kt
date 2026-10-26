@@ -18,6 +18,7 @@ import android.content.Intent
  *   --ei sillTurnAfterMs N           N ms after the session's first window list, turn the activity (portrait ↔ landscape)
  *   --es sillLayoutAfter NAME        mid-session, draw this arrangement instead of sillLayout's (a fold or an unfold
  *   --ei sillLayoutAfterMs N           without a turn), N ms (4000 by default) after the session's first window list
+ *   --es sillTheme light|dark        draw the light or the dark theme whatever the system's
  *   --ei sillDecoderMaxWidth N       no decoder starts a picture wider than N px (the decoder's notice, with the test pattern)
  */
 data class TestHooks(
@@ -37,6 +38,7 @@ data class TestHooks(
     /** A change of arrangement mid-session without a turn (a fold or an unfold), [layoutAfterMs] after the first window list. */
     val layoutAfter: String? = null,
     val layoutAfterMs: Long = 4_000L,
+    val theme: String? = null,
 ) {
     companion object {
         fun from(intent: Intent?): TestHooks {
@@ -55,6 +57,7 @@ data class TestHooks(
                 turnAfterMs = if (intent.hasExtra("sillTurnAfterMs")) intent.getIntExtra("sillTurnAfterMs", 0).toLong() else null,
                 layoutAfter = intent.getStringExtra("sillLayoutAfter"),
                 layoutAfterMs = intent.getIntExtra("sillLayoutAfterMs", 4_000).toLong(),
+                theme = intent.getStringExtra("sillTheme"),
             )
         }
     }
