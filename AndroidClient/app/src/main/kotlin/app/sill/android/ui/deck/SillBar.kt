@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -124,6 +125,9 @@ class SillBarActions(
 
 private val ButtonShape = RoundedCornerShape(8.dp)
 
+/** The bar's height, and so every item's touch height; the faces inside are 32 dp. */
+private val BAR_HEIGHT = 40.dp
+
 /**
  * One button of the Sill bar (design/android/components/SillBar.md; preview.css .sl-bitem): 32 dp
  * tall, at least 48 wide unless [modifier] fixes a width, a glyph and/or a word. [open]: the thing
@@ -145,7 +149,6 @@ fun DeckBarButton(
     BarButtonFace(
         glyph, label, open, dim, horizontalPadding,
         modifier.semantics { this.contentDescription = contentDescription; role = Role.Button }
-            .clip(ButtonShape)
             .then(if (dim) Modifier else Modifier.clickable(role = Role.Button) { view.haptic(Haptic.KEY); onClick() }),
     )
 }
@@ -165,7 +168,9 @@ private fun BarButtonFace(
     val alpha by animateFloatAsState(if (dim) 0.38f else 1f, sillTween(SillMotion.AA, SillMotion.Emphasized, reduce), label = "dim")
     val ink = if (open) deck.onDeckModLatched else deck.deckKeyLabel
     Row(
-        Modifier.then(modifier).alpha(alpha).height(32.dp).widthIn(min = 48.dp)
+        Modifier.then(modifier).alpha(alpha).height(BAR_HEIGHT).widthIn(min = 48.dp)
+            // The touch area spans the whole 40 dp bar; the painted face is the design's 32 dp, centred in it.
+            .padding(vertical = 4.dp)
             .background(if (open) deck.deckModLatched else deck.deckKey, ButtonShape)
             .border(1.dp, if (open) deck.deckModLatched else deck.deckKeyEdge, ButtonShape)
             .padding(horizontal = horizontalPadding),
@@ -179,7 +184,7 @@ private fun BarButtonFace(
 
 @Composable
 fun EscKey(onClick: () -> Unit, dim: Boolean = false) {
-    DeckBarButton(null, stringResource(R.string.bar_esc), stringResource(R.string.bar_esc_description), dim = dim, onClick = onClick, modifier = Modifier.size(42.dp, 32.dp), horizontalPadding = 0.dp)
+    DeckBarButton(null, stringResource(R.string.bar_esc), stringResource(R.string.bar_esc_description), dim = dim, onClick = onClick, modifier = Modifier.size(42.dp, BAR_HEIGHT), horizontalPadding = 0.dp)
 }
 
 /** The windows of this Mac in this device's [order]; the Desktop is the bar's own button. */
@@ -259,16 +264,9 @@ private fun WindowThumbnail(
     val description = stringResource(R.string.thumb_description, window.appName, window.title)
     val viewing = stringResource(R.string.thumb_viewing)
     val actionLabel = stringResource(R.string.window_actions)
+    // The touch area spans the bar's 40 dp; the tile is drawn centred in it, and only the tile moves.
     Box(
-        Modifier.size(height * 1.6f, height)
-            .graphicsLayer {
-                translationX = dragX
-                translationY = -4.dp.toPx() * lift
-                val s = 1f + 0.06f * lift
-                scaleX = s
-                scaleY = s
-            }
-            .then(if (lifted) Modifier.shadow(6.dp, shape) else Modifier)
+        Modifier.size(height * 1.6f, height + 12.dp)
             .semantics {
                 contentDescription = description
                 if (active) stateDescription = viewing
@@ -285,34 +283,50 @@ private fun WindowThumbnail(
                     currentHold()
                     pressed.consume()
                     var dragging = false
+                    var released = false
+                    var travelled = 0f
                     val slop = viewConfiguration.touchSlop
                     try {
                         while (true) {
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) {
                                 change.consume()
+                                released = true
                                 break
                             }
-                            val dx = change.position.x - down.position.x
-                            if (!dragging && abs(dx) > slop) {
+                            travelled += change.positionChange().x
+                            if (!dragging && abs(travelled) > slop) {
                                 dragging = true
                                 lifted = true
                                 currentDismiss()
                                 view.haptic(Haptic.DRAG)
                             }
-                            if (dragging) dragX = dx
+                            if (dragging) dragX = travelled
                             change.consume()
                         }
                     } finally {
+                        // Only a release drops it; a cancel puts the tile back where it was.
+                        val delta = if (dragging && released) (dragX / stepPx).roundToInt() else 0
                         if (dragging) {
-                            val delta = (dragX / stepPx).roundToInt()
                             dragX = 0f
                             lifted = false
-                            currentDrop(delta)
                         }
+                        if (delta != 0) currentDrop(delta)
                     }
                 }
             },
+        contentAlignment = Alignment.Center,
+    ) {
+    Box(
+        Modifier.size(height * 1.6f, height)
+            .graphicsLayer {
+                translationX = dragX
+                translationY = -4.dp.toPx() * lift
+                val s = 1f + 0.06f * lift
+                scaleX = s
+                scaleY = s
+            }
+            .then(if (lifted) Modifier.shadow(6.dp, shape) else Modifier),
     ) {
         Box(
             Modifier.matchParentSize()
@@ -347,6 +361,7 @@ private fun WindowThumbnail(
             }
         }
     }
+    }
 }
 
 /** The lights hang 4 dp above the thumbnail, centred on it (below it where [below]: the cover's strip is at the top). */
@@ -370,11 +385,6 @@ class AaState {
 
     /** Each stop's centre x in window coordinates, written by [AaStops]; NaN until laid out. */
     val centers = FloatArray(TextScale.DETENTS.size) { Float.NaN }
-
-    internal fun nearest(windowX: Float): Int {
-        if (centers.any { it.isNaN() }) return live
-        return centers.indices.minBy { abs(centers[it] - windowX) }
-    }
 }
 
 /** [hookRuler]: TEST ONLY (sillOpen aa), the stops are open from the start and stay. */
@@ -393,7 +403,7 @@ fun rememberAaState(scale: Double?, hookRuler: Boolean): AaState {
 
 /**
  * The Aa button: a press opens [state] (the bar then shows [AaStops]); the finger, still on this
- * button, picks the stop nearest it; the lift applies it once (every change makes the Mac resize
+ * button, moves between the stops by its travel from the press (a stop's spacing to a detent); the lift applies it once (every change makes the Mac resize
  * the window and restart the stream), and a press that moved nowhere changes nothing.
  */
 @Composable
@@ -403,11 +413,11 @@ fun AaButton(scale: Double?, state: AaState, onScale: (Double) -> Unit, modifier
     val index = TextScale.index(scale)
     val currentScale by rememberUpdatedState(scale)
     val apply by rememberUpdatedState(onScale)
-    var windowX by remember { mutableFloatStateOf(0f) }
+    val fallbackStepPx = with(LocalDensity.current) { 48.dp.toPx() }
     val description = stringResource(R.string.text_scale)
-    Box(modifier.onGloballyPositioned { windowX = it.positionInWindow().x }, propagateMinConstraints = true) {
+    Box(modifier, propagateMinConstraints = true) {
         Box(Modifier.clearAndSetSemantics {}, propagateMinConstraints = true) {
-            BarButtonFace(R.drawable.glyph_aa, TextScale.label(scale), state.open, false, 8.dp, Modifier.clip(ButtonShape))
+            BarButtonFace(R.drawable.glyph_aa, TextScale.label(scale), state.open, false, 8.dp, Modifier)
         }
         Box(
             Modifier.matchParentSize()
@@ -437,7 +447,11 @@ fun AaButton(scale: Double?, state: AaState, onScale: (Double) -> Unit, modifier
                                     lifted = true
                                     break
                                 }
-                                val next = state.nearest(windowX + change.position.x)
+                                // Travel from where the press began, a stop's spacing to a detent as the old ruler had it:
+                                // a tap that jitters changes nothing.
+                                val c = state.centers
+                                val step = if (c.any { it.isNaN() }) fallbackStepPx else abs(c[1] - c[0]).coerceAtLeast(1f)
+                                val next = TextScale.detent(state.start, change.position.x - down.position.x, step)
                                 if (next != state.live) {
                                     state.live = next
                                     view.haptic(Haptic.DETENT)
@@ -517,7 +531,7 @@ fun SillBar(
     val dim = aa.open
     Box(modifier.height(40.dp).fillMaxWidth()) {
         Row(
-            Modifier.fillMaxSize().alpha(if (offline) 0.38f else 1f).background(deck.deckBar, RoundedCornerShape(8.dp)).padding(4.dp),
+            Modifier.fillMaxSize().alpha(if (offline) 0.38f else 1f).background(deck.deckBar, RoundedCornerShape(8.dp)).padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             EscKey(actions.onEsc, dim = dim)

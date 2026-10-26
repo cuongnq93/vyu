@@ -47,6 +47,7 @@ import app.sill.protocol.model.WindowInfo
 import app.sill.protocol.model.StreamSource
 import app.sill.android.ui.deck.SillBarActions
 import app.sill.android.ui.deck.SillBar
+import app.sill.protocol.policy.WindowOrder
 import app.sill.android.session.StreamUi
 
 /**
@@ -201,9 +202,26 @@ private fun SillBarSection() {
             WindowInfo(5, "Terminal", "Terminal", "com.apple.Terminal", 800, 500),
         )
     }
-    val stream = remember { StreamUi(macName = "MacBook Pro", windows = windows, active = StreamSource.Window(2)) }
+    // TEST ONLY: the first bar's actions show their effect in a line under it, so a drive with adb can see them.
+    var order by remember { mutableStateOf(emptyList<Long>()) }
+    var scale by remember { mutableStateOf<Double?>(null) }
+    var last by remember { mutableStateOf("none") }
+    val stream = remember(scale) { StreamUi(macName = "MacBook Pro", windows = windows, active = StreamSource.Window(2), scale = scale) }
+    val live = remember {
+        SillBarActions(
+            onEsc = { last = "esc" }, onDesktop = { last = "desktop" }, onWindow = { last = "window $it" },
+            onWindowCommand = { id, a -> last = "light $a on $id" }, onReorder = { order = it; last = "reorder" },
+            onApps = { last = "apps" }, onScale = { scale = it }, onKeyboard = null, onSettings = { last = "settings" }, onFunctionKey = { last = "F$it" },
+        )
+    }
     Column(Modifier.fillMaxWidth().background(deck.deckSurface).padding(8.dp), verticalArrangement = Arrangement.spacedBy(48.dp)) {
-        SillBar(stream, emptyList(), null, false, SillBarActions.None, hookLights = false, hookRuler = false)
+        Column {
+            SillBar(stream, order, null, false, live, hookLights = false, hookRuler = false)
+            Text(
+                "order=" + WindowOrder.arrange(windows, order).joinToString(",") { it.id.toString() } + " scale=" + (scale?.toString() ?: "none") + " last=" + last,
+                color = deck.deckKeyLabel, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         SillBar(stream, emptyList(), null, true, SillBarActions.None, hookLights = false, hookRuler = false)
         SillBar(stream, emptyList(), Panel.APPS, false, SillBarActions.None, hookLights = false, hookRuler = true)
         Column(Modifier.padding(top = 56.dp)) {
