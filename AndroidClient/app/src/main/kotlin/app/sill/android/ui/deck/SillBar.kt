@@ -75,6 +75,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -130,12 +132,45 @@ private val ButtonShape = RoundedCornerShape(8.dp)
 /** The bar's height, and so every item's touch height; the faces inside are 32 dp. */
 private val BAR_HEIGHT = 40.dp
 
+/** A stacked button's room inside its 1 dp border, each side: the glyph and the word are centred in what is left. */
+private val STACKED_PADDING = 4.dp
+
+/** How far [stackedLabelScale] shrinks the labels at most; a word still too wide past it is clipped. */
+private const val MIN_LABEL_SCALE = 0.6f
+
+/**
+ * One scale for every label of a row of stacked buttons (the cover's row 1), at most 1: the widest
+ * of [labels], drawn in key-fn type, fits a [cellWidth] cell. So a word longer in another language
+ * ("Màn hình nền") shrinks the whole row alike, never cut and never one label smaller than the rest
+ * (design/android/README.md, "Chừa chỗ cho tiếng Việt"). English fits, and keeps its size.
+ */
+@Composable
+fun stackedLabelScale(labels: List<String>, cellWidth: Dp): Float {
+    val measurer = rememberTextMeasurer()
+    val style = deckText(DeckType.keyFn)
+    val density = LocalDensity.current
+    return remember(labels, cellWidth, style, density) {
+        val room = with(density) { (cellWidth - STACKED_PADDING * 2 - 2.dp).toPx() }
+        val widest = labels.maxOfOrNull { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width } ?: 0
+        if (widest <= room) 1f else (room / widest).coerceAtLeast(MIN_LABEL_SCALE)
+    }
+}
+
+/** Key-fn type at [scale] (the labels a row of stacked buttons shares, [stackedLabelScale]). */
+@Composable
+private fun labelStyle(scale: Float): TextStyle {
+    val style = deckText(DeckType.keyFn)
+    return if (scale >= 1f) style else style.copy(fontSize = style.fontSize * scale, lineHeight = style.lineHeight * scale)
+}
+
 /**
  * One button of the Sill bar (design/android/components/SillBar.md; preview.css .sl-bitem): 32 dp
  * tall, at least 48 wide unless [modifier] fixes a width, a glyph and/or a word. [open]: the thing
  * it opens is showing. [dim]: faded and untouchable while Aa is open. [horizontalPadding]: 8 dp;
  * the F-key row, which divides what is left, takes none. [stacked]: the label under the glyph, the
- * face filling the height [modifier] gives it (the cover's row 1, whose cells are 50 dp tall).
+ * face filling the height [modifier] gives it (the cover's row 1, whose cells are 50 dp tall), with
+ * [STACKED_PADDING] beside them. [labelScale]: the label's type at that scale (a row's
+ * [stackedLabelScale]).
  */
 @Composable
 fun DeckBarButton(
@@ -148,10 +183,11 @@ fun DeckBarButton(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 8.dp,
     stacked: Boolean = false,
+    labelScale: Float = 1f,
 ) {
     val view = LocalView.current
     BarButtonFace(
-        glyph, label, open, dim, horizontalPadding, stacked,
+        glyph, label, open, dim, horizontalPadding, stacked, labelScale,
         modifier.semantics { this.contentDescription = contentDescription; role = Role.Button }
             .then(if (dim) Modifier else Modifier.clickable(role = Role.Button) { view.haptic(Haptic.KEY); onClick() }),
     )
@@ -166,6 +202,7 @@ private fun BarButtonFace(
     dim: Boolean,
     horizontalPadding: Dp,
     stacked: Boolean,
+    labelScale: Float,
     modifier: Modifier,
 ) {
     val deck = LocalDeckColors.current
@@ -176,12 +213,12 @@ private fun BarButtonFace(
     val edge = if (open) deck.deckModLatched else deck.deckKeyEdge
     if (stacked) {
         Column(
-            Modifier.then(modifier).alpha(alpha).background(face, ButtonShape).border(1.dp, edge, ButtonShape).padding(horizontal = horizontalPadding),
+            Modifier.then(modifier).alpha(alpha).background(face, ButtonShape).border(1.dp, edge, ButtonShape).padding(horizontal = STACKED_PADDING),
             verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (glyph != null) Glyph(glyph, ink, 20.dp)
-            if (label != null) Text(label, color = ink, style = deckText(DeckType.keyFn), maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
+            if (label != null) Text(label, color = ink, style = labelStyle(labelScale), maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
         }
         return
     }
@@ -422,10 +459,11 @@ fun rememberAaState(scale: Double?, hookRuler: Boolean): AaState {
 /**
  * The Aa button: a press opens [state] (the bar then shows [AaStops]); the finger, still on this
  * button, moves between the stops by its travel from the press (a stop's spacing to a detent); the lift applies it once (every change makes the Mac resize
- * the window and restart the stream), and a press that moved nowhere changes nothing.
+ * the window and restart the stream), and a press that moved nowhere changes nothing. [stacked] and
+ * [labelScale]: as [DeckBarButton]'s.
  */
 @Composable
-fun AaButton(scale: Double?, state: AaState, onScale: (Double) -> Unit, modifier: Modifier = Modifier, stacked: Boolean = false) {
+fun AaButton(scale: Double?, state: AaState, onScale: (Double) -> Unit, modifier: Modifier = Modifier, stacked: Boolean = false, labelScale: Float = 1f) {
     val view = LocalView.current
     val last = TextScale.DETENTS.size - 1
     val index = TextScale.index(scale)
@@ -435,7 +473,7 @@ fun AaButton(scale: Double?, state: AaState, onScale: (Double) -> Unit, modifier
     val description = stringResource(R.string.text_scale)
     Box(modifier, propagateMinConstraints = true) {
         Box(Modifier.clearAndSetSemantics {}, propagateMinConstraints = true) {
-            BarButtonFace(R.drawable.glyph_aa, TextScale.label(scale), state.open, false, 8.dp, stacked, Modifier.then(if (stacked) Modifier.fillMaxSize() else Modifier))
+            BarButtonFace(R.drawable.glyph_aa, TextScale.label(scale), state.open, false, 8.dp, stacked, labelScale, Modifier.then(if (stacked) Modifier.fillMaxSize() else Modifier))
         }
         Box(
             Modifier.matchParentSize()

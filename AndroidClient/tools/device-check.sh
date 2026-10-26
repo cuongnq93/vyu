@@ -112,10 +112,18 @@ relaunch() {
 
 # ui_bounds TEXT: "left top right bottom" of the first element of Sill check's on the screen whose
 # text, or content description (a window's lights, the trackpad), starts with TEXT, any case
-# (app_nodes: uiautomator's dump to the terminal, no file on the device); nothing when none.
+# (app_nodes: uiautomator's dump to the terminal, no file on the device); nothing when none. TEXT may
+# give the English and the Vietnamese words as "English|Tiếng Việt": Sill check follows the device's
+# language, and the Nokia's is Vietnamese (res/values-vi).
 ui_bounds() {
-    app_nodes | grep -i -m1 -F -e "text=\"$1" -e "content-desc=\"$1" \
-        | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | grep -o '[0-9][0-9]*' | tr '\n' ' ' || true
+    local nodes alt found
+    nodes="$(app_nodes)"
+    IFS='|' read -r -a alt <<< "$1"
+    for a in "${alt[@]}"; do
+        found="$(printf '%s\n' "$nodes" | grep -i -m1 -F -e "text=\"$a" -e "content-desc=\"$a" \
+            | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | grep -o '[0-9][0-9]*' | tr '\n' ' ' || true)"
+        if [ -n "$found" ]; then echo "$found"; return 0; fi
+    done
 }
 
 # tap_text TEXT: a tap in the middle of the first element whose text or content description starts with TEXT, else fail.
@@ -289,13 +297,13 @@ wait_log "pairing: paired with" 60
 wait_log "session: connected to" 30
 sleep 3
 shot 7-settings
-if [ -z "$(ui_bounds "Standard")" ]; then
+if [ -z "$(ui_bounds "Standard|Tiêu chuẩn")" ]; then
     # A phone's panel is shorter than the Settings: Resolution sits under Quality's seven rows.
     read -r sw sh <<< "$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | tr x ' ')"
     swipe $((sw / 2)) $((sh * 5 / 6)) $((sw / 2)) $((sh / 2)) 300
     sleep 1
 fi
-tap_text "Standard"
+tap_text "Standard|Tiêu chuẩn"
 sleep 2
 check "$work/ui.log" "Settings from .*Retina → points" "Standard reached the Mac"
 shot 7-standard
@@ -303,7 +311,7 @@ shot 7-standard
 echo "8. The Apps drawer: a tap on an app is held, nothing sent"
 relaunch --es sillOpen apps
 shot 8-apps
-tap_below "Open now" 60 || tap_below "All apps" 60 || { echo "FAIL: no app list on the screen"; exit 1; }
+tap_below "Open now|Đang mở" 60 || tap_below "All apps|Tất cả ứng dụng" 60 || { echo "FAIL: no app list on the screen"; exit 1; }
 wait_log "held: " 5
 echo "  $(applog | grep -o 'held: .*' | tail -1)"
 absent "$work/ui.log" "Selecting window\|Window [0-9]* [a-zA-Z]*: \(done\|refused\)\|Launch failed" "the host acted on nothing for the app tap"
@@ -315,7 +323,7 @@ else
     relaunch --es sillOpen lights
     shot 9-lights
     # The lights' symbols are for the eye; TalkBack and uiautomator read their labels (Task 6).
-    tap_text "Minimize window"
+    tap_text "Minimize window|Thu nhỏ cửa sổ"
     wait_log "held: window" 5
     absent "$work/ui.log" "Selecting window\|Window [0-9]* [a-zA-Z]*: \(done\|refused\)\|Launch failed" "the host acted on nothing for the light tap"
 fi

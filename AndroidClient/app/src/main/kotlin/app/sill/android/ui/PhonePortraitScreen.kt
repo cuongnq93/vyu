@@ -44,6 +44,7 @@ import app.sill.android.ui.deck.ThumbnailStrip
 import app.sill.android.ui.deck.TouchBlock
 import app.sill.android.ui.deck.rememberAaState
 import app.sill.android.ui.deck.rememberControlsFade
+import app.sill.android.ui.deck.stackedLabelScale
 import app.sill.android.ui.deck.whileOffline
 import app.sill.android.ui.theme.LocalDeckColors
 import app.sill.android.ui.theme.SillMotion
@@ -109,27 +110,33 @@ internal fun PhonePortraitScreen(stream: StreamUi, client: StreamClient, decoder
             Box(Modifier.at(group), contentAlignment = AbsoluteAlignment.TopLeft) {
                 Box(Modifier.fillMaxSize().whileOffline(offline), contentAlignment = AbsoluteAlignment.TopLeft) {
                     fun button(which: PhonePortraitLayout.Button) = rel(layout.buttons[which.ordinal])
+                    val apps = stringResource(R.string.apps)
+                    val keyboard = stringResource(R.string.keyboard)
+                    val desktop = stringResource(R.string.desktop)
+                    val settings = stringResource(R.string.settings)
+                    // One size for the row's words: the widest fits its cell (Vietnamese's "Màn hình nền" would be cut).
+                    val labelScale = stackedLabelScale(listOf(apps, keyboard, desktop, settings), layout.buttons[0].width.dp)
                     DeckBarButton(
-                        R.drawable.ms_apps, stringResource(R.string.apps), stringResource(R.string.apps), open = controls.panel == Panel.APPS, dim = dim,
-                        onClick = actions.onApps, modifier = button(PhonePortraitLayout.Button.APPS), stacked = true,
+                        R.drawable.ms_apps, apps, apps, open = controls.panel == Panel.APPS, dim = dim,
+                        onClick = actions.onApps, modifier = button(PhonePortraitLayout.Button.APPS), stacked = true, labelScale = labelScale,
                     )
-                    AaButton(stream.scale, aa, actions.onScale, button(PhonePortraitLayout.Button.TEXT_SIZE), stacked = true)
+                    AaButton(stream.scale, aa, actions.onScale, button(PhonePortraitLayout.Button.TEXT_SIZE), stacked = true, labelScale = labelScale)
                     DeckBarButton(
                         if (controls.keyboardShown) R.drawable.ms_keyboard_hide else R.drawable.ms_keyboard,
-                        stringResource(R.string.keyboard),
+                        keyboard,
                         stringResource(if (controls.keyboardShown) R.string.key_keyboard_hide else R.string.key_keyboard_show),
                         open = controls.keyboardShown, dim = dim, onClick = controls.toggleKeyboard,
-                        modifier = button(PhonePortraitLayout.Button.KEYBOARD), stacked = true,
+                        modifier = button(PhonePortraitLayout.Button.KEYBOARD), stacked = true, labelScale = labelScale,
                     )
                     DeckBarButton(
-                        R.drawable.glyph_desktop, stringResource(R.string.desktop), stringResource(R.string.desktop),
+                        R.drawable.glyph_desktop, desktop, desktop,
                         open = stream.active == StreamSource.Desktop, dim = dim, onClick = actions.onDesktop,
-                        modifier = button(PhonePortraitLayout.Button.DESKTOP), stacked = true,
+                        modifier = button(PhonePortraitLayout.Button.DESKTOP), stacked = true, labelScale = labelScale,
                     )
                     DeckBarButton(
-                        R.drawable.ms_settings, stringResource(R.string.settings), stringResource(R.string.settings),
+                        R.drawable.ms_settings, settings, settings,
                         open = controls.panel == Panel.SETTINGS, dim = dim, onClick = actions.onSettings,
-                        modifier = button(PhonePortraitLayout.Button.SETTINGS), stacked = true,
+                        modifier = button(PhonePortraitLayout.Button.SETTINGS), stacked = true, labelScale = labelScale,
                     )
                     // The drawer and the panel cover the strip but for its ends: it goes while either is open.
                     if (controls.panel == null) {
