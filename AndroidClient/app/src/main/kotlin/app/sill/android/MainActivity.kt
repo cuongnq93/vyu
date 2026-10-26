@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.sill.android.session.PairingUi
 import app.sill.android.session.StreamClient
@@ -19,7 +20,9 @@ import app.sill.android.ui.ConnectScreen
 import app.sill.android.ui.Gallery
 import app.sill.android.ui.PairingCard
 import app.sill.android.ui.StreamScreen
+import app.sill.android.ui.theme.Haptic
 import app.sill.android.ui.theme.SillTheme
+import app.sill.android.ui.theme.haptic
 
 class MainActivity : ComponentActivity() {
     private val graph get() = (application as SillApplication).graph
@@ -45,8 +48,10 @@ class MainActivity : ComponentActivity() {
                 val state by client.state.collectAsStateWithLifecycle()
                 val stream = state.stream
                 if (stream != null) StreamScreen(stream, client, graph.decoder, graph.prefs, hooks) else if (hooks.gallery) Gallery() else ConnectScreen(state, client, graph.prefs)
-                state.pairing?.let { PairingCard(it, client) }
+                state.pairing?.let { PairingCard(it, client, graph.prefs) }
                 TestCode(hooks, state.pairing, client)
+                val view = LocalView.current
+                LaunchedEffect(client) { client.paired.collect { view.haptic(Haptic.CONFIRM) } }
             }
         }
         if (savedInstanceState == null) hooks.connect?.let(client::connectAddress)

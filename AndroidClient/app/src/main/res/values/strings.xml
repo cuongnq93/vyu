@@ -21,6 +21,11 @@
     <string name="status_disconnected">Disconnected from %1$s.</string>
 
     <string name="pair_title">Pair with %1$s</string>
+    <string name="pair_scan">Scan QR code</string>
+    <string name="pair_code_field">Pairing code</string>
+    <string name="pair_checking">Checking…</string>
+    <string name="numpad_delete">Delete</string>
+    <string name="numpad_submit">Pair</string>
     <string name="pair_asking">Asking %1$s to show its code…</string>
     <string name="pair_enter_code">Enter the 12-digit code %1$s shows.</string>
     <string name="pair_code_length">The code has 12 digits.</string>

@@ -53,6 +53,7 @@ import app.sill.android.ui.deck.SillBarActions
 import app.sill.android.ui.deck.SillBar
 import app.sill.protocol.policy.WindowOrder
 import app.sill.android.session.StreamUi
+import app.sill.android.session.PairingUi
 
 /**
  * TEST ONLY: Sill check's sillGallery shows this instead of the connect screen, so the deck's parts
@@ -68,6 +69,8 @@ fun Gallery() {
         GallerySection("Sill bar") { SillBarSection() }
         GallerySection("Mac rows") { MacRowSection() }
         GallerySection("Keyboard") { KeyboardSection() }
+        GallerySection("Pairing card") { PairingSection() }
+        GallerySection("Numpad") { NumpadSection() }
         GallerySection("Glyphs") { GlyphSection() }
     }
 }
@@ -253,5 +256,46 @@ private fun MacRowSection() {
         }
         HorizontalDivider(color = colors.outlineVariant)
         MacRow(rows[0].copy(name = "Studio (connecting)"), connecting = true) {}
+    }
+}
+
+/** TEST ONLY: the pairing card in each state (Task 18), as the dialog draws it but with no scrim. */
+@Composable
+private fun PairingSection() {
+    val colors = MaterialTheme.colorScheme
+    @Composable
+    fun card(step: PairingUi.Step, code: String, error: String? = null) {
+        val typo = code.length == 12 && app.sill.protocol.pairing.PairingCode.check(code) is app.sill.protocol.pairing.PairingCode.Check.Typo
+        CardBody(PairingUi("MacBook Pro", step, error), code, {}, typo, {}, drawn = false, actions = true, onCancel = {})
+    }
+    Column(Modifier.fillMaxWidth().background(colors.scrim.copy(alpha = 0.32f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("asking", color = colors.onSurface)
+        card(PairingUi.Step.ASKING, "")
+        Text("code, 0 digits", color = colors.onSurface)
+        card(PairingUi.Step.CODE, "")
+        Text("code, 5 digits", color = colors.onSurface)
+        card(PairingUi.Step.CODE, "48291")
+        Text("code, 12 digits", color = colors.onSurface)
+        card(PairingUi.Step.CODE, "482913557208")
+        Text("error", color = colors.onSurface)
+        card(PairingUi.Step.CODE, "482913557208", stringResource(R.string.pair_wrong_code))
+        Text("checking", color = colors.onSurface)
+        card(PairingUi.Step.CHECKING, "482913557208")
+    }
+}
+
+/** TEST ONLY: the number pad on a deck surface 340 dp tall, as the laptop posture gives it. */
+@Composable
+private fun NumpadSection() {
+    var typed by remember { mutableStateOf("") }
+    val deck = LocalDeckColors.current
+    Column(Modifier.fillMaxWidth().background(deck.deckSurface)) {
+        Text("typed=$typed", color = deck.deckKeyLabel, modifier = Modifier.padding(8.dp))
+        Box(Modifier.fillMaxWidth().height(340.dp)) {
+            app.sill.android.ui.deck.Numpad(
+                onDigit = { typed += it }, onDelete = { typed = typed.dropLast(1) }, onSubmit = { typed += "|" },
+                onScan = null, onCancel = { typed = "" },
+            )
+        }
     }
 }

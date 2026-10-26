@@ -70,7 +70,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -98,6 +100,10 @@ class StreamClient(
     private val pairing = PairingClient(credentials, device.name, device.model)
 
     private val _state = MutableStateFlow(UiState())
+    private val _paired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** One emission each time a code is accepted and the session opens: the screen's CONFIRM haptic (never on a cancel). */
+    val paired: SharedFlow<Unit> = _paired
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     /** Who moved the Mac's pointer last, and what the sprite shows (kinds 14 and 26). */
@@ -462,6 +468,7 @@ class StreamClient(
                 asked = null
                 _state.update { it.copy(pairing = null) }
                 Log.i(TAG, "pairing: paired with ${mac.name} (${mac.macID})")
+                _paired.tryEmit(Unit)
                 open(a.target.copy(name = mac.name, mac = mac, pin = answer.macFingerprint))
             }
             is PairingClient.Answer.Refused -> if (answer.reason == PairResult.CODE) {
