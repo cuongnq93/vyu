@@ -108,7 +108,7 @@ internal fun BookScreen(stream: StreamUi, client: StreamClient, decoder: HevcDec
         val closePanel = { controls.openPanel(null) }
         val keyboardUp = controls.macKeyboardShown
 
-        Picture(stream, client, decoder, controls.onPane, Modifier.at(book.pane))
+        Picture(stream, client, decoder, controls.onPane, Modifier.at(book.pane), linkLine = controls.linkLine)
 
         // The first uses' hint, on the left page of the black under the picture (the keyboard, when up, covers it).
         val hint = book.hint

@@ -101,7 +101,7 @@ internal fun LandscapeLayout(stream: StreamUi, client: StreamClient, decoder: He
             if (offline) TouchBlock(Modifier.fillMaxSize())
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            Picture(stream, client, decoder, controls.onPane, Modifier.fillMaxSize())
+            Picture(stream, client, decoder, controls.onPane, Modifier.fillMaxSize(), linkLine = controls.linkLine)
             // The drawer has a clear scrim of its own; Settings is a modal sheet, with its scrim and its own dismissal.
             if (controls.panel == Panel.APPS) PanelScrim(Modifier.matchParentSize()) { controls.openPanel(null) }
             PanelHost(controls.panel.takeIf { it == Panel.APPS }) { _, presence ->

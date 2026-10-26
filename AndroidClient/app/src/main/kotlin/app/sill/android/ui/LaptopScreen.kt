@@ -63,7 +63,7 @@ internal fun LaptopScreen(stream: StreamUi, client: StreamClient, decoder: HevcD
             }
         }
         val closePanel = { controls.openPanel(null) }
-        Picture(stream, client, decoder, controls.onPane, Modifier.at(pane), touch = controls.touchPicture)
+        Picture(stream, client, decoder, controls.onPane, Modifier.at(pane), touch = controls.touchPicture, linkLine = controls.linkLine)
 
         val panelWidth = minOf(PANEL_WIDTH_DP, width - 2 * SCREEN_GAP_DP)
         val panelMax = (split.pictureBottomDp - 2 * PANEL_GAP_DP).coerceAtLeast(0f)

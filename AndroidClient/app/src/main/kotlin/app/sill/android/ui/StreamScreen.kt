@@ -17,7 +17,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableIntStateOf
+import kotlinx.coroutines.delay
+import app.sill.protocol.policy.LinkCopy
+import app.sill.protocol.policy.LinkLine
+import app.sill.protocol.policy.StreamLine
+import app.sill.android.ui.theme.LocalDeckColors
+import app.sill.android.ui.theme.SillMotion
+import app.sill.android.ui.theme.rememberReduceMotion
+import app.sill.android.ui.theme.sillTween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +60,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.sill.android.R
 import app.sill.android.TAG
 import app.sill.android.TestHooks
 import android.os.SystemClock
@@ -145,6 +158,8 @@ internal class StreamControls(
     val setDrawerQuery: (String) -> Unit,
     /** The drawer is open over the laptop posture: the deck types into its search field. */
     val drawerDeckTyping: Boolean,
+    /** The slow link's line while it shows (LinkLine), already in words; null when it does not. */
+    val linkLine: String?,
 ) {
     /** A bar button's panel: opened, or closed when it is the one open. */
     fun toggle(p: Panel) = openPanel(if (panel == p) null else p)
@@ -340,6 +355,21 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
     // The kind of arrangement last shown in this session: a different one next comes after a fold or a turn.
     var shownKind by remember { mutableStateOf<Any?>(null) }
     var origin by remember { mutableStateOf(Offset.Zero) }
+    // The slow link's line over time: shows at once, lingers 2 s, announced once a spell (iOS's LinkLine).
+    val linkWords = remember { LinkLine<StreamLine>() }
+    var linkTick by remember { mutableIntStateOf(0) }
+    val host = stream.settings.host
+    val linkAllowed = panel == null
+    LaunchedEffect(host, linkAllowed, linkTick) {
+        val now = SystemClock.uptimeMillis() / 1000.0
+        val say = linkWords.update(LinkCopy.streamLine(host?.link, host?.away), linkAllowed, now)
+        if (say != null) view.announceForAccessibility(linkSentence(view.context, say, stream.macName))
+        linkWords.recheckAt?.let { at ->
+            delay(((at - SystemClock.uptimeMillis() / 1000.0) * 1000).toLong().coerceAtLeast(0) + 1)
+            linkTick++
+        }
+    }
+    val linkLine = linkWords.text.takeIf { linkWords.visible }?.let { linkSentence(view.context, it, stream.macName) }
     val controls = StreamControls(
         panel = panel,
         openPanel = { openPanel(it) },
@@ -384,6 +414,7 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
         drawerQuery = drawerQuery,
         setDrawerQuery = { drawerQuery = it },
         drawerDeckTyping = deckTyping,
+        linkLine = linkLine,
     )
     val fold = rememberFoldInfo()
     LaunchedEffect(fold) { fold?.let { Log.i(TAG, "fold: $it") } }
@@ -482,7 +513,7 @@ private fun SessionPicture(decoder: HevcDecoder, pane: FrameMapping.Rect) {
  * 16:10 pane, the rest under the landscape bar, a split's top).
  */
 @Composable
-internal fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, onPane: (FrameMapping.Rect) -> Unit, modifier: Modifier, touch: Boolean = true) {
+internal fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, onPane: (FrameMapping.Rect) -> Unit, modifier: Modifier, touch: Boolean = true, linkLine: String? = null) {
     val density = LocalDensity.current
     val videoSize by decoder.size.collectAsStateWithLifecycle()
     var panel by remember { mutableStateOf(IntSize.Zero) }
@@ -536,7 +567,13 @@ internal fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecode
         }
         PointerSprite(client, fitted, Modifier.matchParentSize())
         DecoderNotice(decoder, stream, client, Modifier.align(Alignment.Center))
-        stream.reconnectLine?.let { Text(it, color = Color.White, modifier = Modifier.align(Alignment.Center)) }
+        // Reconnecting: the last frame stays, under a translucent dim (not a solid fill: the SurfaceView shows through).
+        val reconnect = stream.reconnectLine
+        val reduce = rememberReduceMotion()
+        val dim by animateFloatAsState(if (reconnect != null) 1f else 0f, sillTween(SillMotion.PANEL_IN, LinearEasing, reduce), label = "streamDim")
+        if (dim > 0f) Box(Modifier.matchParentSize().background(LocalDeckColors.current.streamDim.copy(alpha = LocalDeckColors.current.streamDim.alpha * dim)))
+        val pillText = reconnect ?: linkLine
+        if (pillText != null) StatusPill(pillText, waiting = reconnect != null, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp, start = 16.dp, end = 16.dp))
     }
 }
 
@@ -597,4 +634,10 @@ private fun Immersive() {
         controller?.hide(WindowInsetsCompat.Type.systemBars())
         onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
     }
+}
+
+/** The stream screen's slow-link line in words (res/values/strings.xml). */
+internal fun linkSentence(context: android.content.Context, line: StreamLine, macName: String): String = when (line) {
+    is StreamLine.CantKeepUp -> context.getString(R.string.link_cant_keep_up, line.quality)
+    StreamLine.TooSlow -> context.getString(R.string.link_too_slow, macName)
 }

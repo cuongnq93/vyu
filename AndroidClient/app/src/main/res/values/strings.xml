@@ -59,6 +59,8 @@
     <string name="row_needs_update">Update Sill on the Mac</string>
     <string name="row_saved">Saved</string>
     <string name="status_needs_update">Update Sill on %1$s to connect from this device.</string>
+    <string name="link_cant_keep_up">The link can’t keep up with %1$s. Lower it in Settings.</string>
+    <string name="link_too_slow">The link to %1$s can’t keep up.</string>
     <string name="reconnect_line">Reconnecting to %1$s…</string>
     <string name="reconnect_quiet">%1$s isn’t answering. It may be asleep. Sill keeps trying.</string>
     <string name="reconnect_stopped">Stopped trying to reach %1$s. Connect again to try.</string>

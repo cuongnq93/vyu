@@ -91,7 +91,7 @@ internal fun PhonePortraitScreen(stream: StreamUi, client: StreamClient, decoder
         val dim = aa.open
 
         // In reading order, which is also top to bottom: the picture, then the deck's parts.
-        Picture(stream, client, decoder, controls.onPane, Modifier.at(layout.picture))
+        Picture(stream, client, decoder, controls.onPane, Modifier.at(layout.picture), linkLine = controls.linkLine)
 
         // The controls, over the black below the picture; they fade in after a fold or a turn, the picture never does.
         Box(Modifier.fillMaxSize().then(rememberControlsFade(fadeInControls)), contentAlignment = AbsoluteAlignment.TopLeft) {
