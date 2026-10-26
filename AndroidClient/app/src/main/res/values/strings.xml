@@ -119,26 +119,18 @@
     <string name="key_state_locked">locked</string>
     <string name="key_state_on">on</string>
     <string name="key_state_off">off</string>
-    <string name="key_esc">esc</string>
-    <string name="key_tab">tab</string>
-    <string name="key_ctrl">ctrl</string>
-    <string name="key_opt">opt</string>
-    <string name="key_cmd">cmd</string>
-    <string name="key_shift">shift</string>
-    <string name="key_left">←</string>
-    <string name="key_down">↓</string>
-    <string name="key_up">↑</string>
-    <string name="key_right">→</string>
+    <string name="key_esc" translatable="false">esc</string>
+    <string name="key_tab" translatable="false">tab</string>
+    <string name="key_ctrl" translatable="false">ctrl</string>
+    <string name="key_opt" translatable="false">opt</string>
+    <string name="key_cmd" translatable="false">cmd</string>
+    <string name="key_shift" translatable="false">shift</string>
     <string name="key_escape_label">Escape</string>
     <string name="key_tab_label">Tab</string>
     <string name="key_control_label">Control</string>
     <string name="key_option_label">Option</string>
     <string name="key_command_label">Command</string>
     <string name="key_shift_label">Shift</string>
-    <string name="key_left_label">Left arrow</string>
-    <string name="key_down_label">Down arrow</string>
-    <string name="key_up_label">Up arrow</string>
-    <string name="key_right_label">Right arrow</string>
     <string name="key_latched">%1$s, held. Tap to release.</string>
     <string name="key_latch">%1$s, hold for the next key</string>
     <string name="key_keyboard_show">Show the keyboard</string>

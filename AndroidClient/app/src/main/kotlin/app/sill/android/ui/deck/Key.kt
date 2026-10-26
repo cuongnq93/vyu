@@ -63,9 +63,12 @@ fun KeyGlyph.drawable(): Int = when (this) {
  * One key of the Mac keyboard at the size its Modifier gives it (design/android/components/Key.md,
  * ModifierKey.md; numbers from preview.css .sl-key*). No semantics: MacKeyboardView names each key.
  * [mod] is the latch state of a modifier key (OFF for any other); [capsOn] lights caps lock's LED.
+ * [compact]: a SPECIAL or MODIFIER key in a narrow cell (the cover's key row, 57 dp at 411 dp wide,
+ * where "control" and "command" at key-word size clip): the symbol centred over a [shortWord]
+ * ("ctrl", "cmd") instead of the symbol at a corner and the full word at the other.
  */
 @Composable
-fun KeyFace(key: MacKey, pressed: Boolean, mod: ModState, capsOn: Boolean, modifier: Modifier = Modifier) {
+fun KeyFace(key: MacKey, pressed: Boolean, mod: ModState, capsOn: Boolean, modifier: Modifier = Modifier, compact: Boolean = false, shortWord: String? = null) {
     val deck = LocalDeckColors.current
     val reduce = rememberReduceMotion()
     val latched = mod != ModState.OFF
@@ -104,7 +107,15 @@ fun KeyFace(key: MacKey, pressed: Boolean, mod: ModState, capsOn: Boolean, modif
                     Text(key.upper.orEmpty(), color = word.takeUnless { latched } ?: label, style = deckText(DeckType.keyLegend), textAlign = TextAlign.Center)
                     Text(key.label, color = label, style = deckText(DeckType.keyLegend), textAlign = TextAlign.Center)
                 }
-                KeyKind.SPECIAL, KeyKind.MODIFIER, KeyKind.CAPS_LOCK -> {
+                KeyKind.SPECIAL, KeyKind.MODIFIER, KeyKind.CAPS_LOCK -> if (compact) {
+                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                        key.glyph?.let { g -> Glyph(g.drawable(), label, 16.dp) }
+                        Text(shortWord ?: key.label, color = word, style = deckText(DeckType.keyWord), maxLines = 1, softWrap = false)
+                    }
+                    if (mod == ModState.LOCKED) {
+                        Box(Modifier.align(Alignment.TopCenter).absolutePadding(top = 3.dp).size(12.dp, 2.dp).background(deck.onDeckModLatched, RoundedCornerShape(1.dp)))
+                    }
+                } else {
                     key.glyph?.let { g ->
                         Glyph(
                             g.drawable(), label, 14.dp,

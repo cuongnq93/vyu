@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -133,7 +134,8 @@ private val BAR_HEIGHT = 40.dp
  * One button of the Sill bar (design/android/components/SillBar.md; preview.css .sl-bitem): 32 dp
  * tall, at least 48 wide unless [modifier] fixes a width, a glyph and/or a word. [open]: the thing
  * it opens is showing. [dim]: faded and untouchable while Aa is open. [horizontalPadding]: 8 dp;
- * the F-key row, which divides what is left, takes none.
+ * the F-key row, which divides what is left, takes none. [stacked]: the label under the glyph, the
+ * face filling the height [modifier] gives it (the cover's row 1, whose cells are 50 dp tall).
  */
 @Composable
 fun DeckBarButton(
@@ -145,10 +147,11 @@ fun DeckBarButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 8.dp,
+    stacked: Boolean = false,
 ) {
     val view = LocalView.current
     BarButtonFace(
-        glyph, label, open, dim, horizontalPadding,
+        glyph, label, open, dim, horizontalPadding, stacked,
         modifier.semantics { this.contentDescription = contentDescription; role = Role.Button }
             .then(if (dim) Modifier else Modifier.clickable(role = Role.Button) { view.haptic(Haptic.KEY); onClick() }),
     )
@@ -162,18 +165,32 @@ private fun BarButtonFace(
     open: Boolean,
     dim: Boolean,
     horizontalPadding: Dp,
+    stacked: Boolean,
     modifier: Modifier,
 ) {
     val deck = LocalDeckColors.current
     val reduce = rememberReduceMotion()
     val alpha by animateFloatAsState(if (dim) 0.38f else 1f, sillTween(SillMotion.AA, SillMotion.Emphasized, reduce), label = "dim")
     val ink = if (open) deck.onDeckModLatched else deck.deckKeyLabel
+    val face = if (open) deck.deckModLatched else deck.deckKey
+    val edge = if (open) deck.deckModLatched else deck.deckKeyEdge
+    if (stacked) {
+        Column(
+            Modifier.then(modifier).alpha(alpha).background(face, ButtonShape).border(1.dp, edge, ButtonShape).padding(horizontal = horizontalPadding),
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (glyph != null) Glyph(glyph, ink, 20.dp)
+            if (label != null) Text(label, color = ink, style = deckText(DeckType.keyFn), maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
+        }
+        return
+    }
     Row(
         Modifier.then(modifier).alpha(alpha).height(BAR_HEIGHT).widthIn(min = 48.dp)
             // The touch area spans the whole 40 dp bar; the painted face is the design's 32 dp, centred in it.
             .padding(vertical = 4.dp)
-            .background(if (open) deck.deckModLatched else deck.deckKey, ButtonShape)
-            .border(1.dp, if (open) deck.deckModLatched else deck.deckKeyEdge, ButtonShape)
+            .background(face, ButtonShape)
+            .border(1.dp, edge, ButtonShape)
             .padding(horizontal = horizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
@@ -408,7 +425,7 @@ fun rememberAaState(scale: Double?, hookRuler: Boolean): AaState {
  * the window and restart the stream), and a press that moved nowhere changes nothing.
  */
 @Composable
-fun AaButton(scale: Double?, state: AaState, onScale: (Double) -> Unit, modifier: Modifier = Modifier) {
+fun AaButton(scale: Double?, state: AaState, onScale: (Double) -> Unit, modifier: Modifier = Modifier, stacked: Boolean = false) {
     val view = LocalView.current
     val last = TextScale.DETENTS.size - 1
     val index = TextScale.index(scale)
@@ -418,7 +435,7 @@ fun AaButton(scale: Double?, state: AaState, onScale: (Double) -> Unit, modifier
     val description = stringResource(R.string.text_scale)
     Box(modifier, propagateMinConstraints = true) {
         Box(Modifier.clearAndSetSemantics {}, propagateMinConstraints = true) {
-            BarButtonFace(R.drawable.glyph_aa, TextScale.label(scale), state.open, false, 8.dp, Modifier)
+            BarButtonFace(R.drawable.glyph_aa, TextScale.label(scale), state.open, false, 8.dp, stacked, Modifier.then(if (stacked) Modifier.fillMaxSize() else Modifier))
         }
         Box(
             Modifier.matchParentSize()

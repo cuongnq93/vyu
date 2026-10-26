@@ -8,20 +8,15 @@ import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,7 +32,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -46,8 +40,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -83,10 +75,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-
-/** iOS's Palette: a bar button, and one whose thing is showing. */
-private val CONTROL = Color(0xFF23262C)
-private val CONTROL_OPEN = Color(0xFF2C3550)
 
 /** TEST ONLY: how long after the Mac's first window list the sillOpen hook acts. */
 private const val OPEN_HOOK_DELAY_MS = 1_500L
@@ -307,6 +295,8 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
     // The arrangement's picture pane in the window's pixels, and this screen's origin there: null until
     // the first arrangement lays its pane out, then the last one's, kept while a turn swaps arrangements.
     var pane by remember { mutableStateOf<FrameMapping.Rect?>(null) }
+    // The kind of arrangement last shown in this session: a different one next comes after a fold or a turn.
+    var shownKind by remember { mutableStateOf<Any?>(null) }
     var origin by remember { mutableStateOf(Offset.Zero) }
     val controls = StreamControls(
         panel = panel,
@@ -360,6 +350,10 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
             // (the Mac keyboard) when it is up, but no trackpad. The device draws its own pointer only
             // where it has a trackpad (PointerPresence), and a latch left from another arrangement goes
             // where there are no keys: unseen, it would turn the next character typed into a shortcut.
+            val kind: Any = layout::class
+            // The cover's controls fade in when this arrangement follows another (Task 13); a session's first does not.
+            val fadeIn = shownKind != null && shownKind != kind
+            LaunchedEffect(kind) { shownKind = kind }
             val barOnly = layout is StreamLayout.CoverLandscape
             val noTrackpad = barOnly || layout is StreamLayout.Book
             SideEffect { inBook = layout is StreamLayout.Book }
@@ -371,8 +365,8 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
             when (layout) {
                 is StreamLayout.Laptop -> LaptopScreen(stream, client, decoder, controls, layout)
                 is StreamLayout.Book -> BookScreen(stream, client, decoder, controls, layout)
-                StreamLayout.CoverPortrait -> PhonePortraitScreen(stream, client, decoder, controls)
-                StreamLayout.CoverLandscape -> LandscapeLayout(stream, client, decoder, compact = true, controls, band = null)
+                StreamLayout.CoverPortrait -> PhonePortraitScreen(stream, client, decoder, controls, fadeIn)
+                StreamLayout.CoverLandscape -> LandscapeLayout(stream, client, decoder, controls, fadeIn)
             }
         }
         // The keyboard's sink: 1 dp, focused from the start, so a hardware keyboard reaches the Mac with
@@ -488,26 +482,6 @@ internal fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecode
         PointerSprite(client, fitted, Modifier.matchParentSize())
         DecoderNotice(decoder, stream, client, Modifier.align(Alignment.Center))
         stream.reconnectLine?.let { Text(it, color = Color.White, modifier = Modifier.align(Alignment.Center)) }
-    }
-}
-
-/**
- * A bar button (spec §11; Apps, Aa, Keyboard, Desktop, Settings): its label, lit while what it opens
- * shows; at least 48 dp tall, filling a size its [modifier] gives (a phone's row 1). Task 4's
- * signature: [onClick] comes last, so a call can pass it as a trailing lambda.
- */
-@Composable
-internal fun BarButton(label: String, open: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier.heightIn(min = 48.dp).clip(shape).background(if (open) CONTROL_OPEN else CONTROL)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label, color = if (open) MaterialTheme.colorScheme.primary else Color.White,
-            style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
