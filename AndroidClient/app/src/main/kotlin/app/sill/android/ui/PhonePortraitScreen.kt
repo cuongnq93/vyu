@@ -59,7 +59,7 @@ internal fun PhonePortraitScreen(stream: StreamUi, client: StreamClient, decoder
         fun button(which: PhonePortraitLayout.Button) = Modifier.at(layout.buttons[which.ordinal])
 
         // In reading order, which is also top to bottom: the picture, row 1, the strip, the keys, the trackpad.
-        Picture(stream, client, decoder, Modifier.at(layout.picture))
+        Picture(stream, client, decoder, controls.onPane, Modifier.at(layout.picture))
         BarButton(
             stringResource(R.string.apps), open = controls.panel == Panel.APPS, onClick = { controls.toggle(Panel.APPS) },
             modifier = button(PhonePortraitLayout.Button.APPS),

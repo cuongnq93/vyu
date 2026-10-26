@@ -15,6 +15,9 @@ import android.content.Intent
  *   --es sillLayout NAME             draw this stream arrangement whatever the size: landscape, phone, halves,
  *                                    or tabletop (a stand-in hinge 24 dp tall across the middle)
  *   --es sillOrient portrait|landscape   hold the activity in this orientation (the arrangements' photographs)
+ *   --ei sillTurnAfterMs N           N ms after the session's first window list, turn the activity (portrait ↔ landscape)
+ *   --es sillLayoutAfter NAME        mid-session, draw this arrangement instead of sillLayout's (a fold or an unfold
+ *   --ei sillLayoutAfterMs N           without a turn), N ms (4000 by default) after the session's first window list
  *   --ei sillDecoderMaxWidth N       no decoder starts a picture wider than N px (the decoder's notice, with the test pattern)
  */
 data class TestHooks(
@@ -29,6 +32,11 @@ data class TestHooks(
     val decoderMaxWidth: Int? = null,
     val layout: String? = null,
     val orient: String? = null,
+    /** A turn mid-session: the stream screen's picture must survive it (one SurfaceView for the session). */
+    val turnAfterMs: Long? = null,
+    /** A change of arrangement mid-session without a turn (a fold or an unfold), [layoutAfterMs] after the first window list. */
+    val layoutAfter: String? = null,
+    val layoutAfterMs: Long = 4_000L,
 ) {
     companion object {
         fun from(intent: Intent?): TestHooks {
@@ -44,6 +52,9 @@ data class TestHooks(
                 layout = intent.getStringExtra("sillLayout"),
                 orient = intent.getStringExtra("sillOrient"),
                 decoderMaxWidth = if (intent.hasExtra("sillDecoderMaxWidth")) intent.getIntExtra("sillDecoderMaxWidth", 0) else null,
+                turnAfterMs = if (intent.hasExtra("sillTurnAfterMs")) intent.getIntExtra("sillTurnAfterMs", 0).toLong() else null,
+                layoutAfter = intent.getStringExtra("sillLayoutAfter"),
+                layoutAfterMs = intent.getIntExtra("sillLayoutAfterMs", 4_000).toLong(),
             )
         }
     }

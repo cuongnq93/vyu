@@ -71,7 +71,7 @@ private fun SplitScreen(stream: StreamUi, client: StreamClient, decoder: HevcDec
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .padding(PANE_INSET),
             ) {
-                Picture(stream, client, decoder, Modifier.fillMaxSize())
+                Picture(stream, client, decoder, controls.onPane, Modifier.fillMaxSize())
                 if (controls.panel != null) PanelScrim(Modifier.matchParentSize(), closePanel)
             }
             // The hinge's band (none in Halves): nothing is drawn or touched on it.

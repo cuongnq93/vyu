@@ -73,7 +73,7 @@ internal fun LandscapeLayout(
             },
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            Picture(stream, client, decoder, Modifier.fillMaxSize())
+            Picture(stream, client, decoder, controls.onPane, Modifier.fillMaxSize())
             if (controls.panel != null) PanelScrim(Modifier.matchParentSize()) { controls.openPanel(null) }
             when (controls.panel) {
                 Panel.APPS -> AppDrawer(

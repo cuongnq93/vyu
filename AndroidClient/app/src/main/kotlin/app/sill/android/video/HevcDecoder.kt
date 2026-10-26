@@ -92,8 +92,10 @@ class HevcDecoder : VideoSink {
     }
 
     /**
-     * A SurfaceView's surface was destroyed: let go of it only while it is still the one drawn on.
-     * Another arrangement's view (a turn, a fold) can hand over its surface before the old view's goes.
+     * A SurfaceView's surface was destroyed (the stream screen went: the session ended, the app went to
+     * the background): the codec goes with it, but only while it is still the one drawn on, so a Surface
+     * that goes late never takes the codec off one handed over since. A turn or a fold destroys nothing:
+     * the session's one SurfaceView only moves (VideoSurface).
      */
     fun surfaceGone(s: Surface) {
         if (s !== surface) return

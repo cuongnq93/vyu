@@ -62,8 +62,8 @@ test `SillHost --synthetic --pairing` on this Mac through `adb reverse`: pairing
 session, the picture, touch and typing (the host logs each event and posts none), the background and
 back, the host restarting, and the rows when the device shares this Mac's Wi-Fi; then the Settings
 panel and a change the Mac takes, the Apps drawer and a window's buttons, Aa, the Mac's pointer, a
-latched ⌘ on the key row and the trackpad, and a photograph of each arrangement (phone, landscape,
-halves, tabletop). Screenshots go to `build/device-check/`. It never touches Sill.app. A normal
+latched ⌘ on the key row and the trackpad, a photograph of each arrangement (phone, landscape,
+halves, tabletop), and a turn and a fold mid-session that keep the picture and its decoder. Screenshots go to `build/device-check/`. It never touches Sill.app. A normal
 build ignores every test extra.
 
 The test host acts for real on a window picked, a window's buttons and an app's launch (it lists
@@ -91,7 +91,10 @@ The TEST ONLY launch extras: `sillConnect`, `sillCode`, `sillServiceType`, `sill
 thumbnail's buttons or the Aa ruler, 1.5 s after the first window list); `sillDecoderMaxWidth N` (no
 decoder takes a picture wider than N px: the decoder's notice with the test pattern); `sillLayout
 landscape|phone|halves|tabletop` (an arrangement whatever the size; `tabletop` stands a hinge 24 dp
-tall across the middle); `sillOrient portrait|landscape`; `sillHoldCommands true`.
+tall across the middle); `sillOrient portrait|landscape`; `sillTurnAfterMs N` (N ms after the first
+window list, the activity turns, portrait ↔ landscape); `sillLayoutAfter NAME` with `sillLayoutAfterMs
+N` (4000 by default: then the arrangement changes to NAME without a turn, a fold); `sillHoldCommands
+true`.
 
 The app logs with the tag `Sill` (`adb logcat -s Sill:I`); a line never holds a pairing code, a proof
 or a key.

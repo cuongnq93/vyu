@@ -8,9 +8,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.sill.android.video.HevcDecoder
 
 /**
- * The SurfaceView the decoder draws on; its Surface goes to [decoder] as it comes and goes. Another
- * arrangement's view can hand over its own Surface before this one's goes (a turn, a fold), so a
- * Surface that goes is let go only while it is still the decoder's (HevcDecoder.surfaceGone).
+ * The SurfaceView the decoder draws on, one for the whole session (StreamScreen's, under every
+ * arrangement); its Surface goes to [decoder] as it comes and goes. A turn or a fold only moves and
+ * resizes the view: surfaceChanged hands over the same Surface, which HevcDecoder.setSurface keeps
+ * without touching the codec, so its last frame stays on screen. The Surface goes only with the stream
+ * screen (the session ended, the app in the background), and then the codec goes with it
+ * (HevcDecoder.surfaceGone).
  */
 @Composable
 fun VideoSurface(decoder: HevcDecoder, modifier: Modifier = Modifier) {

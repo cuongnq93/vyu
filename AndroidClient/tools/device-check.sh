@@ -128,6 +128,41 @@ tap_at() { adb shell input tap "${1%,*}" "${1#*,}"; }
 # count FILE PATTERN: how many lines of FILE hold PATTERN.
 count() { grep -c -- "$2" "$1" || true; }
 
+# picture_lit NAME: the screen (saved as NAME.png beside the others) shows a picture where the app last
+# logged it, not black: the mean brightness of a grid of points inside it, read from a raw screencap.
+picture_lit() {
+    local px py pw ph
+    read -r px py pw ph <<< "$(applog | grep -o 'stream: picture on screen at [0-9]*,[0-9]* [0-9]*x[0-9]*' | tail -1 | sed 's/.* at //; s/[,x]/ /g')"
+    [ -n "${ph:-}" ] || { echo "FAIL: the app logged no picture position"; exit 1; }
+    adb exec-out screencap > "$work/screen.raw"
+    shot "$1"
+    python3 -I - "$work/screen.raw" "$px" "$py" "$pw" "$ph" <<'PY' || { echo "FAIL: the picture is black after the change (at $px,$py ${pw}x$ph)"; exit 1; }
+import struct, sys
+raw = open(sys.argv[1], "rb").read()
+w, h = struct.unpack("<II", raw[:8])
+head = len(raw) - w * h * 4  # 12 bytes, or 16 with the colour space (Android 9 and later)
+x0, y0, pw, ph = (int(v) for v in sys.argv[2:6])
+levels = []
+for i in range(1, 10):
+    for j in range(1, 10):
+        x, y = x0 + pw * i // 10, y0 + ph * j // 10
+        if 0 <= x < w and 0 <= y < h:
+            r, g, b = raw[head + (y * w + x) * 4: head + (y * w + x) * 4 + 3]
+            levels.append((r + g + b) / 3)
+mean = sum(levels) / max(len(levels), 1)
+print(f"  ok: the picture shows (mean level {mean:.0f} of 255 over {len(levels)} points)" if mean > 20 else f"  mean level {mean:.0f}")
+sys.exit(0 if mean > 20 else 1)
+PY
+}
+
+# one_codec WHAT: the app configured its decoder once since the launch: WHAT kept the codec running.
+one_codec() {
+    local n
+    n="$(applog | grep -c 'video: configured' || true)"
+    [ "$n" -eq 1 ] || { echo "FAIL: $1 configured the decoder again ($n configurations)"; applog | grep 'video: configured'; exit 1; }
+    echo "  ok: $1 kept the decoder (one configuration)"
+}
+
 echo "1. Pairing by address, then the session"
 start_host home
 reverse "$home_port"
@@ -321,5 +356,18 @@ shot 13-halves
 relaunch --es sillOrient portrait --es sillLayout tabletop
 wait_log "layout: Tabletop" 5
 shot 13-tabletop
+echo "   A turn mid-session, then a fold: the picture stays (one SurfaceView for the session)"
+relaunch --es sillOrient portrait --ei sillTurnAfterMs 4000
+wait_log "hook: turn to landscape" 10
+wait_log "layout: LandscapeBar(compact=true)" 5
+sleep 1.5
+one_codec "the turn"
+picture_lit 13-turned
+relaunch --es sillOrient portrait --es sillLayout tabletop --es sillLayoutAfter halves --ei sillLayoutAfterMs 4000
+wait_log "hook: layout to halves" 10
+wait_log "layout: Halves" 5
+sleep 1.5
+one_codec "the fold"
+picture_lit 13-folded
 adb shell am force-stop "$app"
 echo "All device checks passed."

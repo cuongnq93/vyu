@@ -1,9 +1,12 @@
 package app.sill.android.ui
 
 import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -95,6 +98,11 @@ internal class StreamControls(
     val setLatched: (Long) -> Unit,
     /** TEST ONLY (sillOpen): what the hook opened that a control opens by itself, "lights" or "aa"; null without it. */
     val hookOpened: String?,
+    /**
+     * Where the arrangement's picture pane is, in the window's pixels: the session's one SurfaceView
+     * (StreamScreen's, under every arrangement) is fitted into it, so a turn or a fold only moves it.
+     */
+    val onPane: (FrameMapping.Rect) -> Unit,
 ) {
     /** A bar button's panel: opened, or closed when it is the one open. */
     fun toggle(p: Panel) = openPanel(if (panel == p) null else p)
@@ -108,8 +116,10 @@ internal class StreamControls(
 
 /**
  * The stream screen (spec §11): StreamLayout picks the arrangement from the window's size and the
- * fold across it, and each arrangement draws the same parts. The keyboard's sink sits outside them,
- * so a turn keeps the keyboard and the keys held. Back closes a panel, else disconnects.
+ * fold across it, and each arrangement draws the same parts. The picture's SurfaceView and the
+ * keyboard's sink sit outside them: a turn or a fold keeps the decoder on the same Surface (its last
+ * frame stays on screen, a still window included: the Mac sends no keyframe for a new viewport), the
+ * keyboard and the keys held. Back closes a panel, else disconnects.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -166,6 +176,27 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
             "lights", "aa" -> { hookOpened = what }
         }
     }
+    // TEST ONLY (sillLayout, sillLayoutAfter): the arrangement the hooks force, which may change mid-session (a fold).
+    var forced by remember { mutableStateOf(hooks.layout) }
+    val activity = LocalActivity.current
+    AfterWindowList(hooks.turnAfterMs, stream) {
+        val a = activity ?: return@AfterWindowList
+        val portrait = when (a.requestedOrientation) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT -> true
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE -> false
+            else -> a.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        }
+        Log.i(TAG, "hook: turn to ${if (portrait) "landscape" else "portrait"}")
+        a.requestedOrientation = if (portrait) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
+    AfterWindowList(hooks.layoutAfter?.let { hooks.layoutAfterMs }, stream) {
+        Log.i(TAG, "hook: layout to ${hooks.layoutAfter}")
+        forced = hooks.layoutAfter
+    }
+    // The arrangement's picture pane in the window's pixels, and this screen's origin there: null until
+    // the first arrangement lays its pane out, then the last one's, kept while a turn swaps arrangements.
+    var pane by remember { mutableStateOf<FrameMapping.Rect?>(null) }
+    var origin by remember { mutableStateOf(Offset.Zero) }
     val controls = StreamControls(
         panel = panel,
         openPanel = { openPanel(it) },
@@ -174,14 +205,18 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
         latched = latched,
         setLatched = { latched = it },
         hookOpened = hookOpened,
+        onPane = { pane = it },
     )
     val fold = rememberFoldInfo()
     LaunchedEffect(fold) { fold?.let { Log.i(TAG, "fold: $it") } }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(Color.Black).onGloballyPositioned { origin = it.positionInWindow() }) {
+        // First, so under everything: the SurfaceView punches through what is drawn before it, and an
+        // arrangement drawn after it paints no background over its pane.
+        pane?.let { SessionPicture(decoder, FrameMapping.Rect(it.left - origin.x, it.top - origin.y, it.width, it.height)) }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val widthDp = maxWidth.value
             val heightDp = maxHeight.value
-            val layout = forcedLayout(hooks.layout, widthDp, heightDp) ?: StreamLayout.choose(widthDp, heightDp, fold)
+            val layout = forcedLayout(forced, widthDp, heightDp) ?: StreamLayout.choose(widthDp, heightDp, fold)
             // The device draws its own pointer only where it has a trackpad (PointerPresence).
             val drawsOwnPointer = layout !is StreamLayout.LandscapeBar
             LaunchedEffect(drawsOwnPointer) { client.setPortraitPointer(drawsOwnPointer) }
@@ -228,12 +263,34 @@ private fun forcedLayout(name: String?, widthDp: Float, heightDp: Float): Stream
 }
 
 /**
- * The picture fitted into its pane, touched directly (spec §10), with the Mac's pointer over it,
- * the decoder's notice and the reconnect line; the pane's size, in dp, is the session's viewport
- * (a phone's 16:10 pane, the rest under the landscape bar, a split's top).
+ * The session's one SurfaceView, the decoder's (VideoSurface), fitted into [pane] (in this screen's
+ * pixels) by the picture's size; before the size is known it fills the pane, so the decoder has a
+ * Surface when the first keyframe comes. A turn or a fold moves and resizes it: the same Surface
+ * (HevcDecoder.setSurface's fast path), the codec running, its last frame scaled to the new size.
  */
 @Composable
-internal fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, modifier: Modifier) {
+private fun SessionPicture(decoder: HevcDecoder, pane: FrameMapping.Rect) {
+    val density = LocalDensity.current
+    val videoSize by decoder.size.collectAsStateWithLifecycle()
+    val fitted = videoSize?.let { FrameMapping.fit(pane.width, pane.height, it.width, it.height) }
+    val rect = fitted?.let { FrameMapping.Rect(pane.left + it.left, pane.top + it.top, it.width, it.height) } ?: pane
+    VideoSurface(
+        decoder,
+        Modifier
+            .offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }
+            .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() }),
+    )
+}
+
+/**
+ * The picture's pane in an arrangement, touched directly (spec §10), with the Mac's pointer over the
+ * picture, the decoder's notice and the reconnect line. The picture itself is StreamScreen's
+ * SurfaceView, fitted into this pane, which [onPane] reports in the window's pixels; the pane draws no
+ * background, so the picture shows through it. Its size, in dp, is the session's viewport (a phone's
+ * 16:10 pane, the rest under the landscape bar, a split's top).
+ */
+@Composable
+internal fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, onPane: (FrameMapping.Rect) -> Unit, modifier: Modifier) {
     val density = LocalDensity.current
     val videoSize by decoder.size.collectAsStateWithLifecycle()
     var panel by remember { mutableStateOf(IntSize.Zero) }
@@ -250,31 +307,24 @@ internal fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecode
                 panel = size
                 client.viewport(size.width / density.density.toDouble(), size.height / density.density.toDouble())
             }
-            .onGloballyPositioned { origin = it.positionInWindow() },
-    ) {
-        if (panel.width > 0 && panel.height > 0) {
-            val v = videoSize
-            val fitted = v?.let { FrameMapping.fit(panel.width.toFloat(), panel.height.toFloat(), it.width, it.height) }
-            // Before the size is known the Surface fills the panel, so the decoder has it when the first keyframe comes.
-            val rect = fitted ?: FrameMapping.Rect(0f, 0f, panel.width.toFloat(), panel.height.toFloat())
-            VideoSurface(
-                decoder,
-                Modifier
-                    .offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }
-                    .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() }),
-            )
-            if (fitted != null) {
-                LaunchedEffect(fitted, origin) {
-                    Log.i(
-                        TAG,
-                        "stream: picture on screen at ${(origin.x + fitted.left).roundToInt()},${(origin.y + fitted.top).roundToInt()} " +
-                            "${fitted.width.roundToInt()}x${fitted.height.roundToInt()} px",
-                    )
+            .onGloballyPositioned {
+                origin = it.positionInWindow()
+                if (it.size.width > 0 && it.size.height > 0) {
+                    onPane(FrameMapping.Rect(origin.x, origin.y, it.size.width.toFloat(), it.size.height.toFloat()))
                 }
+            },
+    ) {
+        val fitted = videoSize?.let { FrameMapping.fit(panel.width.toFloat(), panel.height.toFloat(), it.width, it.height) }
+        if (fitted != null) {
+            LaunchedEffect(fitted, origin) {
+                Log.i(
+                    TAG,
+                    "stream: picture on screen at ${(origin.x + fitted.left).roundToInt()},${(origin.y + fitted.top).roundToInt()} " +
+                        "${fitted.width.roundToInt()}x${fitted.height.roundToInt()} px",
+                )
             }
         }
-        val touchRect = videoSize?.let { FrameMapping.fit(panel.width.toFloat(), panel.height.toFloat(), it.width, it.height) }
-        SideEffect { sender.rect = touchRect }
+        SideEffect { sender.rect = fitted }
         Box(
             Modifier.matchParentSize().macTouch(sender) {
                 if (coastJob?.isActive != true) {
@@ -289,7 +339,7 @@ internal fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecode
                 }
             },
         )
-        PointerSprite(client, touchRect, Modifier.matchParentSize())
+        PointerSprite(client, fitted, Modifier.matchParentSize())
         DecoderNotice(decoder, stream, client, Modifier.align(Alignment.Center))
         stream.reconnectLine?.let { Text(it, color = Color.White, modifier = Modifier.align(Alignment.Center)) }
     }
@@ -342,6 +392,22 @@ internal fun OpenHook(open: String?, stream: StreamUi, apply: (String) -> Unit) 
         delay(OPEN_HOOK_DELAY_MS)
         Log.i(TAG, "hook: open $what")
         act(what)
+    }
+}
+
+/**
+ * TEST ONLY (Sill check's sillTurnAfterMs, sillLayoutAfter): [act] once per stream screen, [delayMs]
+ * after the session's window list is in, as [OpenHook]; nothing when [delayMs] is null.
+ */
+@Composable
+private fun AfterWindowList(delayMs: Long?, stream: StreamUi, act: () -> Unit) {
+    val current by rememberUpdatedState(stream)
+    val action by rememberUpdatedState(act)
+    LaunchedEffect(Unit) {
+        val wait = delayMs ?: return@LaunchedEffect
+        snapshotFlow { current.reconnectLine == null }.first { it }
+        delay(wait)
+        action()
     }
 }
 
