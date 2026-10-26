@@ -109,6 +109,10 @@
     <string name="light_full_screen">Full Screen window</string>
     <string name="text_scale">Text size</string>
     <string name="text_scale_button">Aa %1$s</string>
+    <string name="key_state_latched">latched</string>
+    <string name="key_state_locked">locked</string>
+    <string name="key_state_on">on</string>
+    <string name="key_state_off">off</string>
     <string name="key_esc">esc</string>
     <string name="key_tab">tab</string>
     <string name="key_ctrl">ctrl</string>

@@ -66,6 +66,8 @@ object Palette {
     val deckModLatched = primary
     val onDeckModLatched = onPrimary
     val deckLedOn = Tone(0xFF13864A, 0xFF4CD889)
+    val keyRestShadow = Tone(0x2E000000, 0xB3000000)
+    val keyPressedShadow = Tone(0x33000000, 0x80000000)
     val deckLedOff = Tone(0xFFC6CACE, 0xFF45484E)
     val deckTrackpad = Tone(0xFFE4E6E9, 0xFF202226)
     val deckTrackpadEdge = Tone(0xFF6B7077, 0xFF6A6F77)

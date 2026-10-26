@@ -24,7 +24,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import android.os.SystemClock
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import app.sill.android.R
+import app.sill.android.input.MainScheduler
+import app.sill.android.ui.deck.KeyFace
+import app.sill.android.ui.deck.MacKeyboardView
+import app.sill.protocol.input.DeckKeys
+import app.sill.protocol.input.DeckTarget
+import app.sill.protocol.input.MacKeyboard
+import app.sill.protocol.input.ModState
+import app.sill.protocol.input.ModifierLatch
+import app.sill.protocol.layout.DeckGeometry
+import app.sill.protocol.model.KeyModifiers
 import app.sill.android.ui.theme.LocalDeckColors
 
 /**
@@ -38,6 +55,7 @@ fun Gallery() {
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        GallerySection("Keyboard") { KeyboardSection() }
         GallerySection("Glyphs") { GlyphSection() }
     }
 }
@@ -121,3 +139,45 @@ private val glyphs = listOf(
     R.drawable.ms_warning to "ms_warning",
     R.drawable.ms_wifi to "ms_wifi",
 )
+
+/** Keys at Fold8's size in every state, then the whole board (live, then with ⌘ locked and ⇧ latched). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun KeyboardSection() {
+    val deck = LocalDeckColors.current
+    Column(Modifier.fillMaxWidth().background(deck.deckSurface).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            fun key(id: String, w: Float, pressed: Boolean = false, mod: ModState = ModState.OFF, caps: Boolean = false) =
+                @Composable { KeyFace(MacKeyboard.key(id), pressed, mod, caps, Modifier.size(w.dp, 38.dp)) }
+            val keys = listOf(
+                key("q", 42.6f), key("1", 42.6f), key("tab", 65.9f), key("delete", 65.9f),
+                key("lcommand", 54.3f), key("lcommand", 54.3f, mod = ModState.LATCHED), key("lcommand", 54.3f, mod = ModState.LOCKED),
+                key("rcommand", 54.3f, mod = ModState.LOCKED), key("rcommand", 54.3f),
+                key("capslock", 65.9f), key("capslock", 65.9f, caps = true), key("fn", 42.6f),
+                key("q", 42.6f, pressed = true), key("lshift", 66f, pressed = true), key("left", 42.6f), key("space", 120f),
+            )
+            for (k in keys) k()
+            Column(Modifier.size(42.6.dp, 38.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                KeyFace(MacKeyboard.key("up"), false, ModState.OFF, false, Modifier.fillMaxWidth().height(17.dp))
+                KeyFace(MacKeyboard.key("down"), false, ModState.OFF, false, Modifier.fillMaxWidth().height(17.dp))
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val geometry = DeckGeometry(maxWidth.value, 466f)
+            val height = geometry.keys.bottom.dp
+            val live = remember { DeckKeys(MainScheduler, { SystemClock.uptimeMillis() }, {}).apply { target = DeckTarget.Mac { } } }
+            var latch by remember { mutableStateOf(ModifierLatch()) }
+            var caps by remember { mutableStateOf(false) }
+            remember(live) {
+                live.onLatch = { latch = it }
+                live.onCaps = { caps = it }
+            }
+            val fixed = remember { DeckKeys(MainScheduler, { SystemClock.uptimeMillis() }, {}).apply { target = DeckTarget.Mac { } } }
+            val preset = ModifierLatch(latched = KeyModifiers.SHIFT, locked = KeyModifiers.COMMAND)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                MacKeyboardView(geometry.placements, live, latch, caps, true, Modifier.fillMaxWidth().height(height))
+                MacKeyboardView(geometry.placements, fixed, preset, false, true, Modifier.fillMaxWidth().height(height))
+            }
+        }
+    }
+}
