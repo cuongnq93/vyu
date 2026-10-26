@@ -570,10 +570,10 @@ internal fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecode
         // Reconnecting: the last frame stays, under a translucent dim (not a solid fill: the SurfaceView shows through).
         val reconnect = stream.reconnectLine
         val reduce = rememberReduceMotion()
-        val dim by animateFloatAsState(if (reconnect != null) 1f else 0f, sillTween(SillMotion.PANEL_IN, LinearEasing, reduce), label = "streamDim")
+        val dim by animateFloatAsState(if (reconnect != null) 1f else 0f, sillTween(if (reconnect != null) SillMotion.PANEL_IN else SillMotion.PANEL_OUT, LinearEasing, reduce), label = "streamDim")
         if (dim > 0f) Box(Modifier.matchParentSize().background(LocalDeckColors.current.streamDim.copy(alpha = LocalDeckColors.current.streamDim.alpha * dim)))
         val pillText = reconnect ?: linkLine
-        if (pillText != null) StatusPill(pillText, waiting = reconnect != null, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp, start = 16.dp, end = 16.dp))
+        StatusPillHost(pillText, waiting = reconnect != null, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp, start = 16.dp, end = 16.dp))
     }
 }
 

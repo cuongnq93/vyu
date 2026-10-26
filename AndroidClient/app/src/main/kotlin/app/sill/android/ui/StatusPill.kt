@@ -19,6 +19,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -31,43 +35,51 @@ import app.sill.android.ui.theme.SillMotion
 import app.sill.android.ui.theme.rememberReduceMotion
 
 /**
- * design/android/components/StatusPill.md: the status over the picture, bottom centre. [waiting]: a
- * spinner (reconnecting); otherwise a warning glyph in tertiary (the link can't keep up). Slides up
- * 8 dp and fades in and out, at once under "Remove animations"; TalkBack hears it as it shows.
+ * design/android/components/StatusPill.md: the status over the picture. [text] null hides it: it
+ * slides down 8 dp and fades out (PANEL_OUT) with the last words still on it; a new text while it
+ * shows replaces the words in the same pill (reconnect to link line and back never stack two).
+ * Enter is PANEL_IN. Both snap under "Remove animations".
  */
+@Composable
+fun StatusPillHost(text: String?, waiting: Boolean, modifier: Modifier = Modifier) {
+    val reduce = rememberReduceMotion()
+    val rise = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }
+    var last by remember { mutableStateOf("" to false) }
+    if (text != null) last = text to waiting
+    val inMs = if (reduce) 0 else SillMotion.PANEL_IN
+    val outMs = if (reduce) 0 else SillMotion.PANEL_OUT
+    AnimatedVisibility(
+        visible = text != null,
+        modifier = modifier,
+        enter = fadeIn(tween(inMs, easing = SillMotion.StandardDecelerate)) + slideInVertically(tween(inMs, easing = SillMotion.StandardDecelerate)) { rise },
+        exit = fadeOut(tween(outMs, easing = SillMotion.StandardAccelerate)) + slideOutVertically(tween(outMs, easing = SillMotion.StandardAccelerate)) { rise },
+    ) {
+        StatusPill(last.first, last.second)
+    }
+}
+
+/** The pill itself, no motion of its own: a spinner when [waiting], else a tertiary warning glyph. */
 @Composable
 fun StatusPill(text: String, waiting: Boolean, modifier: Modifier = Modifier) {
     val colors = LocalDeckColors.current
-    val reduce = rememberReduceMotion()
-    val rise = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }
-    val ease = SillMotion.StandardDecelerate
-    val enterMs = if (reduce) 0 else SillMotion.PANEL_IN
-    val exitMs = if (reduce) 0 else SillMotion.PANEL_OUT
-    AnimatedVisibility(
-        visible = true,
-        modifier = modifier,
-        enter = fadeIn(tween(enterMs, easing = ease)) + slideInVertically(tween(enterMs, easing = ease)) { rise },
-        exit = fadeOut(tween(exitMs, easing = SillMotion.StandardAccelerate)) + slideOutVertically(tween(exitMs, easing = SillMotion.StandardAccelerate)) { rise },
+    Surface(
+        color = colors.pill,
+        contentColor = colors.onPill,
+        shape = CircleShape,
+        shadowElevation = 3.dp,
+        modifier = modifier.widthIn(max = 520.dp).defaultMinSize(minHeight = 36.dp).semantics { liveRegion = LiveRegionMode.Polite },
     ) {
-        Surface(
-            color = colors.pill,
-            contentColor = colors.onPill,
-            shape = CircleShape,
-            shadowElevation = 3.dp,
-            modifier = Modifier.widthIn(max = 520.dp).defaultMinSize(minHeight = 36.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        Row(
+            Modifier.padding(PaddingValues(horizontal = 16.dp, vertical = 8.dp)),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                Modifier.padding(PaddingValues(horizontal = 16.dp, vertical = 8.dp)),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (waiting) {
-                    CircularProgressIndicator(Modifier.size(16.dp), color = MaterialTheme.colorScheme.inversePrimary, strokeWidth = 2.dp)
-                } else {
-                    Glyph(R.drawable.ms_warning, MaterialTheme.colorScheme.tertiary, 18.dp)
-                }
-                Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onPill)
+            if (waiting) {
+                CircularProgressIndicator(Modifier.size(16.dp), color = MaterialTheme.colorScheme.inversePrimary, strokeWidth = 2.dp)
+            } else {
+                Glyph(R.drawable.ms_warning, MaterialTheme.colorScheme.tertiary, 18.dp)
             }
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onPill)
         }
     }
 }
