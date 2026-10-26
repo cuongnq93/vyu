@@ -13,6 +13,7 @@ import android.view.inputmethod.InputMethodManager
 import app.sill.protocol.input.ForwardedKeys
 import app.sill.protocol.input.HidUsage
 import app.sill.protocol.input.LatchedKeys
+import app.sill.protocol.input.ModifierKeys
 import app.sill.protocol.input.TextComposer
 import app.sill.protocol.input.UnmappedKeys
 import app.sill.protocol.model.InputEvent
@@ -36,6 +37,13 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
      */
     var latched: () -> Long = { 0L }
 
+    /**
+     * Which InputConnection is current. Every [onCreateInputConnection] makes a new one; after a
+     * [restartInput] the old one may still get the input method's late commit or finish of a region it
+     * should have dropped, and those must send nothing.
+     */
+    private var generation = 0
+
     /** The latch was used: the stream screen lets go of it. */
     var onLatchSpent: () -> Unit = {}
 
@@ -52,32 +60,53 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
         // No suggestions and no full-screen editor: the text goes to the Mac as it is typed.
         outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_ACTION_NONE
+        val mine = ++generation
         return object : BaseInputConnection(this, false) {
+            private val stale get() = mine != generation
+
             override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
+                if (stale) return true
                 val typed = text.toString()
-                val keys = LatchedKeys.typed(typed, latched())
+                // A latch applies only when nothing is composing on the Mac: a region already typed there
+                // is committed as it stands, and the latch waits for the next key.
+                val wasComposing = composer.isComposing
+                val keys = if (wasComposing) null else LatchedKeys.typed(typed, latched())
                 if (keys != null) {
-                    // The commit replaces the composing region with a shortcut: what the region typed goes, then the keys.
-                    send(composer.commit("") + keys)
+                    send(keys)
                     onLatchSpent()
                 } else {
                     send(composer.commit(typed))
-                    if (typed.isNotEmpty()) spendLatch()
+                    if (typed.isNotEmpty() && !wasComposing) spendLatch()
                 }
                 return true
             }
 
             override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
-                send(composer.setComposing(text.toString()))
+                if (stale) return true
+                val typed = text.toString()
+                // An input method that composes every letter (Gboard's Telex) calls this before commitText.
+                // Typing the letter first would replace the Mac's selection before ⌘C could copy it, so a
+                // shortcut-making latch takes the letter here, and the input method forgets the region.
+                if (!composer.isComposing && latched() and ModifierKeys.SHORTCUT_MAKERS != 0L) {
+                    LatchedKeys.typed(typed, latched())?.let { keys ->
+                        send(keys)
+                        onLatchSpent()
+                        imm?.restartInput(this@KeyboardSink)
+                        return true
+                    }
+                }
+                send(composer.setComposing(typed))
                 return true
             }
 
             override fun finishComposingText(): Boolean {
+                if (stale) return true
                 send(composer.finish())
                 return true
             }
 
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                if (stale) return true
                 val keys = if (beforeLength > 0) LatchedKeys.backspace(latched()) else null
                 if (keys != null) {
                     // ⌘⌫ deletes on the Mac what it deletes; the region it was part of is over.

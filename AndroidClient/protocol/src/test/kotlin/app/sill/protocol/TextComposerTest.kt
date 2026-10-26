@@ -47,4 +47,16 @@ class TextComposerTest {
         c.setComposing("😀")
         assertEquals(listOf(bs, t("😃")), c.setComposing("😃"))
     }
+
+    @Test fun isComposingFollowsTheRegion() {
+        val c = TextComposer()
+        org.junit.Assert.assertFalse(c.isComposing)
+        c.setComposing("c")
+        org.junit.Assert.assertTrue(c.isComposing)
+        c.commit("c")
+        org.junit.Assert.assertFalse(c.isComposing)
+        c.setComposing("a")
+        c.finish()
+        org.junit.Assert.assertFalse(c.isComposing)
+    }
 }

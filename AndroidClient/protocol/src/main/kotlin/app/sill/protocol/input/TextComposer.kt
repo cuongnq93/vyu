@@ -11,6 +11,9 @@ import app.sill.protocol.model.InputEvent
 class TextComposer {
     private var composing = ""
 
+    /** Whether a region is typed on the Mac and not yet final. */
+    val isComposing: Boolean get() = composing.isNotEmpty()
+
     fun setComposing(text: String): List<InputEvent> = replace(text).also { composing = text }
 
     fun commit(text: String): List<InputEvent> = replace(text).also { composing = "" }
