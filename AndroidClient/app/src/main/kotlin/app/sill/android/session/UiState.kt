@@ -8,7 +8,7 @@ import app.sill.protocol.model.WindowInfo
 data class UiState(
     /** The connect screen's status line. */
     val status: String? = null,
-    /** The Macs on this network (Task 10). */
+    /** The Macs on this network, then the saved Macs it does not list (ConnectRows). */
     val rows: List<RowUi> = emptyList(),
     val pairing: PairingUi? = null,
     val stream: StreamUi? = null,
@@ -27,4 +27,7 @@ data class StreamUi(
     val reconnectLine: String? = null,
 )
 
-data class RowUi(val key: String, val name: String, val word: String)
+/** [kind]: a row of the Macs on this network, or a saved Mac this network does not list. */
+data class RowUi(val key: String, val name: String, val word: String, val kind: Kind = Kind.LAN) {
+    enum class Kind { LAN, SAVED }
+}

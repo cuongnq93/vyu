@@ -29,6 +29,7 @@ import app.sill.protocol.pairing.PairingCode
 import app.sill.protocol.pairing.RecognitionTag
 import app.sill.protocol.pairing.SafeText
 import app.sill.protocol.policy.AutoDesktop
+import app.sill.protocol.policy.ConnectRows
 import app.sill.protocol.policy.FoundRow
 import app.sill.protocol.policy.GoodbyePolicy
 import app.sill.protocol.policy.ReconnectPolicy
@@ -145,6 +146,10 @@ class StreamClient(
     private var foreground = false
     private var found: List<NsdBrowser.Found> = emptyList()
 
+    /** When the browser last started (elapsedRealtime), while it runs: the saved rows wait for the network's first 3 s (ConnectRows). */
+    private var browsingSince: Long? = null
+    private var savedRowsJob: Job? = null
+
     // TEST ONLY (Sill check, useTestHooks).
     private var dialLoopback = false
     private var tapRowHook: String? = null
@@ -167,30 +172,22 @@ class StreamClient(
             is Outcome.Ok -> r.value
             is Outcome.Err -> return status(res.getString(R.string.status_bad_address))
         }
-        val port = parsed.port ?: DEFAULT_PORT
-        stopReconnect()
-        cancelPairing(quietly = true)
-        status(res.getString(R.string.status_connecting, parsed.host))
-        scope.launch {
-            val address = withContext(Dispatchers.IO) {
-                try {
-                    InetSocketAddress(InetAddress.getByName(parsed.host), port)
-                } catch (e: IOException) {
-                    null
-                }
-            } ?: return@launch status(res.getString(R.string.status_no_such_host, parsed.host))
-            val label = hostPort(parsed.host, port)
-            val mac = saved.byAddress(label)
-            if (mac != null && !mac.revoked && mac.macID !in suspected) {
-                open(Target(address, label, mac.name, mac, mac.fingerprintBytes))
-            } else {
-                ask(Target(address, label, mac?.name ?: parsed.host, mac, mac?.fingerprintBytes))
-            }
-        }
+        dialHost(parsed.host, parsed.port ?: DEFAULT_PORT, macID = null)
     }
 
-    /** A row of the Macs on this network (spec §6–§7): a paired Mac's session, an ask, an open door's session, or why not. */
+    /**
+     * A row (spec §6–§7, §12): a network row's paired Mac's session, an ask, an open door's session,
+     * or why not; a saved row ("saved:‹macID›") dials where its Mac was last reached.
+     */
     fun tapRow(key: String) {
+        if (key.startsWith(SAVED_ROW)) {
+            val mac = saved.byMacID(key.removePrefix(SAVED_ROW))
+            val to = mac?.let(ConnectRows::dialTo)
+            if (mac != null && to != null) {
+                Log.i(TAG, "rows: ${mac.name} is not on this network; dialing where it was last reached")
+                return dialHost(to.first, to.second, mac.macID)
+            }
+        }
         val f = found.firstOrNull { it.name == key } ?: return
         stopReconnect()
         cancelPairing(quietly = true)
@@ -299,6 +296,33 @@ class StreamClient(
         serviceType?.let { browser.serviceType = it }
         this.dialLoopback = dialLoopback
         tapRowHook = tapRow
+    }
+
+    /**
+     * Looks [host] up off the main thread, then dials it (connectAddress, a saved row): the session of
+     * the saved Mac [macID] names, else of the one last reached at this address, pinned to its key; a
+     * Mac that may no longer know this device, one that removed it, or none, asks first.
+     */
+    private fun dialHost(host: String, port: Int, macID: String?) {
+        stopReconnect()
+        cancelPairing(quietly = true)
+        status(res.getString(R.string.status_connecting, macID?.let { saved.byMacID(it)?.name } ?: host))
+        scope.launch {
+            val address = withContext(Dispatchers.IO) {
+                try {
+                    InetSocketAddress(InetAddress.getByName(host), port)
+                } catch (e: IOException) {
+                    null
+                }
+            } ?: return@launch status(res.getString(R.string.status_no_such_host, host))
+            val label = hostPort(host, port)
+            val mac = macID?.let(saved::byMacID) ?: saved.byAddress(label)
+            if (mac != null && !mac.revoked && mac.macID !in suspected) {
+                open(Target(address, label, mac.name, mac, mac.fingerprintBytes))
+            } else {
+                ask(Target(address, label, mac?.name ?: host, mac, mac?.fingerprintBytes))
+            }
+        }
     }
 
     // Pairing (spec §7).
@@ -697,20 +721,26 @@ class StreamClient(
         return mac.matchesTag(tag)
     }
 
-    // Rows (spec §6).
+    // Rows (spec §6, §12).
 
     private fun refreshRows() {
-        _state.update { it.copy(rows = found.map(::rowUi)) }
+        val browsingFor = browsingSince?.let { SystemClock.elapsedRealtime() - it } ?: 0L
+        val rows = ConnectRows.rows(found.map { FoundRow(it.name, it.txt) }, saved, browsingFor)
+        _state.update { it.copy(rows = rows.map(::rowUi)) }
     }
 
-    private fun rowUi(f: NsdBrowser.Found): RowUi {
-        val word = when (RowPolicy.label(FoundRow(f.name, f.txt), saved)) {
-            is RowLabel.Paired -> R.string.row_paired
-            is RowLabel.NotPaired -> R.string.row_not_paired
-            RowLabel.Open -> R.string.row_open
-            RowLabel.NeedsUpdate -> R.string.row_needs_update
+    private fun rowUi(row: ConnectRows.Row): RowUi = when (row) {
+        is ConnectRows.Row.Lan -> {
+            val word = when (row.label) {
+                is RowLabel.Paired -> R.string.row_paired
+                is RowLabel.NotPaired -> R.string.row_not_paired
+                RowLabel.Open -> R.string.row_open
+                RowLabel.NeedsUpdate -> R.string.row_needs_update
+            }
+            RowUi(key = row.found.serviceName, name = row.found.serviceName, word = res.getString(word))
         }
-        return RowUi(key = f.name, name = f.name, word = res.getString(word))
+        is ConnectRows.Row.Saved ->
+            RowUi(key = SAVED_ROW + row.mac.macID, name = row.mac.name, word = res.getString(R.string.row_saved), kind = RowUi.Kind.SAVED)
     }
 
     /** The rows changed: a reconnect whose Mac is listed again dials now; Sill check taps its row. */
@@ -735,9 +765,25 @@ class StreamClient(
     private fun dialAddress(f: NsdBrowser.Found): InetSocketAddress =
         if (dialLoopback) InetSocketAddress(InetAddress.getLoopbackAddress(), f.port) else InetSocketAddress(f.host, f.port)
 
-    /** The browser runs while the connect screen shows or a reconnect waits, and only in front. */
+    /**
+     * The browser runs while the connect screen shows or a reconnect waits, and only in front. Its
+     * start is when the saved rows' 3 s begin; one refresh when they are up shows the saved rows even
+     * if the browser never reports anything.
+     */
     private fun updateBrowsing() {
-        if (foreground && (_state.value.stream == null || reconnect != null)) browser.start() else browser.stop()
+        val wanted = foreground && (_state.value.stream == null || reconnect != null)
+        if (wanted) browser.start() else browser.stop()
+        if (wanted == (browsingSince != null)) return
+        savedRowsJob?.cancel()
+        savedRowsJob = null
+        browsingSince = if (wanted) SystemClock.elapsedRealtime() else null
+        if (wanted) {
+            savedRowsJob = scope.launch {
+                delay(ConnectRows.SAVED_AFTER_MS)
+                refreshRows()
+            }
+        }
+        refreshRows()
     }
 
     private fun toConnect(words: String?) {
@@ -769,5 +815,8 @@ class StreamClient(
 
         /** A session is connected at its first window list; none in this long and the Mac "didn't answer". */
         const val FIRST_LIST_MS = 10_000L
+
+        /** A saved row's key: this, then the Mac's ID. */
+        private const val SAVED_ROW = "saved:"
     }
 }

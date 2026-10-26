@@ -57,6 +57,7 @@
     <string name="row_not_paired">Not paired</string>
     <string name="row_open">Open</string>
     <string name="row_needs_update">Update Sill on the Mac</string>
+    <string name="row_saved">Saved</string>
     <string name="status_needs_update">Update Sill on %1$s to connect from this device.</string>
     <string name="reconnect_line">Reconnecting to %1$s…</string>
     <string name="reconnect_quiet">%1$s isn’t answering. It may be asleep. Sill keeps trying.</string>

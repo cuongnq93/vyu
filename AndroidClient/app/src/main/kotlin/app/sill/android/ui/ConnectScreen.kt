@@ -34,7 +34,11 @@ import app.sill.android.session.RowUi
 import app.sill.android.session.StreamClient
 import app.sill.android.session.UiState
 
-/** The connect screen (spec §11): the status line, the Macs on this network, and an address to connect to. */
+/**
+ * The connect screen (spec §11): the status line, the Macs on this network, then the saved Macs it
+ * does not list, and an address to connect to. "Looking…" stays while the network lists no Mac, saved
+ * rows or not: they are not on it.
+ */
 @Composable
 fun ConnectScreen(state: UiState, client: StreamClient) {
     var address by rememberSaveable { mutableStateOf("") }
@@ -46,14 +50,15 @@ fun ConnectScreen(state: UiState, client: StreamClient) {
             Text(stringResource(R.string.app_title), style = MaterialTheme.typography.displaySmall)
             Text(state.status ?: stringResource(R.string.connect_intro), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(R.string.rows_title), Modifier.padding(top = 32.dp), style = MaterialTheme.typography.titleMedium)
-            if (state.rows.isEmpty()) {
+            val (lan, saved) = state.rows.partition { it.kind == RowUi.Kind.LAN }
+            for (row in lan) MacRow(row) { client.tapRow(row.key) }
+            if (lan.isEmpty()) {
                 Text(
-                    stringResource(R.string.rows_looking), Modifier.padding(top = 8.dp),
+                    stringResource(R.string.rows_looking), Modifier.padding(vertical = 8.dp),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            } else {
-                for (row in state.rows) MacRow(row) { client.tapRow(row.key) }
             }
+            for (row in saved) MacRow(row) { client.tapRow(row.key) }
             Text(stringResource(R.string.connect_by_address), Modifier.padding(top = 32.dp), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
                 value = address,
