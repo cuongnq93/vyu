@@ -1,8 +1,12 @@
 package app.sill.protocol
 
+import app.sill.protocol.input.LatchedKeys
+import app.sill.protocol.input.SoftKeyboardEdits
 import app.sill.protocol.input.TextComposer
 import app.sill.protocol.model.InputEvent
+import app.sill.protocol.model.KeyModifiers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -58,5 +62,88 @@ class TextComposerTest {
         c.setComposing("a")
         c.finish()
         org.junit.Assert.assertFalse(c.isComposing)
+    }
+
+    // SoftKeyboardEdits: the InputConnection's calls, with the gate an open panel puts on the stream.
+
+    private val none = emptyList<InputEvent>()
+
+    /** Gboard's Telex composes every letter: "v", "vi", "vie" is typed on the Mac as it goes. */
+    private fun telexVie(e: SoftKeyboardEdits) {
+        assertEquals(listOf(t("v")), e.setComposing("v", 0L, true).events)
+        assertEquals(listOf(t("i")), e.setComposing("vi", 0L, true).events)
+        assertEquals(listOf(t("e")), e.setComposing("vie", 0L, true).events)
+    }
+
+    @Test fun aRegionKeptAcrossAPanelWouldDeleteTheMacsText() {
+        // What the gate used to do: the finish dropped, the region kept, "a" after the panel is three backspaces.
+        val c = TextComposer()
+        c.setComposing("vie")
+        assertEquals(listOf(bs, bs, bs, t("a")), c.setComposing("a"))
+    }
+
+    @Test fun aFinishWhileGatedClearsTheRegionAndTheNextLetterSendsNoBackspace() {
+        val e = SoftKeyboardEdits()
+        telexVie(e)
+        // Settings opens: the input method's finish arrives after the gate closed, and is not dropped.
+        assertEquals(SoftKeyboardEdits.Edit(), e.finish())
+        assertFalse(e.isComposing)
+        // Settings closes: "a" starts a new region.
+        assertEquals(listOf(t("a")), e.setComposing("a", 0L, true).events)
+    }
+
+    @Test fun composingOrCommittingWhileGatedSendsNothingAndEndsTheRegion() {
+        val composing = SoftKeyboardEdits()
+        telexVie(composing)
+        assertEquals(none, composing.setComposing("viet", 0L, false).events)
+        assertFalse(composing.isComposing)
+        assertEquals(listOf(t("a")), composing.setComposing("a", 0L, true).events)
+
+        val committing = SoftKeyboardEdits()
+        telexVie(committing)
+        assertEquals(none, committing.commit("việt", 0L, false).events)
+        assertFalse(committing.isComposing)
+        assertEquals(listOf(t("a")), committing.commit("a", 0L, true).events)
+    }
+
+    @Test fun aDeleteWhileGatedSendsNothingAndEndsTheRegion() {
+        val e = SoftKeyboardEdits()
+        telexVie(e)
+        assertEquals(SoftKeyboardEdits.Edit(), e.deleteBefore(1, KeyModifiers.COMMAND, false))
+        assertFalse(e.isComposing)
+        assertEquals(listOf(t("a")), e.setComposing("a", 0L, true).events)
+    }
+
+    @Test fun aGatedEditLeavesTheLatchAlone() {
+        val e = SoftKeyboardEdits()
+        assertEquals(SoftKeyboardEdits.Edit(), e.commit("c", KeyModifiers.COMMAND, false))
+        assertEquals(SoftKeyboardEdits.Edit(), e.setComposing("c", KeyModifiers.COMMAND, false))
+    }
+
+    @Test fun aNewConnectionStartsWithNoRegion() {
+        val e = SoftKeyboardEdits()
+        telexVie(e)
+        e.newConnection()
+        assertFalse(e.isComposing)
+        assertEquals(listOf(t("a")), e.setComposing("a", 0L, true).events)
+    }
+
+    @Test fun aShortcutLatchTakesTheFirstComposingLetter() {
+        val e = SoftKeyboardEdits()
+        val edit = e.setComposing("c", KeyModifiers.COMMAND, true)
+        assertEquals(LatchedKeys.typed("c", KeyModifiers.COMMAND), edit.events)
+        assertTrue(edit.latchSpent)
+        assertTrue(edit.restartInput)
+        assertFalse(e.isComposing)
+    }
+
+    @Test fun aLatchWaitsWhileARegionIsComposing() {
+        val e = SoftKeyboardEdits()
+        e.setComposing("ab", 0L, true)
+        val edit = e.commit("ab", KeyModifiers.COMMAND, true)
+        assertEquals(none, edit.events)
+        assertFalse(edit.latchSpent)
+        // Shift latched with nothing composing: typed text uses it up.
+        assertTrue(e.commit("x", KeyModifiers.SHIFT, true).latchSpent)
     }
 }

@@ -13,20 +13,21 @@ import android.view.inputmethod.InputMethodManager
 import app.sill.protocol.input.ForwardedKeys
 import app.sill.protocol.input.HidUsage
 import app.sill.protocol.input.LatchedKeys
-import app.sill.protocol.input.ModifierKeys
+import app.sill.protocol.input.SoftKeyboardEdits
 import app.sill.protocol.input.TextComposer
 import app.sill.protocol.input.UnmappedKeys
 import app.sill.protocol.model.InputEvent
 
 /**
  * The keyboard's way to the Mac (spec §10): an invisible view that holds focus. The soft keyboard
- * talks to it through an InputConnection, whose edits TextComposer turns into typed text and
- * backspaces; a hardware keyboard's keys arrive as key events, which ForwardedKeys sends as keys
- * (shortcuts, arrows, escape…) or types as text, and a key with no HID usage (the numeric keypad's
- * digits and operators, +, *…) UnmappedKeys types as its character. [send] runs on the main thread.
+ * talks to it through an InputConnection, whose edits SoftKeyboardEdits turns into typed text and
+ * backspaces (TextComposer), a shortcut under a latch, or nothing while a panel is open; a hardware
+ * keyboard's keys arrive as key events, which ForwardedKeys sends as keys (shortcuts, arrows,
+ * escape…) or types as text, and a key with no HID usage (the numeric keypad's digits and operators,
+ * +, *…) UnmappedKeys types as its character. [send] runs on the main thread.
  */
 class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Unit) : View(context) {
-    private val composer = TextComposer()
+    private val edits = SoftKeyboardEdits()
     private val forwarded = ForwardedKeys()
     private val unmapped = UnmappedKeys()
 
@@ -61,61 +62,30 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
         outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_ACTION_NONE
         val mine = ++generation
+        // The input method starts a new connection with no region: none is kept from the last.
+        edits.newConnection()
         return object : BaseInputConnection(this, false) {
             private val stale get() = mine != generation
 
             override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-                if (stale || !forwarding()) return true
-                val typed = text.toString()
-                // A latch applies only when nothing is composing on the Mac: a region already typed there
-                // is committed as it stands, and the latch waits for the next key.
-                val wasComposing = composer.isComposing
-                val keys = if (wasComposing) null else LatchedKeys.typed(typed, latched())
-                if (keys != null) {
-                    send(keys)
-                    onLatchSpent()
-                } else {
-                    send(composer.commit(typed))
-                    if (typed.isNotEmpty() && !wasComposing) spendLatch()
-                }
+                if (!stale) apply(edits.commit(text.toString(), latched(), forwarding()))
                 return true
             }
 
             override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
-                if (stale || !forwarding()) return true
-                val typed = text.toString()
-                // An input method that composes every letter (Gboard's Telex) calls this before commitText.
-                // Typing the letter first would replace the Mac's selection before ⌘C could copy it, so a
-                // shortcut-making latch takes the letter here, and the input method forgets the region.
-                if (!composer.isComposing && latched() and ModifierKeys.SHORTCUT_MAKERS != 0L) {
-                    LatchedKeys.typed(typed, latched())?.let { keys ->
-                        send(keys)
-                        onLatchSpent()
-                        imm?.restartInput(this@KeyboardSink)
-                        return true
-                    }
-                }
-                send(composer.setComposing(typed))
+                if (!stale) apply(edits.setComposing(text.toString(), latched(), forwarding()))
                 return true
             }
 
+            // Gate or no gate: an input method ends its region as a panel takes the keyboard down, and
+            // the finish comes after the panel opened (SoftKeyboardEdits).
             override fun finishComposingText(): Boolean {
-                if (stale || !forwarding()) return true
-                send(composer.finish())
+                if (!stale) apply(edits.finish())
                 return true
             }
 
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-                if (stale || !forwarding()) return true
-                val keys = if (beforeLength > 0) LatchedKeys.backspace(latched()) else null
-                if (keys != null) {
-                    // ⌘⌫ deletes on the Mac what it deletes; the region it was part of is over.
-                    send(composer.finish() + keys)
-                    onLatchSpent()
-                } else {
-                    send(composer.deleteBefore(beforeLength))
-                    if (beforeLength > 0) spendLatch()
-                }
+                if (!stale) apply(edits.deleteBefore(beforeLength, latched(), forwarding()))
                 return true
             }
 
@@ -123,9 +93,17 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
         }
     }
 
+    /** What one soft keyboard edit does: its events to the Mac, the latch let go, the input method told to forget its region. */
+    private fun apply(edit: SoftKeyboardEdits.Edit) {
+        if (edit.events.isNotEmpty()) send(edit.events)
+        if (edit.latchSpent) onLatchSpent()
+        if (edit.restartInput) imm?.restartInput(this)
+    }
+
     /**
-     * Whether a hardware key goes to the Mac: false while a panel (Settings, Apps) is open, as iOS's
-     * panel blocks them. The stream screen says when; the drawer's search field types on its own.
+     * Whether a key or the soft keyboard's text goes to the Mac: false while a panel (Settings, Apps)
+     * is open, as iOS's panel blocks them. The stream screen says when; the drawer's search field
+     * types on its own.
      */
     var forwarding: () -> Boolean = { true }
 
