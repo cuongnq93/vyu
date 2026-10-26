@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.sill.android.R
 import app.sill.android.ui.theme.LocalDeckColors
@@ -69,12 +70,12 @@ private fun GlyphSection() {
 private fun GlyphGrid(tint: Color) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for ((id, name) in glyphs) {
-            Column(Modifier.size(width = 72.dp, height = 44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.size(width = 72.dp, height = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(24.dp)) {
                     if (name == "glyph_pointer") Image(painterResource(id), null, Modifier.size(24.dp))
                     else Glyph(id, tint)
                 }
-                Text(name.substringAfter('_'), style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
+                Text(name.substringAfter('_'), style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 2, textAlign = TextAlign.Center)
             }
         }
     }
