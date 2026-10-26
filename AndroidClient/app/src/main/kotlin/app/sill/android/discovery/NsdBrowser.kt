@@ -56,7 +56,7 @@ class NsdBrowser(context: Context) {
 
     /** Advanced as the unicast query stops and starts: a list it posted before a stop is dropped. */
     @Volatile private var unicastSerial = 0
-    private val unicast = UnicastDnsSd({ serviceType }) { list ->
+    private val unicast = UnicastDnsSd(context, { serviceType }) { list ->
         val serial = unicastSerial
         executor.execute {
             if (serial == unicastSerial) {

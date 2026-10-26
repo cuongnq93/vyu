@@ -48,10 +48,20 @@ class DnsSdTest {
 
     @Test fun anotherServiceTypeNamesNothing() = assertEquals(emptyList<DnsMessage.Instance>(), DnsMessage.instances(reply, "_other._tcp"))
 
-    @Test fun aPointerThatDoesNotPointBackNamesNothing() {
-        // The PTR's target ends in a pointer at offset 55: make it point at itself.
+    @Test fun aPointerAtItselfNamesNothing() {
+        // The PTR's instance name ends in the pointer c0 0c at offsets 55-56: make it point at offset 55, itself.
         val looped = reply.copyOf().also { it[56] = 55 }
         assertEquals(emptyList<DnsMessage.Instance>(), DnsMessage.instances(looped, "_sill._tcp"))
+    }
+
+    @Test fun aPointerForwardNamesNothingEvenAtAWholeName() {
+        // The same pointer aimed past itself, at a whole "_sill._tcp.local" written after the records:
+        // it would read fine, so only the rule that a pointer points back refuses it.
+        val tail = Hex.decode("055f73696c6c045f746370056c6f63616c00")
+        val forward = (reply + tail).also { it[56] = reply.size.toByte() }
+        assertEquals(emptyList<DnsMessage.Instance>(), DnsMessage.instances(forward, "_sill._tcp"))
+        // And with the pointer back at the question's name, as the Mac wrote it, the same bytes name the instance.
+        assertEquals(1, DnsMessage.instances(reply + tail, "_sill._tcp").size)
     }
 
     @Test(timeout = 2_000)

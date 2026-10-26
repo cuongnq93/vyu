@@ -1,5 +1,9 @@
 package app.sill.android.discovery
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.SystemClock
 import android.util.Log
 import app.sill.android.TAG
@@ -28,6 +32,7 @@ import kotlin.random.Random
  * as a Bonjour row is: a session to the Mac still pins its key.
  */
 class UnicastDnsSd(
+    private val context: Context,
     private val serviceType: () -> String,
     private val onChange: (List<NsdBrowser.Found>) -> Unit,
 ) {
@@ -66,7 +71,7 @@ class UnicastDnsSd(
 
         override fun run() {
             val s = try {
-                DatagramSocket()
+                DatagramSocket().also { bindToWifi(it) }
             } catch (e: IOException) {
                 Log.w(TAG, "mdns: no socket (${e.message})")
                 return
@@ -80,6 +85,23 @@ class UnicastDnsSd(
             }
         }
 
+        /**
+         * The default network can be cellular while the Wi-Fi has no internet, and the query would go
+         * out the wrong interface: bind to the Wi-Fi network (the active one if it is Wi-Fi, else the
+         * first), or leave the socket as it is when there is none or binding fails.
+         */
+        @Suppress("DEPRECATION") // allNetworks has no replacement for "any Wi-Fi network"
+        private fun bindToWifi(s: DatagramSocket) {
+            try {
+                val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+                fun isWifi(n: Network) = cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+                val wifi = cm.activeNetwork?.takeIf { isWifi(it) } ?: cm.allNetworks.firstOrNull { isWifi(it) } ?: return
+                wifi.bindSocket(s)
+            } catch (e: Exception) {
+                Log.i(TAG, "mdns: could not bind to the Wi-Fi network (${e.message}); using the default network")
+            }
+        }
+
         private fun loop(s: DatagramSocket) {
             s.soTimeout = RECEIVE_TIMEOUT_MS
             val id = Random.nextInt(0x10000)
@@ -88,6 +110,7 @@ class UnicastDnsSd(
             var type = serviceType()
             var nextQueryAt = 0L
             var sendFailed = false
+            var receiveFailed = false
             while (!closed) {
                 if (SystemClock.elapsedRealtime() >= nextQueryAt) {
                     nextQueryAt = SystemClock.elapsedRealtime() + QUERY_EVERY_MS
@@ -117,7 +140,9 @@ class UnicastDnsSd(
                     // Every RECEIVE_TIMEOUT_MS: time to query again or to forget.
                 } catch (e: IOException) {
                     if (closed) break
-                    Log.i(TAG, "mdns: receive failed (${e.message})")
+                    // Once a start, like the send failure.
+                    if (!receiveFailed) Log.i(TAG, "mdns: receive failed (${e.message}); trying again")
+                    receiveFailed = true
                     Thread.sleep(RECEIVE_TIMEOUT_MS.toLong())
                 }
                 forget(heard)
