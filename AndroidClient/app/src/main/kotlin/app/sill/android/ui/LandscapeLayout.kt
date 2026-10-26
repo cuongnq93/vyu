@@ -49,8 +49,8 @@ private val DRAWER_WIDTH = 380.dp
  * ngang"): a compact bar on `deck-bar`, 48 dp tall and clear of the camera's cutout, one row with
  * 8 dp between Desktop, the windows (45 × 28 thumbnails; Aa's stops take their place while Aa is
  * open), Apps, Aa, Keyboard (the system's) and Settings; the picture takes the rest and is touched
- * directly. The drawer hangs from the bar's start and the Settings panel from its end, over the
- * picture; the bar stays live while they are open. [fadeInControls]: this arrangement follows another
+ * directly. The drawer hangs from the bar's start, over the picture, and the bar stays live while it is
+ * open; Settings is a bottom sheet, modal: it blocks the bar, and a tap outside it dismisses it. [fadeInControls]: this arrangement follows another
  * in the session (a turn), so the bar fades in.
  */
 @Composable
@@ -102,15 +102,15 @@ internal fun LandscapeLayout(stream: StreamUi, client: StreamClient, decoder: He
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Picture(stream, client, decoder, controls.onPane, Modifier.fillMaxSize())
-            if (controls.panel != null) PanelScrim(Modifier.matchParentSize()) { controls.openPanel(null) }
-            when (controls.panel) {
-                Panel.APPS -> AppDrawer(
+            // The drawer has a clear scrim of its own; Settings is a modal sheet, with its scrim and its own dismissal.
+            if (controls.panel == Panel.APPS) PanelScrim(Modifier.matchParentSize()) { controls.openPanel(null) }
+            PanelHost(controls.panel.takeIf { it == Panel.APPS }) { _, presence ->
+                AppDrawer(
                     stream, client, onClose = { controls.openPanel(null) },
-                    Modifier.align(Alignment.TopStart).width(DRAWER_WIDTH).fillMaxHeight(),
+                    Modifier.align(Alignment.TopStart).width(DRAWER_WIDTH).fillMaxHeight().panelPresence(presence, side = -1f),
                 )
-                Panel.SETTINGS -> SettingsSheet(stream, client, controls.prefs, onClose = { controls.openPanel(null) })
-                null -> Unit
             }
+            if (controls.panel == Panel.SETTINGS) SettingsSheet(stream, client, controls.prefs, onClose = { controls.openPanel(null) })
         }
     }
 }

@@ -129,28 +129,28 @@ internal fun BookScreen(stream: StreamUi, client: StreamClient, decoder: HevcDec
             BookBar(stream, controls, book, cutoutTop, offline)
         }
 
-        if (controls.panel != null) {
-            val room = LayoutRect(0f, book.pane.top, width, book.pane.height)
-            PanelScrim(Modifier.at(room), closePanel)
-            val top = book.bar.bottom + PANEL_GAP_DP
-            val panelMax = (room.bottom - PANEL_GAP_DP - top).coerceAtLeast(0f)
-            // With a fold a panel keeps to the right page: its left edge at least FOLD_CLEAR past the band,
-            // its right edge a panel gap from the screen's, narrowed to fit. Without one, as the laptop's.
-            val rightLimit = width - PANEL_GAP_DP
-            val pageLeft = layout.band?.let { it.endInclusive + StreamLayout.FOLD_CLEAR }
-            val minLeft = pageLeft ?: SCREEN_GAP_DP
-            val panelWidth = minOf(PANEL_WIDTH_DP, if (pageLeft != null) rightLimit - pageLeft else width - 2 * SCREEN_GAP_DP).coerceAtLeast(0f)
-            val sized = Modifier.width(panelWidth.dp).heightIn(max = panelMax.dp)
-            when (controls.panel) {
+        val room = LayoutRect(0f, book.pane.top, width, book.pane.height)
+        if (controls.panel != null) PanelScrim(Modifier.at(room), closePanel)
+        val top = book.bar.bottom + PANEL_GAP_DP
+        val panelMax = (room.bottom - PANEL_GAP_DP - top).coerceAtLeast(0f)
+        // With a fold a panel keeps to the right page: its left edge at least FOLD_CLEAR past the band,
+        // its right edge a panel gap from the screen's, narrowed to fit. Without one, as the laptop's.
+        val rightLimit = width - PANEL_GAP_DP
+        val pageLeft = layout.band?.let { it.endInclusive + StreamLayout.FOLD_CLEAR }
+        val minLeft = pageLeft ?: SCREEN_GAP_DP
+        val panelWidth = minOf(PANEL_WIDTH_DP, if (pageLeft != null) rightLimit - pageLeft else width - 2 * SCREEN_GAP_DP).coerceAtLeast(0f)
+        val sized = Modifier.width(panelWidth.dp).heightIn(max = panelMax.dp)
+        PanelHost(controls.panel) { p, presence ->
+            when (p) {
                 Panel.SETTINGS -> SettingsPanel(
                     stream, client, controls.prefs, onClose = closePanel,
-                    sized.absoluteOffset((rightLimit - panelWidth).dp, top.dp),
+                    sized.absoluteOffset((rightLimit - panelWidth).dp, top.dp).panelPresence(presence, side = 1f),
                 )
                 Panel.APPS -> {
                     val centre = (controls.appsCenterPx - origin.x) / density.density
                     val left = (if (centre.isNaN()) rightLimit - panelWidth else centre - panelWidth / 2)
                         .coerceIn(minLeft, (rightLimit - panelWidth).coerceAtLeast(minLeft))
-                    AppDrawer(stream, client, onClose = closePanel, sized.absoluteOffset(left.dp, top.dp))
+                    AppDrawer(stream, client, onClose = closePanel, sized.absoluteOffset(left.dp, top.dp).panelPresence(presence))
                 }
             }
         }

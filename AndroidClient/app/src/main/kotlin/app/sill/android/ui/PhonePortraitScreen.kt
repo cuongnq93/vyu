@@ -67,9 +67,9 @@ private const val SURFACE_ABOVE_DP = 12f
  * the bottom, the deck's surface with row 1 (Apps, Aa, Keyboard, Desktop, Settings: [DeckBarButton]s,
  * the label under the glyph), the window strip (44 dp thumbnails; the three window buttons show below
  * it; Aa's stops take its place while Aa is open), six keys ([KeyRow]) and the glass trackpad. The
- * drawer and the Settings panel hang under row 1 and span it; row 1 stays live while they are open,
- * as the landscape bar does, the strip steps aside, and a tap anywhere else closes them and never
- * reaches the Mac. [fadeInControls]: this arrangement follows another in the session, so its controls fade in.
+ * drawer hangs under row 1 and spans it; row 1 stays live while it is open, as the landscape bar does,
+ * the strip steps aside, and a tap anywhere else closes it and never reaches the Mac. Settings is a
+ * bottom sheet instead, modal: it blocks everything under it, and a tap outside it dismisses it. [fadeInControls]: this arrangement follows another in the session, so its controls fade in.
  */
 @Composable
 internal fun PhonePortraitScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, controls: StreamControls, fadeInControls: Boolean) {
@@ -162,14 +162,14 @@ internal fun PhonePortraitScreen(stream: StreamUi, client: StreamClient, decoder
                 speed = controls.pointerSpeed,
             )
         }
-        if (controls.panel != null) {
+        // The drawer has clear scrims of its own; Settings is a modal sheet, with its scrim and its own dismissal.
+        if (controls.panel == Panel.APPS) {
             for (r in layout.dim) PanelScrim(Modifier.at(r)) { controls.openPanel(null) }
         }
-        when (controls.panel) {
-            Panel.APPS -> AppDrawer(stream, client, onClose = { controls.openPanel(null) }, Modifier.at(layout.panel))
-            Panel.SETTINGS -> SettingsSheet(stream, client, controls.prefs, onClose = { controls.openPanel(null) })
-            null -> Unit
+        PanelHost(controls.panel.takeIf { it == Panel.APPS }) { _, presence ->
+            AppDrawer(stream, client, onClose = { controls.openPanel(null) }, Modifier.at(layout.panel).panelPresence(presence))
         }
+        if (controls.panel == Panel.SETTINGS) SettingsSheet(stream, client, controls.prefs, onClose = { controls.openPanel(null) })
     }
 }
 

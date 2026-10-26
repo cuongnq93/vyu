@@ -65,21 +65,21 @@ internal fun LaptopScreen(stream: StreamUi, client: StreamClient, decoder: HevcD
         val closePanel = { controls.openPanel(null) }
         Picture(stream, client, decoder, controls.onPane, Modifier.at(pane), touch = controls.touchPicture)
 
-        if (controls.panel != null) {
-            PanelScrim(Modifier.at(LayoutRect(0f, 0f, width, split.pictureBottomDp)), closePanel)
-            val panelWidth = minOf(PANEL_WIDTH_DP, width - 2 * SCREEN_GAP_DP)
-            val panelMax = (split.pictureBottomDp - 2 * PANEL_GAP_DP).coerceAtLeast(0f)
-            val sized = Modifier.width(panelWidth.dp).heightIn(max = panelMax.dp)
-            when (controls.panel) {
+        val panelWidth = minOf(PANEL_WIDTH_DP, width - 2 * SCREEN_GAP_DP)
+        val panelMax = (split.pictureBottomDp - 2 * PANEL_GAP_DP).coerceAtLeast(0f)
+        val sized = Modifier.width(panelWidth.dp).heightIn(max = panelMax.dp)
+        if (controls.panel != null) PanelScrim(Modifier.at(LayoutRect(0f, 0f, width, split.pictureBottomDp)), closePanel)
+        PanelHost(controls.panel) { p, presence ->
+            when (p) {
                 Panel.SETTINGS -> SettingsPanel(
                     stream, client, controls.prefs, onClose = closePanel,
-                    sized.absoluteOffset((width - panelWidth - PANEL_GAP_DP).dp, PANEL_GAP_DP.dp),
+                    sized.absoluteOffset((width - panelWidth - PANEL_GAP_DP).dp, PANEL_GAP_DP.dp).panelPresence(presence, side = 1f),
                 )
                 Panel.APPS -> {
                     val centre = (controls.appsCenterPx - origin.x) / density.density
                     val left = (if (centre.isNaN()) width - panelWidth - PANEL_GAP_DP else centre - panelWidth / 2)
                         .coerceIn(SCREEN_GAP_DP, width - panelWidth - SCREEN_GAP_DP)
-                    AppDrawer(stream, client, onClose = closePanel, sized.absoluteOffset(left.dp, PANEL_GAP_DP.dp))
+                    AppDrawer(stream, client, onClose = closePanel, sized.absoluteOffset(left.dp, PANEL_GAP_DP.dp).panelPresence(presence))
                 }
             }
         }

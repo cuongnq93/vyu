@@ -1,6 +1,5 @@
 package app.sill.android.ui
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,17 +41,25 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -71,10 +78,7 @@ import app.sill.android.session.StreamClient
 import app.sill.android.session.StreamUi
 import app.sill.android.ui.theme.DeckType
 import app.sill.android.ui.theme.Haptic
-import app.sill.android.ui.theme.SillMotion
 import app.sill.android.ui.theme.haptic
-import app.sill.android.ui.theme.rememberReduceMotion
-import app.sill.android.ui.theme.sillTween
 import app.sill.protocol.input.PointerSpeed
 import app.sill.protocol.model.HostSettingsChange
 import app.sill.protocol.model.QualityPreset
@@ -91,30 +95,19 @@ private const val DOT = " · "
 /** A pick's spinner shows only once it has waited this long: a quick Mac never makes it flicker. */
 private const val SPINNER_DELAY_MS = 300L
 
-/** How far the panel slides in from its side (design/android/motion.md). */
-private const val SLIDE_DP = 24
-
 /**
  * The Settings panel (design/android/components/SettingsPanel.md): the Mac's streaming settings,
  * changed from here the way the Sill menu on the Mac changes them, one field per control, sent only
  * from a control's action (StreamClient.changeSettings, through HostSettingsLedger); then this device's
  * own settings. Every control shows `settings.displayed`: the Mac's value with this device's unanswered
  * pick over it. A surface-container card, its height following its content up to the room [modifier]
- * gives it; only the middle scrolls, so the header and Disconnect stay in reach. It slides 24 dp in
- * from its side and fades in ([SillMotion.PANEL_IN]), at once with animations off.
+ * gives it; only the middle scrolls, so the header and Disconnect stay in reach. Its coming and going
+ * (slide and fade) is [PanelHost]'s, applied by the caller through [modifier].
  */
 @Composable
 fun SettingsPanel(stream: StreamUi, client: StreamClient, prefs: DevicePrefs, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    val reduce = rememberReduceMotion()
-    val density = LocalDensity.current
-    val shown = remember { Animatable(if (reduce) 1f else 0f) }
-    LaunchedEffect(Unit) { shown.animateTo(1f, sillTween(SillMotion.PANEL_IN, SillMotion.EmphasizedDecelerate, reduce)) }
     Surface(
         modifier
-            .graphicsLayer {
-                alpha = shown.value
-                translationX = (1f - shown.value) * SLIDE_DP * density.density
-            }
             // A tap on the panel's own background stops here: the clear catcher under it would close it.
             .pointerInput(Unit) {},
         shape = MaterialTheme.shapes.large,
@@ -132,13 +125,32 @@ fun SettingsPanel(stream: StreamUi, client: StreamClient, prefs: DevicePrefs, on
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(stream: StreamUi, client: StreamClient, prefs: DevicePrefs, onClose: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // Done slides the sheet away first; a tap outside it or Back is the sheet's own dismissal, which does too.
+    val close: () -> Unit = { scope.launch { sheetState.hide() }.invokeOnCompletion { onClose() } }
     ModalBottomSheet(
         onDismissRequest = onClose,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        SettingsContent(stream, client, prefs, onClose, Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp))
+        SheetImmersive()
+        SettingsContent(stream, client, prefs, close, Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp))
+    }
+}
+
+/** The stream screen is immersive: the sheet's own window keeps the system bars hidden too (called inside the sheet's content). */
+@Composable
+private fun SheetImmersive() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val provider = view.parent as? DialogWindowProvider
+        val window = provider?.window
+        val controller = if (window != null) WindowCompat.getInsetsController(window, view) else ViewCompat.getWindowInsetsController(view)
+        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose {}
     }
 }
 
@@ -266,8 +278,8 @@ private fun QualityControl(bitrate: Int, pending: Boolean, pick: (Int) -> Unit) 
     var expanded by remember { mutableStateOf(false) }
     val current = QualityPreset.entries.firstOrNull { it.bitrate == bitrate }
     val label = stringResource(R.string.settings_quality)
-    val mbpsFormat = stringResource(R.string.settings_mbps, "%s")
-    fun line(title: String, bits: Int) = title + DOT + String.format(Locale.US, mbpsFormat, mbps(bits))
+    @Composable
+    fun line(title: String, bits: Int) = title + DOT + stringResource(R.string.settings_mbps, mbps(bits))
     Group(label, pending) {
         ExposedDropdownMenuBox(expanded, { expanded = it }) {
             OutlinedTextField(
@@ -285,7 +297,7 @@ private fun QualityControl(bitrate: Int, pending: Boolean, pick: (Int) -> Unit) 
                             pick(preset.bitrate)
                         },
                         modifier = Modifier.heightIn(min = 48.dp),
-                        trailingIcon = if (preset.bitrate == bitrate) ({ Text("✓") }) else null,
+                        trailingIcon = if (preset.bitrate == bitrate) ({ Text(stringResource(R.string.check_mark), modifier = Modifier.clearAndSetSemantics {}) }) else null,
                     )
                 }
             }
@@ -302,16 +314,10 @@ private fun ThisDevice(prefs: DevicePrefs) {
     val view = LocalView.current
     val steps = PointerSpeed.FACTORS.size
     Group(stringResource(R.string.settings_this_device), pending = false) {
-        SwitchRow(stringResource(R.string.settings_touch_picture), touch, prefs::setTouchPicture)
-        Text(
-            stringResource(R.string.settings_touch_picture_note), color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp),
-        )
+        SwitchRow(stringResource(R.string.settings_touch_picture), touch, prefs::setTouchPicture, note = stringResource(R.string.settings_touch_picture_note))
         SwitchRow(stringResource(R.string.settings_haptics_typing), typing, prefs::setHapticsTyping)
-        Text(
-            stringResource(R.string.settings_pointer_speed), style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(top = 8.dp),
-        )
+        val speedLabel = stringResource(R.string.settings_pointer_speed)
+        Text(speedLabel, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp).clearAndSetSemantics {})
         val step = stringResource(R.string.settings_speed_step, speed + 1, steps)
         Slider(
             value = speed.toFloat(), onValueChange = {
@@ -322,7 +328,7 @@ private fun ThisDevice(prefs: DevicePrefs) {
                 }
             },
             valueRange = 0f..(steps - 1).toFloat(), steps = steps - 2,
-            modifier = Modifier.heightIn(min = 48.dp).semantics { stateDescription = step },
+            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = speedLabel; stateDescription = step },
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(stringResource(R.string.settings_slow), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
@@ -333,13 +339,14 @@ private fun ThisDevice(prefs: DevicePrefs) {
 }
 
 @Composable
-private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = null)
+private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, note: String? = null) {
+    // The note belongs to the row: TalkBack reads it with the switch.
+    Column(Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange).padding(bottom = if (note != null) 8.dp else 0.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Switch(checked = checked, onCheckedChange = null)
+        }
+        if (note != null) Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
 }
 

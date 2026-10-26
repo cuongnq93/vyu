@@ -89,6 +89,7 @@
     <string name="settings_software_encoder">%1$s’s hardware encoder is busy or not responding, so for now streams run at up to 60 fps at Standard.</string>
     <string name="settings_update_mac">Update Sill on %1$s to change these from here.</string>
     <string name="settings_loading">Loading settings…</string>
+    <string name="check_mark" translatable="false">✓</string>
     <string name="settings_this_device">This device</string>
     <string name="settings_touch_picture">Touch the picture</string>
     <string name="settings_touch_picture_note">In the laptop posture, touching the picture clicks on the Mac.</string>
