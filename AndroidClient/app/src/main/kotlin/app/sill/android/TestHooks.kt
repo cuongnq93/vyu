@@ -19,6 +19,7 @@ import android.content.Intent
  *   --es sillLayoutAfter NAME        mid-session, draw this arrangement instead of sillLayout's (a fold or an unfold
  *   --ei sillLayoutAfterMs N           without a turn), N ms (4000 by default) after the session's first window list
  *   --es sillTheme light|dark        draw the light or the dark theme whatever the system's
+ *   --ez sillGallery true            draw the TEST ONLY gallery instead of the connect screen
  *   --ei sillDecoderMaxWidth N       no decoder starts a picture wider than N px (the decoder's notice, with the test pattern)
  */
 data class TestHooks(
@@ -39,6 +40,7 @@ data class TestHooks(
     val layoutAfter: String? = null,
     val layoutAfterMs: Long = 4_000L,
     val theme: String? = null,
+    val gallery: Boolean = false,
 ) {
     companion object {
         fun from(intent: Intent?): TestHooks {
@@ -58,6 +60,7 @@ data class TestHooks(
                 layoutAfter = intent.getStringExtra("sillLayoutAfter"),
                 layoutAfterMs = intent.getIntExtra("sillLayoutAfterMs", 4_000).toLong(),
                 theme = intent.getStringExtra("sillTheme"),
+                gallery = intent.getBooleanExtra("sillGallery", false),
             )
         }
     }
