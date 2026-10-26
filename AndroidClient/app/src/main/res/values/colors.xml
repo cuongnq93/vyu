@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The splash screen (Android 12+): the frame screens' surface, and behind the icon the middle of
+         the icon's own teal gradient (design/android/icons.md, Android). -->
+    <color name="splash_background">#FFF4FBF9</color>
+    <color name="splash_icon_background">#FF005C57</color>
+</resources>
