@@ -54,8 +54,9 @@ internal fun TabletopScreen(stream: StreamUi, client: StreamClient, decoder: Hev
 /**
  * The split arrangements (iOS's portrait halves): above, the picture, touched directly as in
  * landscape; below, the machine you drive it with, as a folded laptop's bottom half carries it: the
- * bar (Apps, the window strip, Aa, Desktop, Settings), the full key row (whose last cap is the
- * keyboard, so the bar has no Keyboard button) and the trackpad. The drawer and the Settings panel
+ * bar (Apps, the window strip, Aa, Desktop, Settings), the key row (whose last cap is the keyboard,
+ * so the bar has no Keyboard button; the full one, or the compact one on a screen narrower than 600
+ * dp) and the trackpad. The drawer and the Settings panel
  * hang under the bar, over the keys and the trackpad; the bar stays live while they are open, and a
  * tap on the picture or under the bar closes them and never reaches the Mac.
  */
@@ -64,6 +65,8 @@ private fun SplitScreen(stream: StreamUi, client: StreamClient, decoder: HevcDec
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val split = StreamLayout.split(layout, maxHeight.value) ?: return@BoxWithConstraints
         val room = maxWidth - SIDE * 2
+        // A flip-style inner display is narrower than 600 dp: the full row's eleven caps would cut their words.
+        val keys = if (maxWidth.value < StreamLayout.PHONE_MAX_WIDTH) KeyRowSet.COMPACT else KeyRowSet.FULL
         val closePanel = { controls.openPanel(null) }
         Column(Modifier.fillMaxSize()) {
             Box(
@@ -86,7 +89,7 @@ private fun SplitScreen(stream: StreamUi, client: StreamClient, decoder: HevcDec
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(ROW_GAP)) {
                         KeyRow(
-                            set = KeyRowSet.FULL, latched = controls.latched, onLatched = controls.setLatched,
+                            set = keys, latched = controls.latched, onLatched = controls.setLatched,
                             keyboardShown = controls.keyboardShown, onKeyboard = controls.toggleKeyboard,
                             send = client::sendInput, modifier = Modifier.fillMaxWidth(),
                         )

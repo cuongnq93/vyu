@@ -3,6 +3,7 @@ package app.sill.android.ui
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -32,7 +33,7 @@ private fun arrowPath(pxPerDp: Float) = Path().apply {
 /**
  * The pointer sprite (spec §10): the Mac's cursor (kind 14) with its hotspot on
  * [StreamClient.pointer], or the built-in arrow before the Mac sent one, over [picture], the fitted
- * picture in this composable's pixels. The pointer is read while drawing, so a move redraws the
+ * picture in this composable's pixels, and never outside this composable (the picture's pane). The pointer is read while drawing, so a move redraws the
  * sprite and recomposes nothing (iOS keeps it off SwiftUI for the same reason). It has no pointer
  * input: every touch goes to the picture's touch layer under it.
  */
@@ -41,7 +42,8 @@ fun PointerSprite(client: StreamClient, picture: FrameMapping.Rect?, modifier: M
     val pointer = client.pointer.collectAsStateWithLifecycle()
     val shape = client.cursorShape.collectAsStateWithLifecycle()
     Spacer(
-        modifier.drawWithCache {
+        // Clipped to the pane it covers: a cursor at the frame's edge never draws over the bar or row 1.
+        modifier.clipToBounds().drawWithCache {
             val arrow = arrowPath(density)
             val outline = Stroke(width = 1.dp.toPx(), join = StrokeJoin.Round)
             onDrawBehind {

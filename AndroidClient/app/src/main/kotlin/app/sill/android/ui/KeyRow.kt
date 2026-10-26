@@ -37,8 +37,13 @@ import app.sill.protocol.input.LatchedKeys
 import app.sill.protocol.model.InputEvent
 import app.sill.protocol.model.KeyModifiers
 
-/** Which caps the key row has: [PHONE] for a phone held upright, [FULL] for the wide layouts (Halves, Tabletop). */
-enum class KeyRowSet { PHONE, FULL }
+/**
+ * Which caps the key row has: [PHONE] for a phone held upright, [FULL] for the wide layouts (Halves,
+ * Tabletop), [COMPACT] for those layouts narrower than 600 dp (a flip-style inner display), where
+ * FULL's eleven caps would cut their words: the phone's six and the keyboard, since a split's bar has
+ * no Keyboard button.
+ */
+enum class KeyRowSet { PHONE, FULL, COMPACT }
 
 // iOSClient/StreamScreen.swift's Palette: control, controlOpen, accent, text.
 private val CAP = Color(0xFF23262C)
@@ -70,6 +75,7 @@ private val NAMED: List<Cap> = listOf(
 
 private val CAPS: Map<KeyRowSet, List<Cap>> = mapOf(
     KeyRowSet.PHONE to NAMED,
+    KeyRowSet.COMPACT to NAMED + Cap.Keyboard,
     KeyRowSet.FULL to NAMED + listOf(
         Cap.Press(R.string.key_left, R.string.key_left_label, HidCharacters.LEFT_ARROW, arrow = true),
         Cap.Press(R.string.key_down, R.string.key_down_label, HidCharacters.DOWN_ARROW, arrow = true),
@@ -84,8 +90,8 @@ private val CAPS: Map<KeyRowSet, List<Cap>> = mapOf(
  * KeyRow). [KeyRowSet.PHONE]: esc, tab and the four modifiers, six caps across the row; the Keyboard
  * button is in the layout's own row, and Spotlight is cmd then space on the keyboard (a latched ⌘
  * turns a typed space into ⌘Space: LatchedKeys). [KeyRowSet.FULL]: those six, the four arrows and the
- * keyboard. A modifier cap latches: lit until something uses it (a key here, a typed character, a
- * trackpad click) or until it is tapped again. esc, tab and the arrows go down and up carrying what is
+ * keyboard; [KeyRowSet.COMPACT]: the six and the keyboard. A modifier cap latches: lit until something
+ * uses it (a key here, a typed character, a trackpad click) or until it is tapped again. esc, tab and the arrows go down and up carrying what is
  * latched, and spend the latch. The caps share the width, 8 dp apart, 44 dp tall; a [modifier] with
  * its own height wins. [latched] lives in the stream screen, which hands it to the keyboard and the
  * trackpad too.

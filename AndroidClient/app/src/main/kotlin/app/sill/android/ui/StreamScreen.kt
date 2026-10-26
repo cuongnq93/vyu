@@ -217,9 +217,14 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
             val widthDp = maxWidth.value
             val heightDp = maxHeight.value
             val layout = forcedLayout(forced, widthDp, heightDp) ?: StreamLayout.choose(widthDp, heightDp, fold)
-            // The device draws its own pointer only where it has a trackpad (PointerPresence).
-            val drawsOwnPointer = layout !is StreamLayout.LandscapeBar
-            LaunchedEffect(drawsOwnPointer) { client.setPortraitPointer(drawsOwnPointer) }
+            // Only the bar over the picture has neither a trackpad nor a key row. The device draws its
+            // own pointer only where it has a trackpad (PointerPresence), and a latch left from another
+            // arrangement goes: unseen, it would turn the next character typed into a shortcut.
+            val barOnly = layout is StreamLayout.LandscapeBar
+            LaunchedEffect(barOnly) {
+                client.setPortraitPointer(!barOnly)
+                if (barOnly) latched = 0L
+            }
             LaunchedEffect(layout, widthDp, heightDp) {
                 Log.i(TAG, "layout: $layout at ${widthDp.roundToInt()}×${heightDp.roundToInt()} dp")
             }
