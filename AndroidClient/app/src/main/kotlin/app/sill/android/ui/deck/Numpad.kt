@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -141,7 +142,7 @@ private fun NumpadKey(key: NumKey, height: Dp, enabled: Boolean, haptics: Boolea
     Box(
         modifier.height(height).alpha(if (enabled) 1f else 0.38f)
             .background(deck.deckKey, KeyShape).border(1.dp, deck.deckKeyEdge, KeyShape)
-            .semantics { contentDescription = key.description }
+            .semantics { contentDescription = key.description; if (!enabled) disabled() }
             .then(
                 if (enabled) Modifier.clickable(role = Role.Button) {
                     if (haptics) view.haptic(Haptic.KEY)

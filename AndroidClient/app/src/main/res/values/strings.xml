@@ -23,6 +23,11 @@
     <string name="pair_title">Pair with %1$s</string>
     <string name="pair_scan">Scan QR code</string>
     <string name="pair_code_field">Pairing code</string>
+    <string name="pair_code_none">empty</string>
+    <plurals name="pair_code_a11y">
+        <item quantity="one">Pairing code: %1$s. %2$d digit remaining.</item>
+        <item quantity="other">Pairing code: %1$s. %2$d digits remaining.</item>
+    </plurals>
     <string name="pair_checking">Checking…</string>
     <string name="numpad_delete">Delete</string>
     <string name="numpad_submit">Pair</string>
