@@ -1,5 +1,6 @@
 package app.sill.android
 
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -25,6 +26,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val hooks = TestHooks.from(intent)
+        // TEST ONLY (sillOrient): the photographs of each arrangement hold the phone one way. The
+        // activity is not recreated (configChanges), so this only turns the window.
+        when (hooks.orient) {
+            "portrait" -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            "landscape" -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        }
         val client = graph.client
         if (hooks.serviceType != null || hooks.dialLoopback || hooks.tapRow != null || hooks.holdCommands) {
             client.useTestHooks(hooks.serviceType, hooks.dialLoopback, hooks.tapRow, hooks.holdCommands)

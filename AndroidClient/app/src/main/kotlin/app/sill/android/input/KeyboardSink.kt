@@ -123,7 +123,17 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
         }
     }
 
+    /**
+     * Whether a hardware key goes to the Mac: false while a panel (Settings, Apps) is open, as iOS's
+     * panel blocks them. The stream screen says when; the drawer's search field types on its own.
+     */
+    var forwarding: () -> Boolean = { true }
+
+    /** Every key still down on the Mac comes up (a panel opens over the stream). */
+    fun releaseHeld() = send(forwarded.releaseAll())
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (!forwarding()) return true
         val usage = HidUsage.of(keyCode)
         if (usage == null) {
             val text = unmapped.began(keyCode, event.getUnicodeChar(event.metaState), HidUsage.modifiers(event.metaState))
@@ -163,6 +173,7 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (!forwarding()) return true
         // An unmapped key's up is taken only when its down was typed.
         val usage = HidUsage.of(keyCode) ?: return unmapped.ended(keyCode) || super.onKeyUp(keyCode, event)
         forwarded.ended(usage)?.let { send(listOf(it)) }

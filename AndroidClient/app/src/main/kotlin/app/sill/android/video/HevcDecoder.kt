@@ -91,6 +91,15 @@ class HevcDecoder : VideoSink {
         }
     }
 
+    /**
+     * A SurfaceView's surface was destroyed: let go of it only while it is still the one drawn on.
+     * Another arrangement's view (a turn, a fold) can hand over its surface before the old view's goes.
+     */
+    fun surfaceGone(s: Surface) {
+        if (s !== surface) return
+        setSurface(null)
+    }
+
     override fun parameterSets(sets: ParameterSets) {
         synchronized(lock) {
             if (sets == this.sets) return

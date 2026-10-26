@@ -12,6 +12,8 @@ import android.content.Intent
  *   --es sillTapRow PREFIX           tap the first row whose name starts with PREFIX, once
  *   --ez sillHoldCommands true       log a window picked, a window's light and an app launched instead of sending them
  *   --es sillOpen settings           1.5 s after the session's window list, open what it names on the stream screen
+ *   --es sillLayout NAME             draw this stream arrangement whatever the size: landscape or phone
+ *   --es sillOrient portrait|landscape   hold the activity in this orientation (the arrangements' photographs)
  *   --ei sillDecoderMaxWidth N       no decoder starts a picture wider than N px (the decoder's notice, with the test pattern)
  */
 data class TestHooks(
@@ -24,6 +26,8 @@ data class TestHooks(
     val holdCommands: Boolean = false,
     val open: String? = null,
     val decoderMaxWidth: Int? = null,
+    val layout: String? = null,
+    val orient: String? = null,
 ) {
     companion object {
         fun from(intent: Intent?): TestHooks {
@@ -36,6 +40,8 @@ data class TestHooks(
                 tapRow = intent.getStringExtra("sillTapRow"),
                 holdCommands = intent.getBooleanExtra("sillHoldCommands", false),
                 open = intent.getStringExtra("sillOpen"),
+                layout = intent.getStringExtra("sillLayout"),
+                orient = intent.getStringExtra("sillOrient"),
                 decoderMaxWidth = if (intent.hasExtra("sillDecoderMaxWidth")) intent.getIntExtra("sillDecoderMaxWidth", 0) else null,
             )
         }

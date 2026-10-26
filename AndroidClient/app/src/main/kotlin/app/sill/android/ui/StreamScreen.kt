@@ -7,26 +7,16 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +25,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,7 +44,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -64,7 +54,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.sill.android.R
 import app.sill.android.TAG
 import app.sill.android.TestHooks
 import app.sill.android.input.KeyboardSink
@@ -73,6 +62,7 @@ import app.sill.android.input.macTouch
 import app.sill.android.session.StreamClient
 import app.sill.android.session.StreamUi
 import app.sill.android.video.HevcDecoder
+import app.sill.protocol.layout.StreamLayout
 import app.sill.protocol.video.FrameMapping
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
@@ -80,32 +70,60 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-private val BAR = Color(0xFF141414)
-private val TILE = Color(0xFF2A2A2A)
+/** iOS's Palette: a bar button, and one whose thing is showing. */
+private val CONTROL = Color(0xFF23262C)
+private val CONTROL_OPEN = Color(0xFF2C3550)
 
-/** How long after the session's window list the `sillOpen` hook opens what it names. */
+/** TEST ONLY: how long after the Mac's first window list the sillOpen hook acts. */
 private const val OPEN_HOOK_DELAY_MS = 1_500L
 
 /** Which panel hangs over the picture: one at a time. */
 enum class Panel { SETTINGS, APPS }
 
 /**
- * The stream screen (spec §11, still plan 2's one layout): the bar, then the picture fitted into the
- * rest, with the panel that is open hanging over it. Back closes an open panel, else disconnects.
- * [hooks]: Sill check's launch extras (sillOpen); empty in every other build.
+ * What every arrangement of the stream screen shares: the screen's own state (the open panel, the
+ * latched modifiers, what the sillOpen hook opened), kept in StreamScreen so a turn or a fold keeps
+ * it, and the actions on it. A thumbnail's lights and the Aa ruler are WindowStrip's and
+ * TextScaleButton's own (Tasks 6 and 7); only the hook's word comes down here.
+ */
+internal class StreamControls(
+    val panel: Panel?,
+    val openPanel: (Panel?) -> Unit,
+    val keyboardShown: Boolean,
+    val toggleKeyboard: () -> Unit,
+    val latched: Long,
+    val setLatched: (Long) -> Unit,
+    /** TEST ONLY (sillOpen): what the hook opened that a control opens by itself, "lights" or "aa"; null without it. */
+    val hookOpened: String?,
+) {
+    /** A bar button's panel: opened, or closed when it is the one open. */
+    fun toggle(p: Panel) = openPanel(if (panel == p) null else p)
+
+    /** WindowStrip's hookLights: the first window's lights show as after a long press. */
+    val hookLights: Boolean get() = hookOpened == "lights"
+
+    /** TextScaleButton's hookRuler: the Aa ruler shows with no finger on it. */
+    val hookRuler: Boolean get() = hookOpened == "aa"
+}
+
+/**
+ * The stream screen (spec §11): StreamLayout picks the arrangement from the window's size and the
+ * fold across it, and each arrangement draws the same parts. The keyboard's sink sits outside them,
+ * so a turn keeps the keyboard and the keys held. Back closes a panel, else disconnects.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, hooks: TestHooks) {
     Immersive()
-    BackHandler(onBack = client::disconnect)
     var keyboard by remember { mutableStateOf<KeyboardSink?>(null) }
     val keyboardShown = WindowInsets.isImeVisible
     var panel by remember { mutableStateOf<Panel?>(null) }
     // A panel takes the keyboard down while it is open, and puts back one it took (iOS's Settings panel).
     var keyboardBeforePanel by remember { mutableStateOf(false) }
+    var latched by remember { mutableLongStateOf(0L) }
     // TEST ONLY (sillOpen): what the hook opened that a control opens by itself: the first window's lights, the Aa ruler.
     var hookOpened by remember { mutableStateOf<String?>(null) }
+
     fun openPanel(p: Panel?) {
         if (p == panel) return
         if (panel == null) {
@@ -115,15 +133,27 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
             keyboardBeforePanel = false
             keyboard?.showKeyboard()
         }
+        // While a panel shows no hardware key reaches the Mac (iOS's panel takes the keyboard): what is
+        // held on the Mac comes up as the panel opens, and the sink forwards nothing until it closes.
+        if (p != null) keyboard?.releaseHeld()
         panel = p
     }
+
+    // The Keyboard button: a panel open closes without putting a keyboard back, then the keyboard flips.
+    fun toggleKeyboard() {
+        val show = !keyboardShown
+        keyboardBeforePanel = false
+        openPanel(null)
+        if (show) keyboard?.showKeyboard() else keyboard?.hideKeyboard()
+    }
+
+    BackHandler(onBack = client::disconnect)
     // Composed after the one above, so it goes first while a panel is open.
     BackHandler(enabled = panel != null) { openPanel(null) }
     // The Apps drawer's search field may take the focus from the keyboard's sink while the drawer is open;
     // once it closes, the sink takes it back, so a hardware keyboard reaches the Mac again.
     LaunchedEffect(keyboard, panel) {
         val sink = keyboard ?: return@LaunchedEffect
-        sink.takesFocusBack = { panel != Panel.APPS }
         if (panel != Panel.APPS && !sink.hasFocus()) sink.requestFocus()
     }
     OpenHook(hooks.open, stream) { what ->
@@ -133,53 +163,66 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, h
             "lights", "aa" -> { hookOpened = what }
         }
     }
+    val controls = StreamControls(
+        panel = panel,
+        openPanel = { openPanel(it) },
+        keyboardShown = keyboardShown,
+        toggleKeyboard = { toggleKeyboard() },
+        latched = latched,
+        setLatched = { latched = it },
+        hookOpened = hookOpened,
+    )
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        Column(Modifier.fillMaxSize()) {
-            StreamBar(
-                stream, client, hookLights = hookOpened == "lights",
-                leading = {
-                    BarButton(stringResource(R.string.apps), open = panel == Panel.APPS) {
-                        openPanel(if (panel == Panel.APPS) null else Panel.APPS)
-                    }
-                },
-            ) {
-                TextScaleButton(stream.scale, client::setScale, hookRuler = hookOpened == "aa")
-                BarButton(stringResource(if (keyboardShown) R.string.keyboard_hide else R.string.keyboard), open = keyboardShown) {
-                    if (keyboardShown) keyboard?.hideKeyboard() else keyboard?.showKeyboard()
-                }
-                BarButton(stringResource(R.string.settings), open = panel == Panel.SETTINGS) {
-                    openPanel(if (panel == Panel.SETTINGS) null else Panel.SETTINGS)
-                }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val widthDp = maxWidth.value
+            val heightDp = maxHeight.value
+            val layout = forcedLayout(hooks.layout, widthDp, heightDp) ?: StreamLayout.choose(widthDp, heightDp, fold = null)
+            // The device draws its own pointer only where it has a trackpad (PointerPresence).
+            val drawsOwnPointer = layout !is StreamLayout.LandscapeBar
+            LaunchedEffect(drawsOwnPointer) { client.setPortraitPointer(drawsOwnPointer) }
+            LaunchedEffect(layout, widthDp, heightDp) {
+                Log.i(TAG, "layout: $layout at ${widthDp.roundToInt()}×${heightDp.roundToInt()} dp")
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                Picture(stream, client, decoder, Modifier.fillMaxSize())
-                DecoderNotice(decoder, stream, client, Modifier.align(Alignment.Center))
-                if (panel != null) PanelScrim { openPanel(null) }
-                if (panel == Panel.SETTINGS) {
-                    SettingsPanel(
-                        stream, client, onClose = { openPanel(null) },
-                        modifier = Modifier.align(Alignment.TopEnd).width(360.dp).fillMaxHeight(),
-                    )
-                }
-                if (panel == Panel.APPS) {
-                    AppDrawer(
-                        stream, client, onClose = { openPanel(null) },
-                        modifier = Modifier.align(Alignment.TopStart).width(380.dp).fillMaxHeight(),
-                    )
-                }
+            when (layout) {
+                is StreamLayout.LandscapeBar -> LandscapeLayout(stream, client, decoder, layout.compact, controls)
+                StreamLayout.PhonePortrait -> PhonePortraitScreen(stream, client, decoder, controls)
+                // Halves and Tabletop get their own arrangements with the fold (FoldLayouts.kt); until then the bar's.
+                StreamLayout.Halves, is StreamLayout.Tabletop -> LandscapeLayout(stream, client, decoder, compact = false, controls = controls)
             }
         }
-        // The keyboard's sink: 1 dp, focused from the start, so a hardware keyboard reaches the Mac with or without the soft one.
+        // The keyboard's sink: 1 dp, focused from the start, so a hardware keyboard reaches the Mac with
+        // or without the soft one. It leaves the focus to the drawer's search field, types with the
+        // key row's latched modifiers, and forwards nothing while a panel is open.
         AndroidView(
-            factory = { context -> KeyboardSink(context, client::sendInput).also { sink -> keyboard = sink; sink.post { sink.requestFocus() } } },
+            factory = { context ->
+                KeyboardSink(context, client::sendInput).also { sink ->
+                    sink.takesFocusBack = { panel != Panel.APPS }
+                    sink.forwarding = { panel == null }
+                    sink.latched = { latched }
+                    sink.onLatchSpent = { latched = 0L }
+                    keyboard = sink
+                    sink.post { sink.requestFocus() }
+                }
+            },
             modifier = Modifier.size(1.dp),
         )
     }
 }
 
-/** The picture fitted into its panel; the panel's size, in dp, is the session's viewport. */
+/** TEST ONLY (Sill check's sillLayout): an arrangement the hook asks for, whatever the size; null for the size's own. */
+private fun forcedLayout(name: String?, widthDp: Float, heightDp: Float): StreamLayout? = when (name) {
+    "landscape" -> StreamLayout.LandscapeBar(compact = heightDp < StreamLayout.COMPACT_MAX_HEIGHT)
+    "phone" -> StreamLayout.PhonePortrait
+    else -> null
+}
+
+/**
+ * The picture fitted into its pane, touched directly (spec §10), with the Mac's pointer over it,
+ * the decoder's notice and the reconnect line; the pane's size, in dp, is the session's viewport
+ * (a phone's 16:10 pane, the rest under the landscape bar, a split's top).
+ */
 @Composable
-private fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, modifier: Modifier) {
+internal fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, modifier: Modifier) {
     val density = LocalDensity.current
     val videoSize by decoder.size.collectAsStateWithLifecycle()
     var panel by remember { mutableStateOf(IntSize.Zero) }
@@ -235,17 +278,48 @@ private fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecoder
                 }
             },
         )
-        // The pointer over the picture and its touch layer, taking no touch itself.
         PointerSprite(client, touchRect, Modifier.matchParentSize())
+        DecoderNotice(decoder, stream, client, Modifier.align(Alignment.Center))
         stream.reconnectLine?.let { Text(it, color = Color.White, modifier = Modifier.align(Alignment.Center)) }
     }
 }
 
 /**
- * TEST ONLY (Sill check's `sillOpen`, TestHooks): [apply] with [open], once per stream screen,
- * [OPEN_HOOK_DELAY_MS] after the session's window list is in (the stream screen shows from the first
- * one; a screen that comes up under a reconnect's line waits for its session), so a photograph finds
- * what it opens. Nothing without the extra.
+ * A bar button (spec §11; Apps, Aa, Keyboard, Desktop, Settings): its label, lit while what it opens
+ * shows; at least 48 dp tall, filling a size its [modifier] gives (a phone's row 1). Task 4's
+ * signature: [onClick] comes last, so a call can pass it as a trailing lambda.
+ */
+@Composable
+internal fun BarButton(label: String, open: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier.heightIn(min = 48.dp).clip(shape).background(if (open) CONTROL_OPEN else CONTROL)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label, color = if (open) MaterialTheme.colorScheme.primary else Color.White,
+            style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * Under an open panel (iOS's clear catcher, Task 4), where [modifier] puts it: over the picture, or a
+ * phone's dim rectangles. It stays clear, so the picture stays in view; a tap closes the panel, and no
+ * touch under it reaches the Mac. The bar stays live.
+ */
+@Composable
+internal fun PanelScrim(modifier: Modifier = Modifier, onClose: () -> Unit) {
+    val close by rememberUpdatedState(onClose)
+    Box(modifier.pointerInput(Unit) { detectTapGestures { close() } })
+}
+
+/**
+ * TEST ONLY (Sill check's `sillOpen`, TestHooks; Task 4's, unchanged): [apply] with [open], once per
+ * stream screen, [OPEN_HOOK_DELAY_MS] after the session's window list is in (the stream screen shows
+ * from the first one; a screen that comes up under a reconnect's line waits for its session), so a
+ * photograph finds what it opens. Nothing without the extra.
  */
 @Composable
 internal fun OpenHook(open: String?, stream: StreamUi, apply: (String) -> Unit) {
@@ -260,16 +334,6 @@ internal fun OpenHook(open: String?, stream: StreamUi, apply: (String) -> Unit) 
     }
 }
 
-/**
- * Under an open panel, over the picture (iOS's clear catcher): a tap closes the panel, and no touch
- * under it reaches the Mac. The bar stays live above it.
- */
-@Composable
-internal fun PanelScrim(onClose: () -> Unit) {
-    val close by rememberUpdatedState(onClose)
-    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close() } })
-}
-
 /** The system bars hide while the picture shows; a swipe from the edge brings them back for a moment. */
 @Composable
 private fun Immersive() {
@@ -280,53 +344,5 @@ private fun Immersive() {
         controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller?.hide(WindowInsetsCompat.Type.systemBars())
         onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
-    }
-}
-
-/**
- * The bar over the picture: [leading] buttons, the Desktop and the Mac's windows to pick from
- * (WindowStrip; [hookLights] is its TEST ONLY hook), then [extra] buttons. Disconnect is in the
- * Settings panel's foot.
- */
-@Composable
-internal fun StreamBar(
-    stream: StreamUi,
-    client: StreamClient,
-    hookLights: Boolean = false,
-    leading: @Composable RowScope.() -> Unit = {},
-    extra: @Composable RowScope.() -> Unit = {},
-) {
-    Row(
-        Modifier.fillMaxWidth().background(BAR)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        leading()
-        WindowStrip(stream, client, Modifier.weight(1f), hookLights = hookLights)
-        extra()
-    }
-}
-
-/**
- * A button of the stream screen's bar (Apps, Aa, Keyboard, Desktop, Settings): its label in a pill of
- * the bar's look, lit while what it opens shows, at least 48 dp tall. [onClick] comes last, so a call
- * can pass it as a trailing lambda.
- */
-@Composable
-internal fun BarButton(label: String, open: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier.heightIn(min = 48.dp).clip(shape)
-            .background(if (open) MaterialTheme.colorScheme.primary else TILE)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label, color = if (open) MaterialTheme.colorScheme.onPrimary else Color.White,
-            style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
     }
 }
