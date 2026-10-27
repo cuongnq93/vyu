@@ -268,7 +268,7 @@ private fun PairingSection() {
     @Composable
     fun card(step: PairingUi.Step, code: String, error: String? = null) {
         val typo = code.length == 12 && app.sill.protocol.pairing.PairingCode.check(code) is app.sill.protocol.pairing.PairingCode.Check.Typo
-        CardBody(PairingUi("MacBook Pro", step, error), code, {}, typo, {}, drawn = false, actions = true, onCancel = {})
+        CardBody(PairingUi("MacBook Pro", step, error), code, {}, typo, {}, drawn = false, actions = true, onCancel = {}, preview = true)
     }
     Column(Modifier.fillMaxWidth().background(colors.scrim.copy(alpha = 0.32f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("asking", color = colors.onSurface)

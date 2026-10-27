@@ -11,7 +11,7 @@
 #                 light theme; both: both. The system theme is never touched: sillTheme forces one.
 #       NAME      only these boards (L1 … V1, below); none: all of them.
 #
-#   L1 ☀ Desktop streaming            L8  the deck's modifier states (shift latched, command locked, caps on, a key held)
+#   L1 ☀ Desktop streaming            L8  the gallery's Keyboard section (modifier states, caps, a key pressed)
 #   L2   the gallery's Sill bar       L9  the system keyboard over the deck (🌐 tapped)
 #   L3   fn held (F1–F12)             L10 the host gone: reconnecting, the deck dimmed
 #   L4   Aa's stops                   L11 ☀ the connect screen
@@ -58,12 +58,14 @@ shots=()
 locale=""
 work=""
 host_pid=""
+rev_port=""
 cleanup() {
     if [ -n "$host_pid" ]; then kill "$host_pid" 2>/dev/null || true; fi
+    if [ -n "$rev_port" ]; then adb reverse --remove "tcp:$rev_port" >/dev/null 2>&1 || true; fi
     "$here/look.sh" stop >/dev/null 2>&1 || true
     adb shell cmd locale set-app-locales "$app" --locales "" >/dev/null 2>&1 || true
     adb shell am force-stop "$app" >/dev/null 2>&1 || true
-    [ -n "$work" ] && rm -rf "$work"
+    if [ -n "$work" ]; then rm -rf "$work"; fi
 }
 trap cleanup EXIT
 
@@ -127,6 +129,32 @@ tap_label() {
     "$here/look.sh" tap "$1" >/dev/null
 }
 
+# lit_check LABEL: the picture (where the app last logged it) is not black on the screen now, as device-check's
+# picture_lit reads it: the mean level of a grid of points inside it, from a raw screencap. Prints the verdict.
+lit_check() {
+    local px py pw ph
+    read -r px py pw ph <<< "$(adb logcat -d -s Sill:I | grep -o 'stream: picture on screen at [0-9]*,[0-9]* [0-9]*x[0-9]*' | tail -1 | sed 's/.* at //; s/[,x]/ /g')"
+    if [ -z "${ph:-}" ]; then echo "  $1: no picture position logged"; return 0; fi
+    adb exec-out screencap $(screen_args) > "$work/screen.raw"
+    python3 -I - "$work/screen.raw" "$px" "$py" "$pw" "$ph" "$1" <<'PY'
+import struct, sys
+raw = open(sys.argv[1], "rb").read()
+w, h = struct.unpack("<II", raw[:8])
+head = len(raw) - w * h * 4
+x0, y0, pw, ph = (int(v) for v in sys.argv[2:6])
+levels = []
+for i in range(1, 10):
+    for j in range(1, 10):
+        x, y = x0 + pw * i // 10, y0 + ph * j // 10
+        if 0 <= x < w and 0 <= y < h:
+            o = head + (y * w + x) * 4
+            r, g, b = raw[o:o + 3]
+            levels.append((r + g + b) / 3)
+mean = sum(levels) / max(len(levels), 1)
+print(f"  {sys.argv[6]}: picture {'lit' if mean > 20 else 'BLACK'} (mean level {mean:.0f} of 255 over {len(levels)} points, screen {w}x{h}, picture at {x0},{y0} {pw}x{ph})")
+PY
+}
+
 # deck_key ID: the centre the app logged for the deck's key ID ("x,y").
 deck_key() {
     adb logcat -d -s Sill:I | grep -o 'deck: keys .*' | tail -1 | tr ' ' '\n' | grep "^$1@" | head -1 | sed 's/.*@//'
@@ -146,6 +174,7 @@ pairing() {
     source "$here/lib/testhost.sh"
     start_host "pair-$name" >/dev/null
     adb reverse "tcp:$home_port" "tcp:$home_port" >/dev/null
+    rev_port="$home_port"
     adb logcat -c
     adb shell am start -n "$activity" --es sillServiceType _silltest._tcp --ez sillHoldCommands true \
         --es sillTheme "$theme" --es sillConnect "127.0.0.1:$home_port" "$@" >/dev/null
@@ -158,6 +187,7 @@ pairing() {
     "$here/look.sh" shoot "$name" >/dev/null
     done_board "$name" "$theme"
     adb reverse --remove "tcp:$home_port" >/dev/null 2>&1 || true
+    rev_port=""
     kill "$host_pid" 2>/dev/null || true
     host_pid=""
     adb shell am force-stop "$app" >/dev/null 2>&1 || true
@@ -168,7 +198,10 @@ pairing() {
 connect_screen() {
     local name="$1" theme="$2"
     shift 2
-    run_look "$name" --no-connect --es sillTheme "$theme" "$@"
+    # look.sh's pm clear would reset the app's locale: with one set, keep the data (--paired) and the locale.
+    local keep=()
+    if [ -n "$locale" ]; then keep=(--paired); fi
+    run_look "$name" --no-connect ${keep[@]+"${keep[@]}"} --es sillTheme "$theme" "$@"
     done_board "$name" "$theme"
 }
 
@@ -211,9 +244,11 @@ if [ ${#names[@]} -gt 0 ] && wanted T1; then
     adb shell screenrecord --time-limit 15 /sdcard/t1.mp4 &
     rec=$!
     sleep 1
+    lit_check "T1 cover"
     for p in book laptop book cover; do
         "$here/emu.sh" pose "$p" >/dev/null
         sleep 1.5
+        lit_check "T1 $p"
     done
     wait "$rec" || true
     adb pull /sdcard/t1.mp4 "$out/T1.mp4" >/dev/null
@@ -245,27 +280,20 @@ for t in $(themes_for dark); do
     begin L6 laptop && look L6 "$t" --es sillOpen settings
     begin L7 laptop && look L7 "$t" --es sillOpen lights
     if begin L8 laptop; then
-        # The deck's own states, set by taps: shift latched (one tap), command locked (two quick taps),
-        # control and option off, caps lock on, and the "g" key held down while the photograph is taken
-        # (a swipe that stays in place for 4 s). The gallery's Keyboard section cannot be scrolled to:
-        # its pairing card's focused field pulls the gallery back to itself.
-        keep_look L8 "$t"
-        for k in capslock lshift; do # caps first: a key tap spends a latched modifier
-            xy="$(deck_key "$k")"
-            [ -n "$xy" ] || { echo "FAIL: no deck key $k logged"; exit 1; }
-            adb shell input tap "${xy%,*}" "${xy#*,}"
-            sleep 0.5
-        done
-        xy="$(deck_key lcommand)"
-        adb shell "input tap ${xy%,*} ${xy#*,}; input tap ${xy%,*} ${xy#*,}"
-        sleep 0.6
-        xy="$(deck_key g)"
-        adb shell "input swipe ${xy%,*} ${xy#*,} ${xy%,*} ${xy#*,} 4000" &
-        hold=$!
+        # The gallery's Keyboard section: every modifier state, caps lock on, a key pressed. The gallery's
+        # pairing cards take no focus (preview mode), so the swipes bring the section up and it stays.
+        keep_look L8 "$t" --no-connect --ez sillGallery true
         sleep 2
+        # The gallery's first touch is taken by its lights popup (it dismisses), so a tap goes first; the
+        # swipes run along the right margin, clear of every control.
+        adb shell input tap 1800 2000
+        sleep 1
+        adb shell input swipe 1815 1900 1815 1100 600
+        sleep 1
+        adb shell input swipe 1815 1900 1815 1300 600
+        sleep 1.5
         "$here/look.sh" shoot L8 >/dev/null
         done_board L8 "$t"
-        wait "$hold" || true
         "$here/look.sh" stop >/dev/null
     fi
     begin L9 laptop && look L9 "$t" --ez sillSystemKeyboard true

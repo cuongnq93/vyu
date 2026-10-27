@@ -148,6 +148,8 @@ internal fun CardBody(
     drawn: Boolean,
     actions: Boolean,
     onCancel: () -> Unit,
+    /** TEST ONLY (the gallery): the code field never asks for the focus, so no IME comes up and the page keeps its scroll. */
+    preview: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val complete = PairingEntry.complete(code) && !typo
@@ -163,7 +165,7 @@ internal fun CardBody(
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                 )
                 CodeField(
-                    code, onCode, submit, enabled = pairing.step == PairingUi.Step.CODE, error = error != null, drawn = drawn,
+                    code, onCode, submit, enabled = pairing.step == PairingUi.Step.CODE, error = error != null, drawn = drawn, preview = preview,
                     modifier = Modifier.padding(top = 16.dp),
                 )
                 if (error != null) ErrorLine(error)
@@ -211,7 +213,7 @@ private fun ErrorLine(words: String) {
  * the same width, so "0000 0000 0000" measures the whole code at any length).
  */
 @Composable
-private fun CodeField(code: String, onCode: (String) -> Unit, onDone: () -> Unit, enabled: Boolean, error: Boolean, drawn: Boolean, modifier: Modifier = Modifier) {
+private fun CodeField(code: String, onCode: (String) -> Unit, onDone: () -> Unit, enabled: Boolean, error: Boolean, drawn: Boolean, modifier: Modifier = Modifier, preview: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
     val active = (drawn && enabled) || focused
@@ -253,7 +255,7 @@ private fun CodeField(code: String, onCode: (String) -> Unit, onDone: () -> Unit
                 )
             } else {
                 val requester = remember { FocusRequester() }
-                LaunchedEffect(enabled) { if (enabled) runCatching { requester.requestFocus() } }
+                LaunchedEffect(enabled) { if (enabled && !preview) runCatching { requester.requestFocus() } }
                 // The resting digits are a picture: TalkBack reads the field, which has the typed digits.
                 Text(line, style = style, maxLines = 1, softWrap = false, modifier = Modifier.clearAndSetSemantics {})
                 BasicTextField(

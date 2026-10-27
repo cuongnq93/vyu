@@ -1,8 +1,7 @@
 package app.sill.android.ui.deck
 
-import androidx.annotation.DrawableRes
 import android.util.Log
-import app.sill.android.TAG
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -89,7 +88,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import app.sill.android.BuildConfig
 import app.sill.android.R
+import app.sill.android.TAG
 import app.sill.android.session.StreamUi
 import app.sill.android.ui.Glyph
 import app.sill.android.ui.Panel
@@ -544,7 +545,7 @@ fun AaStops(state: AaState, modifier: Modifier = Modifier) {
                     .onGloballyPositioned {
                         state.centers[i] = it.positionInWindow().x + it.size.width / 2f
                         // For the tools that slide on Aa (tools/device-check.sh): where the stops are, once all are placed.
-                        if (i == TextScale.DETENTS.size - 1 && state.centers.none { c -> c.isNaN() }) {
+                        if (BuildConfig.TEST_HOOKS && i == TextScale.DETENTS.size - 1 && state.centers.none { c -> c.isNaN() }) {
                             val line = "aa: stops at " + state.centers.joinToString(" ") { c -> c.roundToInt().toString() } + " px"
                             if (line != state.logged) {
                                 state.logged = line

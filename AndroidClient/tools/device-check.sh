@@ -416,19 +416,27 @@ sleep 1
 # The host logs macOS virtual key codes: h is 4, i is 34, s is 1, ⌘ is 55.
 check "$work/ui.log" "Test input: key 4 down (none)" "h reached the Mac as key 4"
 check "$work/ui.log" "Test input: key 34 down (none)" "i reached the Mac as key 34"
-# Two quick taps on ⌘ (inside the 300 ms the latch allows, so one adb call) lock it; each s then goes
-# with command, and the lock is still there for the second.
+# Two quick taps on ⌘ (inside the 300 ms the latch allows) lock it. Each `input` call is its own process
+# and can take longer than that on a slow machine, so a double tap that came too slowly (latched, then
+# let go) is tried again: s then sends ⌘S with the lock held, and a second s shows it still is.
 cmd="$(deck_xy lcommand)"
 require_focus
-adb shell "input tap ${cmd%,*} ${cmd#*,}; input tap ${cmd%,*} ${cmd#*,}"
-sleep 0.6
+locked=0
+for _ in 1 2 3 4; do
+    adb shell "input tap ${cmd%,*} ${cmd#*,}; input tap ${cmd%,*} ${cmd#*,}"
+    sleep 0.6
+    before="$(count "$work/ui.log" "Test input: key 1 down (command)")"
+    tap_at "$(deck_xy s)"
+    sleep 0.8
+    if [ "$(count "$work/ui.log" "Test input: key 1 down (command)")" -gt "$before" ]; then locked=1; break; fi
+    echo "  (the double tap came too slowly; trying again)"
+done
+[ "$locked" = 1 ] || { echo "FAIL: ⌘ was never locked by two quick taps"; grep "Test input: key" "$work/ui.log" | tail -12; exit 1; }
 before="$(count "$work/ui.log" "Test input: key 1 down (command)")"
-tap_at "$(deck_xy s)"
-sleep 0.6
 tap_at "$(deck_xy s)"
 sleep 1
 after="$(count "$work/ui.log" "Test input: key 1 down (command)")"
-[ $((after - before)) -eq 2 ] || { echo "FAIL: ⌘ twice then s twice sent $((after - before)) ⌘S, not 2 (the lock did not hold)"; grep "Test input: key" "$work/ui.log" | tail -12; exit 1; }
+[ $((after - before)) -eq 1 ] || { echo "FAIL: the lock did not hold for the second s"; grep "Test input: key" "$work/ui.log" | tail -12; exit 1; }
 check "$work/ui.log" "Test input: key 55 flags changed (command)" "⌘'s own key (55) went down around s"
 echo "  ok: ⌘S twice with ⌘ locked"
 shot 14-deck-typed

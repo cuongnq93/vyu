@@ -123,10 +123,29 @@ The TEST ONLY launch extras: `sillConnect`, `sillCode`, `sillServiceType`, `sill
 thumbnail's buttons or the Aa ruler, 1.5 s after the first window list); `sillDecoderMaxWidth N` (no
 decoder takes a picture wider than N px: the decoder's notice with the test pattern); `sillLayout
 laptop|book|cover|coverland` (an arrangement whatever the size; `laptop` stands a hinge 24 dp tall
-across the middle; the older names tabletop, halves, phone and landscape still work); `sillOrient portrait|landscape`; `sillTurnAfterMs N` (N ms after the first
-window list, the activity turns, portrait ↔ landscape); `sillLayoutAfter NAME` with `sillLayoutAfterMs
-N` (4000 by default: then the arrangement changes to NAME without a turn, a fold); `sillHoldCommands
-true`.
+across the middle; the older names tabletop, halves, phone and landscape still work);
+`sillOrient portrait|landscape`; `sillTurnAfterMs N` (N ms after the first window list, the activity turns, portrait ↔ landscape); `sillLayoutAfter NAME` with `sillLayoutAfterMs
+N` (4000 by default: then the arrangement changes to NAME without a turn, a fold); `sillTheme
+light|dark` (that theme whatever the system's); `sillGallery true` (the TEST ONLY gallery of the deck's
+parts instead of the connect screen); `sillFnHeld true` (the Sill bar as with fn held: F1 to F12);
+`sillSystemKeyboard true` (1.5 s after the first window list, the system keyboard comes up as the
+Keyboard key does); `sillHoldCommands true`.
+
+## The redesign's photographs
+
+`tools/artboards.sh [--theme light|dark|both] [NAME…]` photographs the design brief's artboards
+(§11.1: L1 to L13 for the Laptop, B1 to B5 for the Book, C1 to C6 for the cover, V1 in Vietnamese) on
+the foldable emulator (`tools/emu.sh`, `sill_fold`): each board puts it in its pose (`emu.sh pose`),
+runs `look.sh --paired` with the extras that open what the board shows (`sillOpen`, `sillGallery`,
+`sillFnHeld`, `sillSystemKeyboard`, `sillTheme`) and copies the photograph to
+`build/artboards/NAME-THEME.png`. Dark is the default; the boards marked ☀ also come in light with
+`--theme both`. `tools/artboards.sh T1` records the posture sequence (cover, book, laptop, book, cover)
+to `build/artboards/T1.mp4` and photographs the picture at each pose. Every launch holds window
+commands, as the other tools do. The pictures are not committed.
+
+Left out: L2 as drawn (a window pick is held, so the test host cannot stream a second window; the
+gallery's Sill bar marks the second window instead), and U1 to U3, the Fold8 Ultra: the emulator has
+no Fold8 Ultra size, and `DeckGeometryTest` and `BookLayoutTest` check the Ultra's numbers instead.
 
 The app logs with the tag `Sill` (`adb logcat -s Sill:I`); a line never holds a pairing code, a proof
 or a key.
