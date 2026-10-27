@@ -116,7 +116,7 @@ relaunch() {
 # give the English and the Vietnamese words as "English|Tiếng Việt": Sill check follows the device's
 # language, and the Nokia's is Vietnamese (res/values-vi).
 ui_bounds() {
-    local nodes alt found
+    local nodes alt found a
     nodes="$(app_nodes)"
     IFS='|' read -r -a alt <<< "$1"
     for a in "${alt[@]}"; do

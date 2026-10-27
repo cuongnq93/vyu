@@ -14,7 +14,7 @@
     <string name="desktop">Màn hình nền</string>
     <string name="disconnect">Ngắt kết nối</string>
 
-    <string name="status_bad_address">Địa chỉ này chưa đúng. Hãy nhập theo dạng 192.168.1.20:7455.</string>
+    <string name="status_bad_address">Địa chỉ chưa đúng định dạng. Hãy nhập như 192.168.1.20:7455.</string>
     <string name="status_no_such_host">Không tìm thấy %1$s.</string>
     <string name="status_connecting">Đang kết nối với %1$s…</string>
     <string name="status_unreachable">Không kết nối được với %1$s.</string>
@@ -28,8 +28,8 @@
     <string name="pair_code_field">Mã ghép đôi</string>
     <string name="pair_code_none">trống</string>
     <plurals name="pair_code_a11y">
-        <item quantity="one">Mã ghép đôi: %1$s. Còn %2$d chữ số.</item>
-        <item quantity="other">Mã ghép đôi: %1$s. Còn %2$d chữ số.</item>
+        <item quantity="one">Mã ghép đôi: %1$s. Còn thiếu %2$d chữ số.</item>
+        <item quantity="other">Mã ghép đôi: %1$s. Còn thiếu %2$d chữ số.</item>
     </plurals>
     <string name="pair_checking">Đang kiểm tra…</string>
     <string name="numpad_delete">Xóa</string>
@@ -52,11 +52,11 @@
     <string name="pair_incomplete">Ghép đôi chưa hoàn tất. Hãy thử lại.</string>
 
     <string name="end_disconnected">%1$s đã ngắt kết nối. Sill sẽ tự kết nối lại khi liên lạc được.</string>
-    <string name="end_quit">%1$s đã thoát Sill. Thiết bị này sẽ tự kết nối lại khi Sill chạy trở lại.</string>
+    <string name="end_quit">%1$s đã thoát Sill. Thiết bị này sẽ tự kết nối lại khi Sill được mở lại.</string>
     <string name="end_removed">%1$s đã gỡ thiết bị này. Để dùng tiếp, hãy ghép đôi lại.</string>
     <string name="end_remote_off">%1$s đã tắt truy cập từ xa.</string>
     <string name="end_internet_off">%1$s đã ngừng nhận kết nối từ internet. Hãy kết nối qua VPN.</string>
-    <string name="end_busy">%1$s đã kết nối đủ 8 thiết bị.</string>
+    <string name="end_busy">%1$s đã có 8 thiết bị kết nối, mức tối đa.</string>
     <string name="end_pairing_required">%1$s giờ yêu cầu thiết bị phải ghép đôi. Kết nối lại để ghép đôi thiết bị này.</string>
     <string name="end_update">Cập nhật Sill trên thiết bị này để tiếp tục dùng %1$s.</string>
     <string name="end_update_version">Cập nhật Sill trên thiết bị này để tiếp tục dùng %1$s. Cần phiên bản %2$s trở lên.</string>
@@ -71,7 +71,7 @@
     <string name="row_open">Không cần ghép đôi</string>
     <string name="row_needs_update">Cập nhật Sill trên Mac</string>
     <string name="row_saved">Đã lưu</string>
-    <string name="rows_empty_title">Chưa tìm thấy Mac nào</string>
+    <string name="rows_empty_title">Chưa tìm thấy máy Mac nào</string>
     <string name="rows_empty_body">Cài Sill trên Mac rồi mở ứng dụng. Thiết bị này sẽ tìm thấy Mac khi hai máy dùng chung một mạng.</string>
     <string name="get_sill">Tải Sill cho Mac</string>
     <string name="address_field_description">Địa chỉ, gõ trên bàn phím bên dưới</string>
@@ -93,11 +93,11 @@
     <string name="settings_resolution">Độ phân giải</string>
     <string name="settings_standard">Tiêu chuẩn</string>
     <string name="settings_frame_rate">Tốc độ khung hình</string>
-    <string name="settings_quality_footer">Chất lượng tính cho 60\u00A0fps; truyền ở 120\u00A0fps thì được gấp đôi. Ultra và Extreme cần cáp USB hoặc Wi‑Fi rất nhanh; nếu hình bị trễ, hãy hạ một mức.</string>
+    <string name="settings_quality_footer">Mức chất lượng tính theo 60\u00A0fps; khi truyền ở 120\u00A0fps, số Mbps được nhân đôi. Ultra và Extreme cần cáp USB hoặc Wi‑Fi rất nhanh; nếu hình bị trễ, hãy hạ một mức.</string>
     <string name="settings_shows_up_to">Thiết bị này hiển thị tối đa %1$d\u00A0fps.</string>
     <string name="settings_applies">Áp dụng cho mọi thiết bị đang truyền từ %1$s. Hình sẽ tạm ngắt trong giây lát.</string>
     <string name="settings_not_persistent">SillHost giữ các cài đặt này cho tới khi thoát.</string>
-    <string name="settings_software_encoder">Bộ mã hóa phần cứng của %1$s đang bận hoặc không phản hồi, nên tạm thời hình chỉ chạy tối đa 60\u00A0fps ở độ phân giải Tiêu chuẩn.</string>
+    <string name="settings_software_encoder">Bộ mã hóa phần cứng của %1$s đang bận hoặc không phản hồi, nên tạm thời chỉ truyền tối đa 60\u00A0fps ở độ phân giải Tiêu chuẩn.</string>
     <string name="settings_update_mac">Cập nhật Sill trên %1$s để đổi các cài đặt này từ đây.</string>
     <string name="settings_loading">Đang tải cài đặt…</string>
     <string name="settings_this_device">Thiết bị này</string>
@@ -138,6 +138,5 @@
     <string name="key_keyboard_hide">Ẩn bàn phím</string>
     <string name="trackpad">Bàn di chuột</string>
     <string name="book_hint">Gập máy như laptop để có bàn phím và bàn di chuột</string>
-    <!-- No-break spaces inside each part: a line breaks only after a "·". -->
-    <string name="trackpad_hint">Một\u00A0ngón\u00A0để\u00A0di\u00A0chuyển\u00A0· Chạm\u00A0để\u00A0nhấp\u00A0· Hai\u00A0ngón\u00A0để\u00A0cuộn</string>
+    <string name="trackpad_hint">Một ngón để di chuột\nChạm để nhấp\nHai ngón để cuộn</string>
 </resources>

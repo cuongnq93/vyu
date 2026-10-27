@@ -180,12 +180,14 @@ private fun KeyboardSection() {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val geometry = DeckGeometry(maxWidth.value, 466f)
             val height = geometry.keys.bottom.dp
-            val live = remember { DeckKeys(MainScheduler, { SystemClock.uptimeMillis() }, {}).apply { target = DeckTarget.Mac { } } }
             var latch by remember { mutableStateOf(ModifierLatch()) }
             var caps by remember { mutableStateOf(false) }
-            remember(live) {
-                live.onLatch = { latch = it }
-                live.onCaps = { caps = it }
+            val live = remember {
+                DeckKeys(MainScheduler, { SystemClock.uptimeMillis() }, {}).apply {
+                    target = DeckTarget.Mac { }
+                    onLatch = { latch = it }
+                    onCaps = { caps = it }
+                }
             }
             val fixed = remember { DeckKeys(MainScheduler, { SystemClock.uptimeMillis() }, {}).apply { target = DeckTarget.Mac { } } }
             val preset = ModifierLatch(latched = KeyModifiers.SHIFT, locked = KeyModifiers.COMMAND)
