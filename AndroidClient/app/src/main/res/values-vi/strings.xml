@@ -63,7 +63,6 @@
     <string name="end_closed_reconnect">%1$s đã đóng kết nối. Sill sẽ kết nối lại khi có thể.</string>
     <string name="end_closed">%1$s đã đóng kết nối. Hãy thử kết nối lại.</string>
     <string name="keyboard">Bàn phím</string>
-    <string name="keyboard_hide">Ẩn bàn phím</string>
     <string name="rows_title">Máy Mac trong mạng này</string>
     <string name="rows_looking">Đang tìm máy Mac trong mạng này…</string>
     <string name="row_paired">Đã ghép đôi</string>
@@ -133,6 +132,7 @@
     <string name="key_state_on">bật</string>
     <string name="key_state_off">tắt</string>
     <string name="key_latched">%1$s, đang giữ. Chạm để nhả.</string>
+    <string name="key_locked">%1$s, đang khóa. Chạm để nhả.</string>
     <string name="key_latch">%1$s, chạm để giữ cho phím kế tiếp</string>
     <string name="key_keyboard_show">Hiện bàn phím</string>
     <string name="key_keyboard_hide">Ẩn bàn phím</string>

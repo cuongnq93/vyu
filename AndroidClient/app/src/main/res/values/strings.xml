@@ -63,7 +63,6 @@
     <string name="end_closed_reconnect">%1$s closed the connection. Sill will reconnect when it can.</string>
     <string name="end_closed">%1$s closed the connection. Connect again to try.</string>
     <string name="keyboard">Keyboard</string>
-    <string name="keyboard_hide">Hide keyboard</string>
     <string name="rows_title">Macs on this network</string>
     <string name="rows_looking">Looking for Macs on this network…</string>
     <string name="row_paired">Paired</string>
@@ -143,7 +142,6 @@
     <string name="light_minimize">Minimize window</string>
     <string name="light_full_screen">Full Screen window</string>
     <string name="text_scale">Text size</string>
-    <string name="text_scale_button" translatable="false">Aa %1$s</string>
     <string name="key_state_latched">latched</string>
     <string name="key_state_locked">locked</string>
     <string name="key_state_on">on</string>
@@ -161,6 +159,7 @@
     <string name="key_command_label" translatable="false">Command</string>
     <string name="key_shift_label" translatable="false">Shift</string>
     <string name="key_latched">%1$s, held. Tap to release.</string>
+    <string name="key_locked">%1$s, locked. Tap to release.</string>
     <string name="key_latch">%1$s, hold for the next key</string>
     <string name="key_keyboard_show">Show the keyboard</string>
     <string name="key_keyboard_hide">Hide the keyboard</string>

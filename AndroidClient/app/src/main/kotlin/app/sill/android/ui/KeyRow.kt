@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.dp
 import app.sill.android.R
@@ -88,8 +89,27 @@ fun KeyRow(
             val spoken = stringResource(cap.spoken)
             val description = when {
                 cap.key.kind != KeyKind.MODIFIER -> spoken
-                state != ModState.OFF -> stringResource(R.string.key_latched, spoken)
+                state == ModState.LOCKED -> stringResource(R.string.key_locked, spoken)
+                state == ModState.LATCHED -> stringResource(R.string.key_latched, spoken)
                 else -> stringResource(R.string.key_latch, spoken)
+            }
+            val activate: () -> Unit = {
+                if (cap.key.kind == KeyKind.MODIFIER) {
+                    val next = modifiers.tapped(cap.key.modifier, SystemClock.uptimeMillis())
+                    when {
+                        state == ModState.OFF && next.state(cap.key.modifier) != ModState.OFF -> view.haptic(Haptic.LATCH)
+                        state != ModState.OFF && next.state(cap.key.modifier) == ModState.OFF -> view.haptic(Haptic.UNLATCH)
+                        // Latched to locked: still a key's feel, which "Haptics when typing" turns off.
+                        typingHaptics -> view.haptic(Haptic.KEY)
+                    }
+                    onModifiers(next)
+                } else {
+                    cap.key.usage?.let { usage ->
+                        if (typingHaptics) view.haptic(Haptic.KEY)
+                        send(LatchedKeys.press(usage, modifiers.active))
+                        onModifiers(modifiers.spent())
+                    }
+                }
             }
             KeyFace(
                 cap.key, pressed && enabled, state, capsOn = false,
@@ -97,26 +117,12 @@ fun KeyRow(
                     .clearAndSetSemantics {
                         contentDescription = description
                         role = Role.Button
-                        if (!enabled) disabled()
+                        if (!enabled) disabled() else onClick {
+                            activate()
+                            true
+                        }
                     }
-                    .then(
-                        if (!enabled) Modifier else Modifier.clickable(interactionSource = source, indication = null, role = Role.Button) {
-                            if (cap.key.kind == KeyKind.MODIFIER) {
-                                val next = modifiers.tapped(cap.key.modifier, SystemClock.uptimeMillis())
-                                when {
-                                    state == ModState.OFF && next.state(cap.key.modifier) != ModState.OFF -> view.haptic(Haptic.LATCH)
-                                    state != ModState.OFF && next.state(cap.key.modifier) == ModState.OFF -> view.haptic(Haptic.UNLATCH)
-                                    // Latched to locked: still a key's feel, which "Haptics when typing" turns off.
-                                    typingHaptics -> view.haptic(Haptic.KEY)
-                                }
-                                onModifiers(next)
-                            } else {
-                                if (typingHaptics) view.haptic(Haptic.KEY)
-                                send(LatchedKeys.press(cap.key.usage ?: return@clickable, modifiers.active))
-                                onModifiers(modifiers.spent())
-                            }
-                        },
-                    ),
+                    .then(if (!enabled) Modifier else Modifier.clickable(interactionSource = source, indication = null, role = Role.Button) { activate() }),
                 compact = true, shortWord = stringResource(cap.word),
             )
         }
