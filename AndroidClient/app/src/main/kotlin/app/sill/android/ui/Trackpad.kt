@@ -17,6 +17,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.stateDescription
 import app.sill.android.ui.theme.LocalDeckColors
+import app.sill.android.ui.theme.haptic
 import app.sill.android.ui.theme.SillMotion
 import app.sill.android.ui.theme.rememberReduceMotion
 import app.sill.android.ui.theme.sillTween
@@ -83,7 +84,7 @@ fun Trackpad(
     val deck = LocalDeckColors.current
     val reduce = rememberReduceMotion()
     val sender = remember(client) {
-        TrackpadSender(client::sendInput, client::setOwnPointer, client::padAnchor, density.density) { view.performHapticFeedback(it) }
+        TrackpadSender(client::sendInput, client::setOwnPointer, client::padAnchor, density.density) { view.haptic(it) }
     }
     SideEffect {
         sender.verticalSpanPx = verticalSpanPx

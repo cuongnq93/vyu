@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.util.Log
-import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
@@ -426,7 +425,7 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
     )
     val fold = rememberFoldInfo()
     LaunchedEffect(fold) { fold?.let { Log.i(TAG, "fold: $it") } }
-    Box(Modifier.fillMaxSize().background(Color.Black).onGloballyPositioned { origin = it.positionInWindow() }) {
+    Box(Modifier.fillMaxSize().background(LocalDeckColors.current.streamBg).onGloballyPositioned { origin = it.positionInWindow() }) {
         // First, so under everything: the SurfaceView punches through what is drawn before it, and an
         // arrangement drawn after it paints no background over its pane.
         pane?.let { SessionPicture(decoder, FrameMapping.Rect(it.left - origin.x, it.top - origin.y, it.width, it.height)) }
@@ -529,7 +528,7 @@ internal fun Picture(stream: StreamUi, client: StreamClient, decoder: HevcDecode
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val sender = remember(client) {
-        TouchSender(client::sendInput, density.density) { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
+        TouchSender(client::sendInput, density.density) { view.haptic(Haptic.LONG_PRESS) }
     }
     var coastJob by remember { mutableStateOf<Job?>(null) }
     Box(

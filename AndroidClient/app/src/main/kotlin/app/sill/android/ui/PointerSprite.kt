@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.Color
+import app.sill.android.ui.theme.LocalDeckColors
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -41,11 +41,13 @@ private fun arrowPath(pxPerDp: Float) = Path().apply {
 fun PointerSprite(client: StreamClient, picture: FrameMapping.Rect?, modifier: Modifier = Modifier) {
     val pointer = client.pointer.collectAsStateWithLifecycle()
     val shape = client.cursorShape.collectAsStateWithLifecycle()
+    val fill = LocalDeckColors.current.pointerFill
+    val edge = LocalDeckColors.current.pointerStroke
     Spacer(
         // Clipped to the pane it covers: a cursor at the frame's edge never draws over the bar or row 1.
         modifier.clipToBounds().drawWithCache {
             val arrow = arrowPath(density)
-            val outline = Stroke(width = 1.dp.toPx(), join = StrokeJoin.Round)
+            val outline = Stroke(width = 1.5.dp.toPx(), join = StrokeJoin.Round)
             onDrawBehind {
                 val p = pointer.value ?: return@onDrawBehind
                 val r = picture ?: return@onDrawBehind
@@ -60,8 +62,8 @@ fun PointerSprite(client: StreamClient, picture: FrameMapping.Rect?, modifier: M
                     )
                 } else {
                     translate(x, y) {
-                        drawPath(arrow, Color.White)
-                        drawPath(arrow, Color.Black, style = outline)
+                        drawPath(arrow, fill)
+                        drawPath(arrow, edge, style = outline)
                     }
                 }
             }

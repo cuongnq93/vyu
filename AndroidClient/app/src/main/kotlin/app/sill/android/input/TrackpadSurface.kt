@@ -1,13 +1,12 @@
 package app.sill.android.input
 
 import android.os.SystemClock
-import android.os.Build
-import android.view.HapticFeedbackConstants
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import app.sill.android.ui.theme.Haptic
 import app.sill.protocol.input.KeyChord
 import app.sill.protocol.input.PadAnchor
 import app.sill.protocol.input.PadCursor
@@ -35,7 +34,7 @@ class TrackpadSender(
     private val setPointer: (Double, Double) -> Unit,
     private val anchor: () -> PadAnchor,
     density: Float,
-    private val haptic: (Int) -> Unit,
+    private val haptic: (Haptic) -> Unit,
 ) {
     val gestures = TrackpadGestures(trackSlopPx = TRACK_SLOP_DP * density, tapSlopPx = TAP_SLOP_DP * density)
     private val momentum = ScrollMomentum(minimumSpeed = 150f * density, stopBelow = 0.3f * density)
@@ -91,15 +90,15 @@ class TrackpadSender(
             TrackpadGestures.Action.Click -> click(PointerAction.LEFT_DOWN, PointerAction.LEFT_UP)
             TrackpadGestures.Action.RightClick -> click(PointerAction.RIGHT_DOWN, PointerAction.RIGHT_UP)
             TrackpadGestures.Action.DragStart -> {
-                // design: haptic-drag, DRAG_START from API 34 and the long press's below it.
-                haptic(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.DRAG_START else HapticFeedbackConstants.LONG_PRESS)
+                // design: haptic-drag (SillHaptics maps the API levels).
+                haptic(Haptic.DRAG)
                 catchUp()
                 val f = here()
                 held = latched()
                 send(KeyChord.modifiersDown(held) + pointer(PointerAction.LEFT_DOWN, f))
             }
             TrackpadGestures.Action.DragEnd -> {
-                haptic(HapticFeedbackConstants.VIRTUAL_KEY_RELEASE)
+                haptic(Haptic.DRAG_END)
                 catchUp()
                 val f = here()
                 send(listOf(pointer(PointerAction.LEFT_UP, f)) + KeyChord.modifiersUp(held))
@@ -134,7 +133,7 @@ class TrackpadSender(
      */
     private fun click(down: PointerAction, up: PointerAction) {
         // haptic-click, and haptic-right-click for the two-finger tap.
-        haptic(if (down == PointerAction.RIGHT_DOWN) HapticFeedbackConstants.CONTEXT_CLICK else HapticFeedbackConstants.VIRTUAL_KEY)
+        haptic(if (down == PointerAction.RIGHT_DOWN) Haptic.RIGHT_CLICK else Haptic.CLICK)
         catchUp()
         val f = here()
         val mods = latched()
