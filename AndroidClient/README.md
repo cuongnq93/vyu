@@ -44,9 +44,12 @@ the design is in `design/android/`):
   have three states: tap to latch (the next key or click, then it lets go), tap again within 300 ms to
   lock, tap a locked one to release; hold one with a finger and press a key with another for a chord.
   Caps lock lights by this device's guess.
-- **Book** (the inner display open flat, hinge down the screen): the picture with the bar above or
-  beside it, clear of the band around the fold, and the Mac's keyboard anchored at the bottom when
+- **Book** (the inner display open flat, hinge down the screen): the picture with the bar always on
+  top, clear of the band around the fold, and the Mac's keyboard anchored at the bottom when
   the Keyboard button asks for it.
+- **Paired Macs at any address.** A Mac paired once is recognized by its key wherever it is typed,
+  Tailscale included; a Saved row tries each address that worked, one per host, at most four. Remote
+  access in full (a Remote row, kind 18) is plan 5.
 - **Cover portrait** (the outer display, or a phone, held upright): the picture in a 16:10 pane, a row
   of Apps, Aa, Keyboard, Desktop and Settings, the window strip, six keys (esc, tab, ctrl, opt, cmd,
   shift) and a trackpad; nothing moves when the system keyboard comes up.
