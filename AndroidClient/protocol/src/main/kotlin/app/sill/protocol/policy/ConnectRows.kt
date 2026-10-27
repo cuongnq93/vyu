@@ -9,8 +9,9 @@ import app.sill.protocol.saved.SavedMacs
  * then a "Saved" row for each saved Mac it does not list, which a tap dials where that Mac was last
  * reached (a Mac paired by address is otherwise typed again every time). A saved row waits until the
  * network has been browsed for [SAVED_AFTER_MS], so a Mac at home shows as its network row rather
- * than as a saved row first (iOS's Remote rows, after the network's 3 s). Plan 4 makes these the
- * "Remote" rows, dialed in RemoteDialPolicy's order.
+ * than as a saved row first (iOS's Remote rows, after the network's 3 s). Until plan 5 makes these
+ * the "Remote" rows, dialed in RemoteDialPolicy's order, a saved row tries every address that
+ * worked ([dialList]).
  */
 object ConnectRows {
     const val SAVED_AFTER_MS = 3_000L
@@ -39,12 +40,16 @@ object ConnectRows {
     }
 
     /**
-     * Where a saved row dials: [SavedMac.lastWorked] split back into the host and port that hostPort
-     * joined ("host:port", or "[v6]:port" with any scope kept, which AddressParser refuses); null
-     * when there is none or it does not read.
+     * Where a saved row, and a reconnect to a Mac this network does not list, dial: every address in
+     * [SavedMac.reached] (newest first; [SavedMac.lastWorked] alone in a record from before the list),
+     * split back into the host and port that hostPort joined ("host:port", or "[v6]:port" with any
+     * scope kept, which AddressParser refuses), in order, each once; one that does not read is
+     * skipped. StreamClient tries them in turn, pinned to the Mac's key.
      */
-    fun dialTo(mac: SavedMac): Pair<String, Int>? {
-        val text = mac.lastWorked ?: return null
+    fun dialList(mac: SavedMac): List<Pair<String, Int>> = mac.reached.mapNotNull(::hostAndPort).distinct()
+
+    /** [hostPort]'s text split back into its host and port, or null when it does not read. */
+    fun hostAndPort(text: String): Pair<String, Int>? {
         val host: String
         val port: String
         if (text.startsWith("[")) {

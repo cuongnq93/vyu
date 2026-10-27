@@ -15,9 +15,11 @@ import kotlinx.serialization.KSerializer
 
 /**
  * The Mac closed the connection right after the handshake, before the hello went out: how a real
- * Mac refuses a key it does not know, with no alert to read (plan 1's results).
+ * Mac refuses a key it does not know, with no alert to read (plan 1's results). [macFingerprint]:
+ * the key that answered, which the pin took (for a dial that took any of a set, which Mac it was).
  */
-class ClosedAfterHandshakeException(cause: IOException) : IOException("the Mac closed the connection right after the handshake", cause)
+class ClosedAfterHandshakeException(cause: IOException, val macFingerprint: ByteArray = ByteArray(0)) :
+    IOException("the Mac closed the connection right after the handshake", cause)
 
 /**
  * A session connection to a Mac (ALPN sill/1): the hello goes first, before anything else
@@ -61,7 +63,11 @@ class SessionConnection private constructor(
             alsoAccept: List<ByteArray> = emptyList(),
         ): SessionConnection = open(InetSocketAddress(host, port), credentials, pin, hello, onBytes, alsoAccept)
 
-        /** Dials [address] through [dial] (another thread can cancel it), shakes hands and says hello. */
+        /**
+         * Dials [address] through [dial] (another thread can cancel it), shakes hands and says hello.
+         * [pin] and [alsoAccept] are the keys the Mac may answer with ([macFingerprint] says which did);
+         * [connectTimeoutMs] bounds the TCP connect and each read of the handshake.
+         */
         fun open(
             address: InetSocketAddress,
             credentials: DeviceCredentials,
@@ -71,14 +77,15 @@ class SessionConnection private constructor(
             alsoAccept: List<ByteArray> = emptyList(),
             dial: SillTls.Dial = SillTls.Dial(),
             reuseFrameBuffer: Boolean = false,
+            connectTimeoutMs: Int = SillTls.CONNECT_TIMEOUT_MS,
         ): SessionConnection {
-            val tls = dial.connect(address, SillTls.SESSION_ALPN, credentials, pin, alsoAccept = alsoAccept)
+            val tls = dial.connect(address, SillTls.SESSION_ALPN, credentials, pin, connectTimeoutMs, alsoAccept)
             val session = SessionConnection(tls, onBytes, reuseFrameBuffer)
             try {
                 session.send(Kind.HELLO, Hello.serializer(), hello)
             } catch (e: IOException) {
                 session.abort()
-                throw ClosedAfterHandshakeException(e)
+                throw ClosedAfterHandshakeException(e, tls.peerFingerprint)
             }
             return session
         }

@@ -50,6 +50,7 @@ import app.sill.protocol.policy.ReconnectPolicy
 import app.sill.protocol.policy.RefusalSuspicion
 import app.sill.protocol.policy.RowLabel
 import app.sill.protocol.policy.RowPolicy
+import app.sill.protocol.saved.PinSet
 import app.sill.protocol.saved.SavedMac
 import app.sill.protocol.saved.SavedMacs
 import app.sill.protocol.saved.SavedMacsFile
@@ -64,6 +65,7 @@ import app.sill.protocol.wire.ParameterSets
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.UnknownHostException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -119,20 +121,33 @@ class StreamClient(
 
     /** Where a dial goes, and what is known of the Mac there. */
     private data class Target(
+        /** Unresolved for an address that is looked up as it is dialed (a saved Mac's, which may be a name). */
         val address: InetSocketAddress,
-        /** [hostPort] of the address: what [SavedMac.lastWorked] keeps. */
+        /** [hostPort] of the address: what [SavedMac.worked] keeps. */
         val label: String,
         /** What the screens call the Mac until a window list names it. */
         val name: String,
         val mac: SavedMac?,
-        /** The key to pin: a saved Mac's; null takes any P-256 key (an open door). */
+        /** The key to pin: a saved Mac's; null takes any P-256 key (an open door), unless [byKey]. */
         val pin: ByteArray?,
         val rowName: String? = null,
+        /**
+         * A typed address no saved Mac was reached at: the session takes the key of any trusted saved
+         * Mac (PinSet, as it is dialed) and is that Mac's; a key none of them has, and it asks.
+         */
+        val byKey: Boolean = false,
+        /** Where else the saved Mac was reached, tried in turn when [address] fails before its key answers (ConnectRows.dialList). */
+        val fallbacks: List<Pair<String, Int>> = emptyList(),
     )
 
     /** One session, from its dial to its end. */
-    private class Live(val target: Target) {
-        val dial = SillTls.Dial()
+    private class Live(
+        /** Where it dials; once the dial is done, the address that reached the Mac and, for a key-set dial, the Mac whose key answered. */
+        var target: Target,
+    ) {
+        private val dialLock = Any()
+        private var dial: SillTls.Dial? = null
+        private var cancelled = false
         var session: LiveSession? = null
         var windowList: WindowList? = null
         var goodbye: Goodbye? = null
@@ -142,7 +157,21 @@ class StreamClient(
 
         /** How this device reaches the Mac, read as the session connects (the Settings panel's connection line). */
         var routeWord: String? = null
+
+        /** The dial for the next address (a saved Mac's walk dials several in turn); after [cancelDial], one that fails at once. */
+        fun newDial(): SillTls.Dial = synchronized(dialLock) { SillTls.Dial().also { d -> dial = d; if (cancelled) d.cancel() } }
+
+        val isCancelled: Boolean get() = synchronized(dialLock) { cancelled }
+
+        /** Thread-safe: the address being dialed fails at once, and no other is tried. */
+        fun cancelDial() = synchronized(dialLock) {
+            cancelled = true
+            dial?.cancel()
+        }
     }
+
+    /** What a session dial came to: its session or why not, and its target as far as it got. */
+    private class Dialed(val target: Target, val session: LiveSession? = null, val error: Throwable? = null)
 
     /** A Mac showing its code for [target]: the key that answered the ask, which the code's connection pins. */
     private class Asked(val target: Target, val macKey: ByteArray)
@@ -207,7 +236,11 @@ class StreamClient(
 
     // The screens call these, on the main thread.
 
-    /** "Connect by address": host[:port], always TLS (spec §6). An address a saved Mac was last reached at opens its session pinned. */
+    /**
+     * "Connect by address": host[:port], always TLS (spec §6). An address a saved Mac was reached at
+     * opens its session pinned; any other is dialed taking any trusted saved Mac's key, and asks only
+     * when another key answers.
+     */
     fun connectAddress(text: String) {
         val parsed = when (val r = AddressParser.parse(text.trim())) {
             is Outcome.Ok -> r.value
@@ -218,16 +251,23 @@ class StreamClient(
 
     /**
      * A row (spec §6–§7, §12): a network row's paired Mac's session, an ask, an open door's session,
-     * or why not; a saved row ("saved:‹macID›") dials where its Mac was last reached.
+     * or why not; a saved row ("saved:‹macID›") dials each address its Mac was reached at in turn.
      */
     fun tapRow(key: String) {
         _state.update { it.copy(statusAction = null) }
         if (key.startsWith(SAVED_ROW)) {
             val mac = saved.byMacID(key.removePrefix(SAVED_ROW))
-            val to = mac?.let(ConnectRows::dialTo)
-            if (mac != null && to != null) {
-                Log.i(TAG, "rows: ${mac.name} is not on this network; dialing where it was last reached")
-                return dialHost(to.first, to.second, mac.macID)
+            val to = mac?.let(ConnectRows::dialList).orEmpty()
+            if (mac != null && to.isNotEmpty()) {
+                // One that may no longer know this device asks where it was last reached, as before.
+                if (mac.revoked || mac.macID in suspected) {
+                    Log.i(TAG, "rows: ${mac.name} is not on this network; asking where it was last reached")
+                    return dialHost(to[0].first, to[0].second, mac.macID)
+                }
+                Log.i(TAG, "rows: ${mac.name} is not on this network; dialing the ${to.size} addresses it was reached at")
+                stopReconnect()
+                cancelPairing(quietly = true)
+                return open(savedTarget(mac, to))
             }
         }
         val f = found.firstOrNull { it.name == key } ?: return
@@ -389,9 +429,11 @@ class StreamClient(
     }
 
     /**
-     * Looks [host] up off the main thread, then dials it (connectAddress, a saved row): the session of
-     * the saved Mac [macID] names, else of the one last reached at this address, pinned to its key; a
-     * Mac that may no longer know this device, one that removed it, or none, asks first.
+     * Looks [host] up off the main thread, then dials it (connectAddress, a saved row that asks): the
+     * session of the saved Mac [macID] names, else of one reached at this address, pinned to its key;
+     * a Mac that may no longer know this device, or one that removed it, asks first; none, and the
+     * session takes any trusted saved Mac's key (byKey: a Mac paired at home, at its Tailscale
+     * address), asking only when another key answers (open, ended).
      */
     private fun dialHost(host: String, port: Int, macID: String?) {
         stopReconnect()
@@ -407,10 +449,10 @@ class StreamClient(
             } ?: return@launch status(res.getString(R.string.status_no_such_host, host))
             val label = hostPort(host, port)
             val mac = macID?.let(saved::byMacID) ?: saved.byAddress(label)
-            if (mac != null && !mac.revoked && mac.macID !in suspected) {
-                open(Target(address, label, mac.name, mac, mac.fingerprintBytes))
-            } else {
-                ask(Target(address, label, mac?.name ?: host, mac, mac?.fingerprintBytes))
+            when {
+                mac != null && !mac.revoked && mac.macID !in suspected -> open(Target(address, label, mac.name, mac, mac.fingerprintBytes))
+                mac != null -> ask(Target(address, label, mac.name, mac, mac.fingerprintBytes))
+                else -> open(Target(address, label, host, null, null, byKey = true))
             }
         }
     }
@@ -461,8 +503,9 @@ class StreamClient(
                     recognitionKey = Base64Url.encode(answer.recognitionKey),
                     bonjourName = a.target.rowName,
                     pairedAt = now(),
-                    lastWorked = a.target.label,
-                )
+                    // Pairing again (the Mac ID is its key's): where that key was reached before still reaches it.
+                    worked = saved.byMacID(answer.macID)?.reached.orEmpty(),
+                ).reachedAt(a.target.label)
                 save(saved.paired(mac))
                 suspected.remove(mac.macID)
                 asked = null
@@ -536,31 +579,91 @@ class StreamClient(
             Log.i(TAG, "session: ${target.name} is dialed once the app is in front")
             return
         }
+        // The keys a typed address may answer with, as it is dialed; none trusted, and it asks, as before.
+        val keys = if (target.byKey) PinSet.trusted(saved, suspected) else emptyList()
+        if (target.byKey && keys.isEmpty()) return ask(target.copy(byKey = false))
         stopLive()
         val l = Live(target)
         live = l
         if (!reconnecting) status(res.getString(R.string.status_connecting, target.name))
-        Log.i(TAG, "session: dialing ${target.name} at ${target.label}")
+        val also = when {
+            target.byKey -> " (any of ${keys.size} saved Macs' keys)"
+            target.fallbacks.isNotEmpty() -> " (then ${target.fallbacks.joinToString { (h, p) -> hostPort(h, p) }})"
+            else -> ""
+        }
+        Log.i(TAG, "session: dialing ${target.name} at ${target.label}$also")
         scope.launch {
-            val opened = withContext(Dispatchers.IO) {
-                runCatching { LiveSession.open(target.address, credentials, target.pin, device.hello(), device.label, listener(l), l.dial) }
-            }
+            val d = withContext(Dispatchers.IO) { dial(l, target, keys) }
             if (live !== l) {
-                opened.getOrNull()?.stop()
+                d.session?.stop()
                 return@launch
             }
-            opened.fold(
-                onSuccess = { s ->
-                    l.session = s
-                    s.start()
-                    l.noAnswer = scope.launch {
-                        delay(FIRST_LIST_MS)
-                        if (live === l && l.windowList == null) ended(l, NoAnswerException())
-                    }
-                },
-                onFailure = { e -> ended(l, e) },
-            )
+            l.target = d.target
+            if (target.byKey && d.target.mac != null) Log.i(TAG, "session: ${target.label} answered with the key of ${d.target.name} (${d.target.mac.macID})")
+            val s = d.session ?: return@launch ended(l, d.error)
+            l.session = s
+            s.start()
+            l.noAnswer = scope.launch {
+                delay(FIRST_LIST_MS)
+                if (live === l && l.windowList == null) ended(l, NoAnswerException())
+            }
         }
+    }
+
+    /**
+     * Blocking, on Dispatchers.IO: [target]'s session at its address, then at each of its fallbacks in
+     * turn while one fails before the Mac's key answers (each but the last given [WALK_HANDSHAKE_MS]
+     * to connect and shake hands); a key-set dial ([Target.byKey]) takes any of [keys] and names the
+     * Mac whose key answered. A failure that shows the Mac's key answered (it closed at once, or chose
+     * another protocol) ends the walk there. Told when all fail: the first failure that is not a key
+     * mismatch, else the last.
+     */
+    private fun dial(l: Live, target: Target, keys: List<SavedMac>): Dialed {
+        // Never a key-set dial with no keys: a null pin takes any key.
+        if (target.byKey && keys.isEmpty()) return Dialed(target, error = PinMismatchException(ByteArray(0), null))
+        val pin = if (target.byKey) keys.first().fingerprintBytes else target.pin
+        val alsoAccept = if (target.byKey) keys.drop(1).map { it.fingerprintBytes } else emptyList()
+        val tries = listOf(target.copy(fallbacks = emptyList())) + target.fallbacks.map { (host, port) ->
+            target.copy(address = InetSocketAddress.createUnresolved(host, port), label = hostPort(host, port), fallbacks = emptyList())
+        }
+        var told: Dialed? = null
+        for ((i, t) in tries.withIndex()) {
+            if (l.isCancelled) break
+            val last = i == tries.lastIndex
+            var at = t
+            try {
+                val address = if (t.address.isUnresolved) InetSocketAddress(InetAddress.getByName(t.address.hostString), t.address.port) else t.address
+                at = t.copy(address = address)
+                val s = LiveSession.open(
+                    address, credentials, pin, device.hello(), device.label, listener(l), l.newDial(), alsoAccept = alsoAccept,
+                    connectTimeoutMs = if (last) SillTls.CONNECT_TIMEOUT_MS else WALK_HANDSHAKE_MS,
+                )
+                val named = named(at, keys, s.macFingerprint)
+                if (named == null) s.stop() else return Dialed(named, s)
+                // The pin set takes no other key; were one to answer, it is no saved Mac's.
+                throw PinMismatchException(s.macFingerprint, null)
+            } catch (e: Exception) {
+                val keyAnswered = e is ClosedAfterHandshakeException || e is SillTls.AlpnMismatchException
+                val failure = Dialed(if (e is ClosedAfterHandshakeException) named(at, keys, e.macFingerprint) ?: at else at, error = e)
+                if (keyAnswered) return failure
+                if (told == null || told.error is PinMismatchException) told = failure
+                if (!last && !l.isCancelled) Log.i(TAG, "session: ${t.name} at ${t.label}: ${e::class.simpleName}: ${e.message}; trying ${tries[i + 1].label}")
+            }
+        }
+        return told ?: Dialed(target, error = IOException("cancelled"))
+    }
+
+    /** [t] as the Mac whose key [fingerprint] is, for a key-set dial (null when none of [keys] has it); any other target as it is. */
+    private fun named(t: Target, keys: List<SavedMac>, fingerprint: ByteArray): Target? {
+        if (!t.byKey) return t
+        val mac = PinSet.answering(keys, fingerprint) ?: return null
+        return t.copy(name = mac.name, mac = mac, pin = mac.fingerprintBytes, byKey = false)
+    }
+
+    /** A saved Mac's session at each address of [to] (ConnectRows.dialList, not empty) in turn, pinned to its key. */
+    private fun savedTarget(mac: SavedMac, to: List<Pair<String, Int>>, rowName: String? = null): Target {
+        val (host, port) = to.first()
+        return Target(InetSocketAddress.createUnresolved(host, port), hostPort(host, port), mac.name, mac, mac.fingerprintBytes, rowName, fallbacks = to.drop(1))
     }
 
     private fun listener(l: Live) = object : LiveSession.Listener {
@@ -645,7 +748,7 @@ class StreamClient(
         suspicion.connected()
         val t = l.target
         t.mac?.let { mac ->
-            save(saved.updated(mac.macID) { it.copy(name = macName, lastConnectedAt = now(), lastWorked = t.label, bonjourName = t.rowName ?: it.bonjourName) })
+            save(saved.updated(mac.macID) { it.reachedAt(t.label).copy(name = macName, lastConnectedAt = now(), bonjourName = t.rowName ?: it.bonjourName) })
         }
         _state.update { it.copy(status = null, pairing = null) }
         l.routeWord = routeWord()
@@ -743,6 +846,12 @@ class StreamClient(
         val why = error?.let { "${it::class.simpleName}: ${it.message}" } ?: l.goodbye?.let { "goodbye ${it.reason}" } ?: "closed by the Mac"
         Log.i(TAG, "session: ended ($why)")
         val r = reconnect
+        // A typed address answered with a key no trusted saved Mac has: it asks, as an unknown Mac's address always has (spec §6).
+        if (error is PinMismatchException && t.byKey) {
+            stopReconnect()
+            Log.i(TAG, "session: no saved Mac's key answered at ${t.label}; asking")
+            return ask(t.copy(byKey = false))
+        }
         if (error is PinMismatchException) {
             stopReconnect()
             return toConnect(res.getString(R.string.status_not_that_mac, t.name))
@@ -759,6 +868,8 @@ class StreamClient(
         }
         if (!connected && l.goodbye == null) {
             if (r != null) return dialFailed(r)
+            // A saved Mac's address that is a name the network no longer knows, as the lookup before the dial said.
+            if (error is UnknownHostException) return toConnect(res.getString(R.string.status_no_such_host, t.address.hostString))
             return toConnect(res.getString(if (error is NoAnswerException) R.string.status_no_answer else R.string.status_unreachable, t.name))
         }
         val outcome = GoodbyePolicy.outcome(l.goodbye, saved = t.mac != null)
@@ -797,7 +908,7 @@ class StreamClient(
     private fun stopLive() {
         val l = live ?: return
         live = null
-        l.dial.cancel()
+        l.cancelDial()
         l.noAnswer?.cancel()
         l.desktopAsk?.cancel()
         l.session?.stop()
@@ -865,11 +976,20 @@ class StreamClient(
         _state.update { s -> s.stream?.let { s.copy(stream = it.copy(reconnectLine = words)) } ?: s }
     }
 
-    /** Where the reconnect dials now: the Mac's row while this network lists it, else where it was reached last. */
+    /**
+     * Where the reconnect dials now: the Mac's row while this network lists it, else each address the
+     * saved Mac was reached at in turn (the newest first: where the session that dropped ran), else
+     * where it was reached last.
+     */
     private fun currentTarget(t: Target): Target {
-        val row = found.firstOrNull { sameMac(it, t) } ?: return t
-        val address = dialAddress(row)
-        return t.copy(address = address, label = hostPort(address.address.hostAddress ?: row.name, address.port), rowName = row.name)
+        val row = found.firstOrNull { sameMac(it, t) }
+        if (row != null) {
+            val address = dialAddress(row)
+            return t.copy(address = address, label = hostPort(address.address.hostAddress ?: row.name, address.port), rowName = row.name, fallbacks = emptyList())
+        }
+        val mac = t.mac?.let { saved.byMacID(it.macID) } ?: return t
+        val to = ConnectRows.dialList(mac)
+        return if (to.isEmpty()) t else savedTarget(mac, to, t.rowName).copy(name = t.name)
     }
 
     /** A row of [t]'s Mac: a saved Mac's by its tag, an unsaved one by its row's name. */
@@ -973,6 +1093,9 @@ class StreamClient(
 
         /** A session is connected at its first window list; none in this long and the Mac "didn't answer". */
         const val FIRST_LIST_MS = 10_000L
+
+        /** A saved Mac's address that has not connected and shaken hands in this long gives way to the next (the last keeps the usual 10 s). */
+        const val WALK_HANDSHAKE_MS = 5_000
 
         /** A saved row's key: this, then the Mac's ID. */
         private const val SAVED_ROW = "saved:"

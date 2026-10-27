@@ -207,4 +207,16 @@ class LiveSessionTest {
             assertEquals("nothing counts once the session has ended", 3, session.inputsSent)
         }
     }
+
+    @Test fun aDialWhoseHandshakeDoesNotFinishInTimeThrows() {
+        java.net.ServerSocket(0, 8, java.net.InetAddress.getLoopbackAddress()).use { silent ->
+            val started = System.nanoTime()
+            val error = runCatching {
+                LiveSession.open(InetSocketAddress("127.0.0.1", silent.localPort), device, null, hello, "Test Fold (JVM)", Heard(), connectTimeoutMs = 300)
+            }.exceptionOrNull()
+            val ms = (System.nanoTime() - started) / 1_000_000
+            assertTrue("$error", error is IOException)
+            assertTrue("took $ms ms", ms in 250..2_000)
+        }
+    }
 }

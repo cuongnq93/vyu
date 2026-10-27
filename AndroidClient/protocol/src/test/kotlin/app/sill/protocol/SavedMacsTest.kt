@@ -2,12 +2,15 @@ package app.sill.protocol
 
 import app.sill.protocol.pairing.Base64Url
 import app.sill.protocol.pairing.RecognitionTag
+import app.sill.protocol.saved.PinSet
 import app.sill.protocol.saved.SavedMac
 import app.sill.protocol.saved.SavedMacs
 import app.sill.protocol.saved.SavedMacsFile
 import app.sill.protocol.saved.hostPort
 import java.io.File
 import java.nio.file.Files
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -83,6 +86,99 @@ class SavedMacsTest {
         assertEquals("A", macs.byFingerprint(a.fingerprintBytes)?.macID)
         assertTrue(macs.updated("A") { it.copy(revoked = true) }.byMacID("A")!!.revoked)
         assertEquals(listOf("B"), macs.removed("A").macs.map { it.macID })
+    }
+
+    @Test fun anAddressThatWorkedMovesToTheFrontOnceAndAtMostFourAreKept() {
+        var m = mac("A")
+        assertEquals(emptyList<String>(), m.reached)
+        m = m.reachedAt("a:1")
+        assertEquals(listOf("a:1"), m.worked)
+        assertEquals("a:1", m.lastWorked)
+        m = m.reachedAt("b:2").reachedAt("c:3")
+        assertEquals(listOf("c:3", "b:2", "a:1"), m.worked)
+        m = m.reachedAt("a:1")
+        assertEquals("moved, not repeated", listOf("a:1", "c:3", "b:2"), m.worked)
+        m = m.reachedAt("d:4").reachedAt("e:5")
+        assertEquals(listOf("e:5", "d:4", "a:1", "c:3"), m.worked)
+        assertEquals(SavedMac.MAX_WORKED, m.worked.size)
+        assertEquals("the newest is lastWorked, for older readers", "e:5", m.lastWorked)
+        assertEquals(m.worked, m.reached)
+    }
+
+    @Test fun aRecordFromBeforeTheListIsReachedWhereItLastWorked() {
+        val old = mac("A", lastWorked = "10.0.0.2:51000")
+        assertEquals(emptyList<String>(), old.worked)
+        assertEquals(listOf("10.0.0.2:51000"), old.reached)
+        val away = old.reachedAt("100.101.102.103:7455")
+        assertEquals(listOf("100.101.102.103:7455", "10.0.0.2:51000"), away.worked)
+        assertEquals("100.101.102.103:7455", away.lastWorked)
+        assertEquals("the same address again changes nothing", listOf("10.0.0.2:51000"), old.reachedAt("10.0.0.2:51000").worked)
+    }
+
+    @Test fun byAddressLooksAtEveryAddressThatWorked() {
+        val a = mac("A", lastWorked = "10.0.0.2:51000").reachedAt("100.101.102.103:7455")
+        val b = mac("B", lastWorked = "10.0.0.9:7455")
+        val macs = SavedMacs(listOf(a, b))
+        assertEquals("A", macs.byAddress("10.0.0.2:51000")?.macID)
+        assertEquals("A", macs.byAddress("100.101.102.103:7455")?.macID)
+        assertEquals("B", macs.byAddress("10.0.0.9:7455")?.macID)
+        assertNull(macs.byAddress("10.0.0.3:7455"))
+        // Another Mac last reached at A's older address (a new lease): the Mac that last worked there wins, whatever the order.
+        val c = mac("C", lastWorked = "10.0.0.2:51000")
+        assertEquals("C", SavedMacs(listOf(c, a)).byAddress("10.0.0.2:51000")?.macID)
+        assertEquals("C", SavedMacs(listOf(a, c)).byAddress("10.0.0.2:51000")?.macID)
+    }
+
+    /** SavedMac as builds before the list wrote and read it. */
+    @Serializable
+    private data class OldSavedMac(val macID: String, val fingerprint: String, val name: String, val recognitionKey: String, val pairedAt: Double, val lastWorked: String? = null)
+
+    @Serializable
+    private data class OldContents(val v: Int, val macs: List<OldSavedMac>)
+
+    /** How builds before the list read the file. */
+    private val olderReader = Json { ignoreUnknownKeys = true }
+
+    @Test fun theListIsCompatibleWithOlderFilesBothWays() {
+        val d = dir()
+        val fp = Base64Url.encode(ByteArray(32) { 1 })
+        val rk = Base64Url.encode(ByteArray(32) { 2 })
+        File(d, SavedMacsFile.NAME).writeText(
+            """{"v":1,"macs":[{"macID":"A","fingerprint":"$fp","name":"Mac A","recognitionKey":"$rk","pairedAt":1.8E9,"lastWorked":"10.0.0.2:51000"}]}""",
+        )
+        val loaded = SavedMacsFile(d).load().byMacID("A")!!
+        assertEquals(emptyList<String>(), loaded.worked)
+        assertEquals(listOf("10.0.0.2:51000"), loaded.reached)
+
+        val moved = loaded.reachedAt("100.101.102.103:7455")
+        SavedMacsFile(d).save(SavedMacs(listOf(moved)))
+        val text = File(d, SavedMacsFile.NAME).readText()
+        assertTrue(text, "\"worked\":[\"100.101.102.103:7455\",\"10.0.0.2:51000\"]" in text)
+        assertTrue(text, "\"lastWorked\":\"100.101.102.103:7455\"" in text)
+        assertEquals(moved, SavedMacsFile(d).load().byMacID("A"))
+
+        // An older build reads the new file: the list is skipped, lastWorked is the newest address.
+        val older = olderReader.decodeFromString(OldContents.serializer(), text).macs.single()
+        assertEquals("100.101.102.103:7455", older.lastWorked)
+    }
+
+    @Test fun aTypedAddressMayBeAnsweredByAnyTrustedSavedMacsKey() {
+        val a = mac("A")
+        val b = mac("B", revoked = true)
+        val c = mac("C")
+        val d = mac("D")
+        val unreadable = mac("E").copy(fingerprint = "not base64url!")
+        val trusted = PinSet.trusted(SavedMacs(listOf(a, b, c, d, unreadable)), suspected = setOf("C"))
+        assertEquals("neither removed nor suspected, and a key that reads", listOf("A", "D"), trusted.map { it.macID })
+        assertEquals(emptyList<SavedMac>(), PinSet.trusted(SavedMacs(), emptySet()))
+        assertEquals(emptyList<SavedMac>(), PinSet.trusted(SavedMacs(listOf(b, c)), setOf("C")))
+
+        assertEquals("A", PinSet.answering(trusted, a.fingerprintBytes)?.macID)
+        assertEquals("D", PinSet.answering(trusted, d.fingerprintBytes)?.macID)
+        assertNull("a revoked Mac's key", PinSet.answering(trusted, b.fingerprintBytes))
+        assertNull("a suspected Mac's key", PinSet.answering(trusted, c.fingerprintBytes))
+        assertNull(PinSet.answering(trusted, ByteArray(32) { 99 }))
+        assertNull(PinSet.answering(trusted, ByteArray(0)))
     }
 
     @Test fun anIpv6HostGoesInBrackets() {

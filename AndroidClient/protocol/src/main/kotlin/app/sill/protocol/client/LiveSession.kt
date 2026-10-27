@@ -173,8 +173,10 @@ class LiveSession private constructor(
         private const val MAX_RTT_MS = 60_000
 
         /**
-         * Dials [address] (blocking; [dial] cancels it), shakes hands pinned to [pin] (null takes any
-         * P-256 key) and says [hello]. [device] names this device in ClientStats. Then [start].
+         * Dials [address] (blocking; [dial] cancels it), shakes hands pinned to [pin] or one of
+         * [alsoAccept] (null takes any P-256 key; [macFingerprint] says which answered) and says
+         * [hello]. [device] names this device in ClientStats. [connectTimeoutMs] bounds the TCP
+         * connect and each read of the handshake. Then [start].
          */
         fun open(
             address: InetSocketAddress,
@@ -186,11 +188,12 @@ class LiveSession private constructor(
             dial: SillTls.Dial = SillTls.Dial(),
             livenessFloorMs: Long = LIVENESS_FLOOR_MS,
             alsoAccept: List<ByteArray> = emptyList(),
+            connectTimeoutMs: Int = SillTls.CONNECT_TIMEOUT_MS,
         ): LiveSession {
             val lastByte = AtomicLong(System.nanoTime())
             val connection = SessionConnection.open(
                 address, credentials, pin, hello, onBytes = { lastByte.set(System.nanoTime()) },
-                alsoAccept = alsoAccept, dial = dial, reuseFrameBuffer = true,
+                alsoAccept = alsoAccept, dial = dial, reuseFrameBuffer = true, connectTimeoutMs = connectTimeoutMs,
             )
             lastByte.set(System.nanoTime())
             return LiveSession(connection, device, listener, livenessFloorMs, lastByte)

@@ -246,4 +246,34 @@ class ClientTest {
             }
         }
     }
+
+    @Test fun aSessionTakesAnyKeyOfATrustedSetAndSaysWhichAnswered() {
+        TestMacServer().use { mac ->
+            mac.acceptOnce { s -> MessageReader(s.inputStream).next() }
+            val others = List(2) { SoftwareCredentials.generate().fingerprint }
+            SessionConnection.open(
+                InetSocketAddress("127.0.0.1", mac.port), device, others[0], Hello(), alsoAccept = listOf(others[1], mac.credentials.fingerprint),
+            ).use { s -> assertArrayEquals(mac.credentials.fingerprint, s.macFingerprint) }
+        }
+        TestMacServer().use { mac ->
+            mac.acceptOnce { }
+            val others = List(2) { SoftwareCredentials.generate().fingerprint }
+            val e = assertThrows(PinMismatchException::class.java) {
+                SessionConnection.open(InetSocketAddress("127.0.0.1", mac.port), device, others[0], Hello(), alsoAccept = listOf(others[1]))
+            }
+            assertArrayEquals("a key outside the set is refused, and named", mac.credentials.fingerprint, e.seen)
+        }
+    }
+
+    @Test fun aSessionWhoseHandshakeDoesNotFinishInTimeEndsItsDial() {
+        // Takes the connection (the kernel's backlog) and never says a word of TLS.
+        java.net.ServerSocket(0, 8, java.net.InetAddress.getLoopbackAddress()).use { silent ->
+            val started = System.nanoTime()
+            assertThrows(IOException::class.java) {
+                SessionConnection.open(InetSocketAddress("127.0.0.1", silent.localPort), device, null, Hello(), connectTimeoutMs = 300)
+            }
+            val ms = (System.nanoTime() - started) / 1_000_000
+            assertTrue("took $ms ms", ms in 250..2_000)
+        }
+    }
 }
