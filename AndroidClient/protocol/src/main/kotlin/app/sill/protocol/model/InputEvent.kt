@@ -46,6 +46,8 @@ enum class ScrollPhase(val wire: String) {
 
 /** UIKeyModifierFlags bits: the same positions as CGEventFlags for these four. */
 object KeyModifiers {
+    /** The alpha-shift bit iOS's hardware keyboards send; the host reads it as caps lock. */
+    const val CAPS_LOCK = 1L shl 16
     const val SHIFT = 1L shl 17
     const val CONTROL = 1L shl 18
     const val OPTION = 1L shl 19

@@ -7,6 +7,7 @@ import app.sill.protocol.input.MacKeyboard
 import app.sill.protocol.input.ModState
 import app.sill.protocol.input.Scheduler
 import app.sill.protocol.model.InputEvent
+import app.sill.protocol.model.KeyModifiers.CAPS_LOCK
 import app.sill.protocol.model.KeyModifiers.COMMAND
 import app.sill.protocol.model.KeyModifiers.SHIFT
 import org.junit.Assert.assertEquals
@@ -121,6 +122,37 @@ class DeckKeysTest {
         assertEquals(listOf(0x39 to 0L), pressed())
         tap("capslock")
         assertFalse(keys.capsOn)
+    }
+
+    @Test fun capsLockAddsItsFlagToEveryKeyWhileOn() {
+        tap("h")
+        assertEquals(listOf(0x0B to 0L), pressed())
+        sent.clear()
+        tap("capslock")
+        assertEquals(listOf(0x39 to 0L), pressed())
+        sent.clear()
+        tap("h")
+        assertEquals(listOf(0x0B to CAPS_LOCK), pressed())
+        sent.clear()
+        keys.down(k("delete"))
+        clock.advanceTo(2_000)
+        keys.up(k("delete"))
+        assertTrue(pressed().size > 2)
+        assertTrue(pressed().all { it.second == CAPS_LOCK })
+        sent.clear()
+        keys.down(k("lshift"))
+        keys.down(k("h"))
+        val mods = sent.filterIsInstance<InputEvent.Key>()
+        assertEquals(listOf(0xE1, 0x0B), mods.filter { it.down }.map { it.hidUsage })
+        assertEquals(SHIFT, mods[0].modifiers)
+        assertEquals(SHIFT or CAPS_LOCK, mods[1].modifiers)
+        keys.up(k("h"))
+        keys.up(k("lshift"))
+        sent.clear()
+        tap("capslock")
+        sent.clear()
+        tap("h")
+        assertEquals(listOf(0x0B to 0L), pressed())
     }
 
     @Test fun fnIsNeverSent() {

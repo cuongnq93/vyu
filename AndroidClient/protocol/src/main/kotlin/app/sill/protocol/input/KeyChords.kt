@@ -46,7 +46,7 @@ object KeyChord {
 
     /** The same keys going up in reverse, each carrying the flags still in force after it. */
     fun modifiersUp(modifiers: Long): List<InputEvent> {
-        var held = modifiers
+        var held = modifiers and KeyModifiers.CAPS_LOCK.inv()
         return ModifierKeys.keys(modifiers).reversed().map { (usage, flag) ->
             held = held and flag.inv()
             InputEvent.Key(usage, false, held)

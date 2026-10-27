@@ -117,7 +117,7 @@ class DeckKeys(private val scheduler: Scheduler, private val now: () -> Long, pr
     fun functionKey(n: Int) {
         fnUsed = true
         val mods = latch.active or held.otherKey()
-        (target as? DeckTarget.Mac)?.send(KeyChord.press(FunctionKeys.usage(n), mods))
+        (target as? DeckTarget.Mac)?.send(KeyChord.press(FunctionKeys.usage(n), withCaps(mods)))
         spend()
     }
 
@@ -125,7 +125,7 @@ class DeckKeys(private val scheduler: Scheduler, private val now: () -> Long, pr
     fun escape() {
         when (val t = target) {
             is DeckTarget.Mac -> {
-                t.send(KeyChord.press(HidCharacters.ESCAPE, latch.active or held.otherKey()))
+                t.send(KeyChord.press(HidCharacters.ESCAPE, withCaps(latch.active or held.otherKey())))
                 spend()
             }
             is DeckTarget.Field -> t.escape()
@@ -150,6 +150,9 @@ class DeckKeys(private val scheduler: Scheduler, private val now: () -> Long, pr
         onLatch(latch)
     }
 
+    /** The host reads the alpha-shift bit as caps lock; a synthetic 0x39 press does not toggle macOS's, so every key says it. */
+    private fun withCaps(mods: Long): Long = if (capsOn) mods or KeyModifiers.CAPS_LOCK else mods
+
     private fun spend() {
         if (latch.latched == 0L) return
         latch = latch.spent()
@@ -159,7 +162,7 @@ class DeckKeys(private val scheduler: Scheduler, private val now: () -> Long, pr
 
     private fun press(usage: Int, mods: Long) {
         when (val t = target) {
-            is DeckTarget.Mac -> t.send(KeyChord.press(usage, mods))
+            is DeckTarget.Mac -> t.send(KeyChord.press(usage, withCaps(mods)))
             is DeckTarget.Field -> when (usage) {
                 HidCharacters.BACKSPACE -> t.delete()
                 HidCharacters.RETURN -> t.submit()
