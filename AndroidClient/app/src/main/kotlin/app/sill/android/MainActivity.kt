@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
             SillTheme(dark = when (hooks.theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }) {
                 val state by client.state.collectAsStateWithLifecycle()
                 val stream = state.stream
-                if (stream != null) StreamScreen(stream, client, graph.decoder, graph.prefs, hooks) else if (hooks.gallery) Gallery() else ConnectScreen(state, client, graph.prefs)
+                if (stream != null) StreamScreen(stream, client, graph.decoder, graph.prefs, hooks) else if (BuildConfig.TEST_HOOKS && hooks.gallery) Gallery() else ConnectScreen(state, client, graph.prefs)
                 state.pairing?.let { PairingCard(it, client, graph.prefs) }
                 TestCode(hooks, state.pairing, client)
                 val view = LocalView.current

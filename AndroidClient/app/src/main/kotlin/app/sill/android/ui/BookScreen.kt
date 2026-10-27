@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -96,7 +97,7 @@ internal fun BookScreen(stream: StreamUi, client: StreamClient, decoder: HevcDec
     val deck = LocalDeckColors.current
     val reduce = rememberReduceMotion()
     val offline = stream.reconnectLine != null
-    var origin by remember { mutableStateOf(Offset.Zero) }
+    var origin by remember { mutableStateOf(Offset.Unspecified) }
     BoxWithConstraints(
         Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() },
         contentAlignment = AbsoluteAlignment.TopLeft,
@@ -180,6 +181,7 @@ internal fun BookScreen(stream: StreamUi, client: StreamClient, decoder: HevcDec
         }
         if (keyboardUp) {
             LaunchedEffect(book, origin) {
+                if (origin.isUnspecified) return@LaunchedEffect
                 val d = density.density
                 fun x(dp: Float) = (origin.x + dp * d).roundToInt()
                 fun y(dp: Float) = (origin.y + (book.keyboard.top + dp) * d).roundToInt()

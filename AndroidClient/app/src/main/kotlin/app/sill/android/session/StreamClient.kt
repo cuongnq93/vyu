@@ -460,6 +460,8 @@ class StreamClient(
     // Pairing (spec §7).
 
     private fun ask(target: Target) {
+        // A saved row's walk may still hold a dial: it must never open a session under this pairing card.
+        stopLive()
         cancelPairing(quietly = true)
         _state.update { it.copy(status = null, pairing = PairingUi(target.name, PairingUi.Step.ASKING)) }
         Log.i(TAG, "pairing: asking ${target.name} at ${target.label}")
