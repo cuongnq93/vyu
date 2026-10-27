@@ -3,6 +3,7 @@ package app.sill.protocol.policy
 import app.sill.protocol.pairing.RecognitionTag
 import app.sill.protocol.saved.SavedMac
 import app.sill.protocol.saved.SavedMacs
+import app.sill.protocol.saved.splitHostPort
 
 /**
  * The connect screen's rows (spec §6, §12): the Macs this network lists, each labelled by RowPolicy,
@@ -42,28 +43,8 @@ object ConnectRows {
     /**
      * Where a saved row, and a reconnect to a Mac this network does not list, dial: every address in
      * [SavedMac.reached] (newest first; [SavedMac.lastWorked] alone in a record from before the list),
-     * split back into the host and port that hostPort joined ("host:port", or "[v6]:port" with any
-     * scope kept, which AddressParser refuses), in order, each once; one that does not read is
-     * skipped. StreamClient tries them in turn, pinned to the Mac's key.
+     * split back into its host and port ([splitHostPort]), in order, each once; one that does not read
+     * is skipped. StreamClient tries them in turn, pinned to the Mac's key.
      */
-    fun dialList(mac: SavedMac): List<Pair<String, Int>> = mac.reached.mapNotNull(::hostAndPort).distinct()
-
-    /** [hostPort]'s text split back into its host and port, or null when it does not read. */
-    fun hostAndPort(text: String): Pair<String, Int>? {
-        val host: String
-        val port: String
-        if (text.startsWith("[")) {
-            val close = text.indexOf("]:")
-            if (close < 0) return null
-            host = text.substring(1, close)
-            port = text.substring(close + 2)
-        } else {
-            val colon = text.indexOf(':')
-            if (colon < 0 || colon != text.lastIndexOf(':')) return null
-            host = text.substring(0, colon)
-            port = text.substring(colon + 1)
-        }
-        if (host.isEmpty() || port.isEmpty() || port.length > 5 || !port.all { it in '0'..'9' }) return null
-        return port.toInt().takeIf { it in 1..65535 }?.let { host to it }
-    }
+    fun dialList(mac: SavedMac): List<Pair<String, Int>> = mac.reached.mapNotNull(::splitHostPort).distinct()
 }

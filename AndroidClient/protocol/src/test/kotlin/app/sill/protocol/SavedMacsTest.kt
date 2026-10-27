@@ -105,6 +105,38 @@ class SavedMacsTest {
         assertEquals(m.worked, m.reached)
     }
 
+    @Test fun theHomeDoorsNewPortsNeverPushTheTailscaleAddressOut() {
+        // Sill.app's home door takes a new port at each launch: three launches with a session at home,
+        // then a session through Tailscale, then three more launches at home.
+        var m = mac("A")
+        for (port in 51000..51002) m = m.reachedAt("192.168.1.20:$port")
+        m = m.reachedAt("100.101.102.103:7455")
+        for (port in 51003..51005) m = m.reachedAt("192.168.1.20:$port")
+        assertEquals(listOf("192.168.1.20:51005", "100.101.102.103:7455"), m.worked)
+        assertEquals("192.168.1.20:51005", m.lastWorked)
+    }
+
+    @Test fun aNewPortAtAHostReplacesItsOlderEntry() {
+        val m = mac("A").reachedAt("192.168.1.20:51000").reachedAt("100.101.102.103:7455").reachedAt("192.168.1.20:52000")
+        assertEquals(listOf("192.168.1.20:52000", "100.101.102.103:7455"), m.worked)
+        // A record from before the list: its lastWorked is that host's older port.
+        assertEquals(listOf("10.0.0.2:52000"), mac("B", lastWorked = "10.0.0.2:51000").reachedAt("10.0.0.2:52000").worked)
+        // A name is one host whatever its case.
+        assertEquals(listOf("mac.example.TS.NET:7456"), mac("C").reachedAt("Mac.Example.ts.net:7455").reachedAt("mac.example.TS.NET:7456").worked)
+        // Four hosts are kept, a host's new port not counting twice.
+        val four = mac("D").reachedAt("a:1").reachedAt("b:1").reachedAt("c:1").reachedAt("d:1").reachedAt("b:2").reachedAt("e:1")
+        assertEquals(listOf("e:1", "b:2", "d:1", "c:1"), four.worked)
+    }
+
+    @Test fun anIpv6HostInBracketsIsOneHostWhateverItsPort() {
+        assertEquals(listOf("[::1]:61000", "10.0.0.2:7455"), mac("A").reachedAt("[::1]:7455").reachedAt("10.0.0.2:7455").reachedAt("[::1]:61000").worked)
+        val scoped = mac("B").reachedAt(hostPort("fe80::1%wlan0", 51000)).reachedAt("10.0.0.2:7455").reachedAt(hostPort("FE80::1%wlan0", 52000))
+        assertEquals(listOf("[FE80::1%wlan0]:52000", "10.0.0.2:7455"), scoped.worked)
+        // As the dial list reads them, another interface's scope is another host (another link).
+        val links = mac("C").reachedAt(hostPort("fe80::1%wlan0", 51000)).reachedAt(hostPort("fe80::1%rmnet0", 51000))
+        assertEquals(listOf("[fe80::1%rmnet0]:51000", "[fe80::1%wlan0]:51000"), links.worked)
+    }
+
     @Test fun aRecordFromBeforeTheListIsReachedWhereItLastWorked() {
         val old = mac("A", lastWorked = "10.0.0.2:51000")
         assertEquals(emptyList<String>(), old.worked)

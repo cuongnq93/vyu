@@ -29,10 +29,10 @@ data class SavedMac(
     /** The Mac removed this device: its rows read "Not paired", and an ask pins this key. */
     val revoked: Boolean = false,
     /**
-     * Where sessions reached it, newest first, distinct, at most [MAX_WORKED], as [hostPort] writes
-     * them: its saved row and the reconnect try each in turn, pinned to its key (ConnectRows.dialList).
-     * Empty in a record from before the list, which [reached] reads from [lastWorked]. The bridge
-     * until RemoteDialPolicy dials kind 18's addresses (plan 5).
+     * Where sessions reached it, newest first, one entry per host (its newest port), at most
+     * [MAX_WORKED], as [hostPort] writes them: its saved row and the reconnect try each in turn, pinned
+     * to its key (ConnectRows.dialList). Empty in a record from before the list, which [reached] reads
+     * from [lastWorked]. The bridge until RemoteDialPolicy dials kind 18's addresses (plan 5).
      */
     val worked: List<String> = emptyList(),
 ) {
@@ -42,9 +42,17 @@ data class SavedMac(
     /** Where sessions reached it, newest first: [worked], or [lastWorked] alone for a record from before the list. */
     val reached: List<String> get() = worked.ifEmpty { listOfNotNull(lastWorked) }
 
-    /** A session reached it at [hostPort]: that address first in [worked] (moved, not repeated) and in [lastWorked]. */
-    fun reachedAt(hostPort: String): SavedMac =
-        copy(lastWorked = hostPort, worked = (listOf(hostPort) + reached.filter { it != hostPort }).take(MAX_WORKED))
+    /**
+     * A session reached it at [hostPort]: that address first in [worked] and in [lastWorked], in place of
+     * any older entry at the same host whatever its port (Sill.app's home door takes a new port at each
+     * launch, which must not push another host, Tailscale's, out). Hosts are compared as [splitHostPort]
+     * reads them, an IPv6 one without its brackets, any case.
+     */
+    fun reachedAt(hostPort: String): SavedMac {
+        val host = splitHostPort(hostPort)?.first
+        val older = reached.filter { it != hostPort && (host == null || splitHostPort(it)?.first?.equals(host, ignoreCase = true) != true) }
+        return copy(lastWorked = hostPort, worked = (listOf(hostPort) + older).take(MAX_WORKED))
+    }
 
     /** Whether a Bonjour row's tag `r` was made with this Mac's recognition key. */
     fun matchesTag(tag: String): Boolean = RecognitionTag.matches(tag, recognitionKeyBytes)
@@ -83,3 +91,25 @@ data class SavedMacs(val macs: List<SavedMac> = emptyList()) {
 
 /** "host:port", an IPv6 host (scoped or not) in brackets: what [SavedMac.lastWorked] and [SavedMac.worked] keep. */
 fun hostPort(host: String, port: Int): String = if (':' in host) "[$host]:$port" else "$host:$port"
+
+/**
+ * [hostPort]'s text split back into its host and port ("host:port", or "[v6]:port" with any scope
+ * kept, which AddressParser refuses), or null when it does not read.
+ */
+fun splitHostPort(text: String): Pair<String, Int>? {
+    val host: String
+    val port: String
+    if (text.startsWith("[")) {
+        val close = text.indexOf("]:")
+        if (close < 0) return null
+        host = text.substring(1, close)
+        port = text.substring(close + 2)
+    } else {
+        val colon = text.indexOf(':')
+        if (colon < 0 || colon != text.lastIndexOf(':')) return null
+        host = text.substring(0, colon)
+        port = text.substring(colon + 1)
+    }
+    if (host.isEmpty() || port.isEmpty() || port.length > 5 || !port.all { it in '0'..'9' }) return null
+    return port.toInt().takeIf { it in 1..65535 }?.let { host to it }
+}
