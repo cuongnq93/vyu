@@ -34,14 +34,29 @@ keep multicast from the phone), lists the Macs it paired with that the network d
 ("Saved"), or connects to an address (`host:port`; 7455 when the port is left out). An unpaired Mac
 shows its 12-digit code when asked; type it on the pairing card.
 
-The stream screen takes the arrangement the window's size and the fold call for. A phone held
-upright gets the picture in a 16:10 pane at the top, a row of Apps, Aa, Keyboard, Desktop and
-Settings, the window strip, six keys (esc, tab, and ctrl, opt, cmd and shift, which latch for the
-next key or click) and a trackpad; nothing moves when the soft keyboard comes up. On its side, a
-bar over the picture. A foldable's inner display held upright gets the picture in the top half and
-the bar, a full key row (with the arrows and the keyboard) and the trackpad in the bottom one; half
-open with the hinge across (tabletop), the picture above the hinge and the controls below it, and
-the landscape bar keeps its buttons off a fold down the screen.
+The stream screen takes one of four arrangements, from the window's size and the fold (`StreamLayout`;
+the design is in `design/android/`):
+
+- **Laptop** (a foldable half open with the hinge across, or its inner display held upright): the picture
+  above the fold, the deck below it. The deck is the Sill bar (esc, Desktop, the windows, Apps, Aa,
+  Settings), a Mac keyboard in 14.5-unit rows and the trackpad. Hold fn and the bar shows F1 to F12; tap
+  fn (the globe) and the system keyboard comes up over the deck. Shift, control, option and command
+  have three states: tap to latch (the next key or click, then it lets go), tap again within 300 ms to
+  lock, tap a locked one to release; hold one with a finger and press a key with another for a chord.
+  Caps lock lights by this device's guess.
+- **Book** (the inner display open flat, hinge down the screen): the picture with the bar above or
+  beside it, clear of the band around the fold, and the Mac's keyboard anchored at the bottom when
+  the Keyboard button asks for it.
+- **Cover portrait** (the outer display, or a phone, held upright): the picture in a 16:10 pane, a row
+  of Apps, Aa, Keyboard, Desktop and Settings, the window strip, six keys (esc, tab, ctrl, opt, cmd,
+  shift) and a trackpad; nothing moves when the system keyboard comes up.
+- **Cover landscape**: a compact bar over the picture.
+
+Changing posture (folding, unfolding, turning) changes the arrangement without ending the session or
+restarting the decoder. The connect screen and the pairing card follow the same arrangements: on the
+Laptop's deck an address is typed on the Mac keyboard and the 12-digit code on a number pad.
+Settings › This device has the device's own settings (typing haptics, pointer speed and the like).
+The app is in English and Vietnamese (`res/values`, `res/values-vi`), following the system language.
 
 On the picture: tap to click, drag with one finger, hold still to right-click, scroll with two
 fingers. On the trackpad: one finger moves the Mac's pointer, a tap clicks, a two-finger tap
@@ -61,9 +76,10 @@ closes the session; coming back reconnects. Lost at home, it reconnects by itsel
 test `SillHost --synthetic --pairing` on this Mac through `adb reverse`: pairing by address, the
 session, the picture, touch and typing (the host logs each event and posts none), the background and
 back, the host restarting, and the rows when the device shares this Mac's Wi-Fi; then the Settings
-panel and a change the Mac takes, the Apps drawer and a window's buttons, Aa, the Mac's pointer, a
-latched ⌘ on the key row and the trackpad, a photograph of each arrangement (phone, landscape,
-halves, tabletop), and a turn and a fold mid-session that keep the picture and its decoder.
+panel and a change the Mac takes, the Apps drawer and a window's buttons, Aa (a slide from the button across the stops, by the spacing the app logs as `aa: stops at …`), the Mac's pointer, a
+latched ⌘ on the key row and the trackpad, a photograph of each arrangement, a turn and a fold
+mid-session that keep the picture and its decoder, and typing on the deck (h and i, then ⌘ locked with
+two quick taps and s twice: the host logs `key 4`, `key 34`, then `key 1` with command twice).
 Screenshots go to `build/device-check/`. It never touches Sill.app. Like `tools/look.sh` (both
 source `tools/lib/device.sh`), it refuses a locked device (SKIP, exit 2) and never unlocks one, taps,
 types and photographs only while Sill check has the focus, reads only Sill check's nodes from the
@@ -106,8 +122,8 @@ The TEST ONLY launch extras: `sillConnect`, `sillCode`, `sillServiceType`, `sill
 `sillTapRow`; `sillOpen settings|apps|lights|aa` (the Settings panel, the Apps drawer, the first
 thumbnail's buttons or the Aa ruler, 1.5 s after the first window list); `sillDecoderMaxWidth N` (no
 decoder takes a picture wider than N px: the decoder's notice with the test pattern); `sillLayout
-landscape|phone|halves|tabletop` (an arrangement whatever the size; `tabletop` stands a hinge 24 dp
-tall across the middle); `sillOrient portrait|landscape`; `sillTurnAfterMs N` (N ms after the first
+laptop|book|cover|coverland` (an arrangement whatever the size; `laptop` stands a hinge 24 dp tall
+across the middle; the older names tabletop, halves, phone and landscape still work); `sillOrient portrait|landscape`; `sillTurnAfterMs N` (N ms after the first
 window list, the activity turns, portrait ↔ landscape); `sillLayoutAfter NAME` with `sillLayoutAfterMs
 N` (4000 by default: then the arrangement changes to NAME without a turn, a fold); `sillHoldCommands
 true`.

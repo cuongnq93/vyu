@@ -21,6 +21,8 @@ import android.content.Intent
  *   --ei sillLayoutAfterMs N           without a turn), N ms (4000 by default) after the session's first window list
  *   --es sillTheme light|dark        draw the light or the dark theme whatever the system's
  *   --ez sillGallery true            draw the TEST ONLY gallery instead of the connect screen
+ *   --ez sillFnHeld true             show the Sill bar as with fn held (F1 to F12), for the photographs
+ *   --ez sillSystemKeyboard true     1.5 s after the session's window list, bring up the system keyboard as the Keyboard key does
  *   --ei sillDecoderMaxWidth N       no decoder starts a picture wider than N px (the decoder's notice, with the test pattern)
  */
 data class TestHooks(
@@ -42,6 +44,8 @@ data class TestHooks(
     val layoutAfterMs: Long = 4_000L,
     val theme: String? = null,
     val gallery: Boolean = false,
+    val fnHeld: Boolean = false,
+    val systemKeyboard: Boolean = false,
 ) {
     companion object {
         fun from(intent: Intent?): TestHooks {
@@ -62,6 +66,8 @@ data class TestHooks(
                 layoutAfterMs = intent.getIntExtra("sillLayoutAfterMs", 4_000).toLong(),
                 theme = intent.getStringExtra("sillTheme"),
                 gallery = intent.getBooleanExtra("sillGallery", false),
+                fnHeld = intent.getBooleanExtra("sillFnHeld", false),
+                systemKeyboard = intent.getBooleanExtra("sillSystemKeyboard", false),
             )
         }
     }

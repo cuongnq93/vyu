@@ -188,7 +188,7 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
     // A panel takes the keyboard down while it is open, and puts back one it took (iOS's Settings panel).
     var keyboardBeforePanel by remember { mutableStateOf(false) }
     var modifiers by remember { mutableStateOf(ModifierLatch()) }
-    var fnHeld by remember { mutableStateOf(false) }
+    var fnHeld by remember { mutableStateOf(hooks.fnHeld) }
     var capsOn by remember { mutableStateOf(false) }
     var appsCenterPx by remember { mutableFloatStateOf(Float.NaN) }
     val view = LocalView.current
@@ -335,6 +335,11 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
     // TEST ONLY (sillLayout, sillLayoutAfter): the arrangement the hooks force, which may change mid-session (a fold).
     var forced by remember { mutableStateOf(hooks.layout) }
     val activity = LocalActivity.current
+    // TEST ONLY (sillSystemKeyboard): the Keyboard key's action, once, as a finger would.
+    AfterWindowList(if (hooks.systemKeyboard) OPEN_HOOK_DELAY_MS else null, stream) {
+        Log.i(TAG, "hook: system keyboard")
+        toggleKeyboard()
+    }
     AfterWindowList(hooks.turnAfterMs, stream) {
         val a = activity ?: return@AfterWindowList
         val portrait = when (a.requestedOrientation) {

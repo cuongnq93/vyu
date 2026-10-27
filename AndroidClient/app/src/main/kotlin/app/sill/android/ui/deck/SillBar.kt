@@ -1,6 +1,8 @@
 package app.sill.android.ui.deck
 
 import androidx.annotation.DrawableRes
+import android.util.Log
+import app.sill.android.TAG
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -440,6 +442,7 @@ class AaState {
 
     /** Each stop's centre x in window coordinates, written by [AaStops]; NaN until laid out. */
     val centers = FloatArray(TextScale.DETENTS.size) { Float.NaN }
+    internal var logged = ""
 }
 
 /** [hookRuler]: TEST ONLY (sillOpen aa), the stops are open from the start and stay. */
@@ -538,7 +541,17 @@ fun AaStops(state: AaState, modifier: Modifier = Modifier) {
             val on = i == state.live
             Box(
                 Modifier.widthIn(min = 44.dp).height(24.dp)
-                    .onGloballyPositioned { state.centers[i] = it.positionInWindow().x + it.size.width / 2f }
+                    .onGloballyPositioned {
+                        state.centers[i] = it.positionInWindow().x + it.size.width / 2f
+                        // For the tools that slide on Aa (tools/device-check.sh): where the stops are, once all are placed.
+                        if (i == TextScale.DETENTS.size - 1 && state.centers.none { c -> c.isNaN() }) {
+                            val line = "aa: stops at " + state.centers.joinToString(" ") { c -> c.roundToInt().toString() } + " px"
+                            if (line != state.logged) {
+                                state.logged = line
+                                Log.i(TAG, line)
+                            }
+                        }
+                    }
                     .background(if (on) deck.deckModLatched else androidx.compose.ui.graphics.Color.Transparent, pill),
                 contentAlignment = Alignment.Center,
             ) {

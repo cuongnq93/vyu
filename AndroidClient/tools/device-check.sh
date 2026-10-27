@@ -158,7 +158,7 @@ picture_lit() {
     read -r px py pw ph <<< "$(applog | grep -o 'stream: picture on screen at [0-9]*,[0-9]* [0-9]*x[0-9]*' | tail -1 | sed 's/.* at //; s/[,x]/ /g')"
     [ -n "${ph:-}" ] || { echo "FAIL: the app logged no picture position"; exit 1; }
     shot "$1"
-    adb exec-out screencap > "$work/screen.raw"
+    adb exec-out screencap $(screen_args) > "$work/screen.raw"
     python3 -I - "$work/screen.raw" "$px" "$py" "$pw" "$ph" <<'PY' || { echo "FAIL: the picture is black after the change (at $px,$py ${pw}x$ph)"; exit 1; }
 import struct, sys
 raw = open(sys.argv[1], "rb").read()
@@ -328,17 +328,24 @@ else
     absent "$work/ui.log" "Selecting window\|Window [0-9]* [a-zA-Z]*: \(done\|refused\)\|Launch failed" "the host acted on nothing for the light tap"
 fi
 
-echo "10. Aa: a slide on the ruler to 1.5×"
+echo "10. Aa: a slide from the button across the stops to 1.5×"
 relaunch --es sillOrient portrait --es sillOpen aa
 shot 10-aa
-# The hook's ruler covers the button (a popup of its own, closed by a tap on it), so the slide starts
-# on a fresh screen, as a finger's would.
+# The hook's stops (open from the start) log where each one is; their spacing is the distance a finger
+# travels from the button for one detent (AaButton). The slide itself starts on a fresh screen, as a
+# finger's would: the hook's ruler is a state of its own.
+wait_log "aa: stops at" 5
+read -r s0 s1 _ <<< "$(applog | grep -o 'aa: stops at [0-9 ]*' | tail -1 | sed 's/aa: stops at //')"
+[ -n "${s1:-}" ] || { echo "FAIL: the app logged no stops for the Aa ruler"; exit 1; }
+spacing=$((s1 - s0))
+[ "$spacing" -gt 0 ] || { echo "FAIL: the Aa stops' spacing reads $spacing px"; exit 1; }
+echo "  the stops are $spacing px apart"
 relaunch --es sillOrient portrait
 aa="$(logged buttons | cut -d' ' -f2)"
 [ -n "$aa" ] || { echo "FAIL: the app logged no row 1 (is the phone arrangement on screen?)"; exit 1; }
-dpi="$(adb shell wm density | grep -o '[0-9][0-9]*' | tail -1)"
-step=$((36 * dpi / 160))
-swipe "${aa%,*}" "${aa#*,}" $((${aa%,*} + 2 * step + step / 3)) "${aa#*,}" 600
+# The scale starts at 1×; 1.5× is two stops on (0.5, 0.75, 1, 1.25, 1.5): two spacings and a third of one
+# more, so the finger ends between the stop and the next.
+swipe "${aa%,*}" "${aa#*,}" $((${aa%,*} + 2 * spacing + spacing / 3)) "${aa#*,}" 600
 wait_log "scale 1.5" 5
 
 echo "11. The Mac's pointer over the picture"
@@ -393,5 +400,37 @@ wait_log "layout: Book(" 5
 sleep 1.5
 one_codec "the fold"
 picture_lit 13-folded
+echo "14. The deck: typing on the Mac keyboard, and ⌘ twice to lock it"
+relaunch --es sillOrient portrait --es sillLayout laptop
+wait_log "layout: Laptop(" 5
+wait_log "deck: keys" 5
+deck_xy() { applog | grep -o 'deck: keys .*' | tail -1 | tr ' ' '\n' | grep "^$1@" | head -1 | sed 's/.*@//'; }
+for k in h i s lcommand; do
+    [ -n "$(deck_xy "$k")" ] || { echo "FAIL: the app logged no deck key $k"; exit 1; }
+done
+shot 14-deck
+tap_at "$(deck_xy h)"
+sleep 0.4
+tap_at "$(deck_xy i)"
+sleep 1
+# The host logs macOS virtual key codes: h is 4, i is 34, s is 1, ⌘ is 55.
+check "$work/ui.log" "Test input: key 4 down (none)" "h reached the Mac as key 4"
+check "$work/ui.log" "Test input: key 34 down (none)" "i reached the Mac as key 34"
+# Two quick taps on ⌘ (inside the 300 ms the latch allows, so one adb call) lock it; each s then goes
+# with command, and the lock is still there for the second.
+cmd="$(deck_xy lcommand)"
+require_focus
+adb shell "input tap ${cmd%,*} ${cmd#*,}; input tap ${cmd%,*} ${cmd#*,}"
+sleep 0.6
+before="$(count "$work/ui.log" "Test input: key 1 down (command)")"
+tap_at "$(deck_xy s)"
+sleep 0.6
+tap_at "$(deck_xy s)"
+sleep 1
+after="$(count "$work/ui.log" "Test input: key 1 down (command)")"
+[ $((after - before)) -eq 2 ] || { echo "FAIL: ⌘ twice then s twice sent $((after - before)) ⌘S, not 2 (the lock did not hold)"; grep "Test input: key" "$work/ui.log" | tail -12; exit 1; }
+check "$work/ui.log" "Test input: key 55 flags changed (command)" "⌘'s own key (55) went down around s"
+echo "  ok: ⌘S twice with ⌘ locked"
+shot 14-deck-typed
 adb shell am force-stop "$app"
 echo "All device checks passed."
