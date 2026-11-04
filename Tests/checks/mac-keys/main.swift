@@ -38,6 +38,12 @@ let command: UInt = 0x10_0000, fn: UInt = 0x80_0000
 check(MacKeyMap.modifiers(command | shift) == 0x12_0000, "⌘⇧")
 check(MacKeyMap.modifiers(caps | control | option) == 0x0D_0000, "⇪⌃⌥")
 check(MacKeyMap.modifiers(fn | 0x0008 | 0x0100) == 0, "fn and the device bits dropped")
+// Arrow and keypad keys carry numericPad, and help is its own bit: neither is a modifier.
+let numericPad: UInt = 0x20_0000, help: UInt = 0x40_0000
+check(MacKeyMap.modifiers(numericPad) == 0 && MacKeyMap.modifiers(help) == 0, "numericPad and help dropped")
+check(MacKeyMap.modifiers(numericPad | help) == 0, "numericPad and help together dropped")
+check(MacKeyMap.modifiers(command | numericPad) == 0x10_0000, "⌘ with numericPad (an arrow key)")
+check(MacKeyMap.modifiers(command | shift | numericPad | help) == 0x12_0000, "⌘⇧ with numericPad and help")
 
 // A modifier key's own press, by side, from the side's device bit.
 func mod(_ vk: UInt16, _ flags: UInt) -> String {

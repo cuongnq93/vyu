@@ -134,30 +134,34 @@ enum ClientPlatform {
     }
 
     /// The picture can be seen: its window's scene is in the foreground and active (iOS), or its window
-    /// shows, neither minimised nor covered (Mac); in no window, the app is active.
+    /// shows and is not minimised (Mac); in no window, the app is active. A covered Mac window still
+    /// counts: `.pictureActivated` fires only on deminiaturise and unhide, never when a window is
+    /// uncovered, and KeyframeRecovery asks for nothing while the picture is inactive and does not
+    /// reschedule, so a picture interrupted under a covering window would stay frozen once uncovered.
     static func isActive(_ view: View) -> Bool {
         #if canImport(UIKit)
         if let scene = view.window?.windowScene { return scene.activationState == .foregroundActive }
         return UIApplication.shared.applicationState == .active
         #else
         guard let window = view.window else { return NSApp?.isActive ?? false }
-        return shows(window)
+        return isShown(window)
         #endif
     }
 
-    /// The picture's window is in front: a tile's picture is taken only then (ConnectionList).
+    /// The picture's window is in front: a tile's picture is taken only then (ConnectionList). On the Mac
+    /// that includes not being covered, since a picture taken of a covered window shows what covers it.
     static func isInFront(_ view: View) -> Bool {
         #if canImport(UIKit)
         return view.window?.windowScene?.activationState == .foregroundActive
         #else
         guard let window = view.window else { return false }
-        return shows(window)
+        return isShown(window) && window.occlusionState.contains(.visible)
         #endif
     }
 
     #if !canImport(UIKit)
-    private static func shows(_ window: NSWindow) -> Bool {
-        window.isVisible && !window.isMiniaturized && window.occlusionState.contains(.visible)
+    private static func isShown(_ window: NSWindow) -> Bool {
+        window.isVisible && !window.isMiniaturized
     }
     #endif
 

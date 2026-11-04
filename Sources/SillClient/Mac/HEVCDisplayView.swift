@@ -10,7 +10,11 @@ import StreamProtocol
 final class HEVCDisplayView: NSView {
     private let feed: HEVCSampleFeed
 
-    /// The streamed frame's pixel size, on main, whenever new parameter sets arrive.
+    /// The streamed frame's pixel size, on main, whenever new parameter sets arrive. StreamClient's
+    /// `displayView` builder sets this hook (StreamClient.swift, about line 497) to keep
+    /// `client.videoSize`; a viewer reads `client.$videoSize` instead and never sets it. This view is
+    /// layer-hosting, so it takes no subviews: input views are siblings above it, and the pointer sprite
+    /// is a sublayer (plan 2).
     var onVideoSize: ((CGSize) -> Void)?
     /// Main-thread copy of the frame's size: zero before a picture and after `clear`.
     private(set) var videoSize: CGSize = .zero

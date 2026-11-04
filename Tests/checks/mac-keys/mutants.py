@@ -11,6 +11,7 @@ M = [
     ("keypad 0 as keypad 0", F, "82: 0x27, 83: 0x1E,", "82: 0x62, 83: 0x1E,"),
     ("keypad star sent as 8", F, "65: 0x37, 78: 0x2D,", "65: 0x37, 67: 0x25, 78: 0x2D,"),
     ("fn kept", F, "UInt64(raw) & 0x1F_0000", "UInt64(raw) & 0x9F_0000"),
+    ("numericPad kept", F, "UInt64(raw) & 0x1F_0000", "UInt64(raw) & 0x3F_0000"),
     ("caps lock dropped", F, "UInt64(raw) & 0x1F_0000", "UInt64(raw) & 0x1E_0000"),
     ("left command read from the command bit", F, "55: (0xE3, 0x0008)", "55: (0xE3, 0x10_0000)"),
     ("right control read from the left's bit", F, "62: (0xE4, 0x2000)", "62: (0xE4, 0x0001)"),
