@@ -2,7 +2,9 @@ import AVFAudio
 import Foundation
 import QuartzCore
 import StreamProtocol
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// The Mac's sound on this device (docs/audio-plan.md §7.3, §7.4): kind 43's formats and packets in,
 /// through the playout model (AudioPlayout, which decides) and the decoder (AudioDecoder), onto an
@@ -98,44 +100,47 @@ final class AudioOutput {
 
     /// The notification observers `init` added, removed in `deinit`: each window's client has an output
     /// of its own, and a block-based observer stays registered until it is removed.
-    private var observers: [NSObjectProtocol] = []
+    private var observers: [ClientPlatform.Observation] = []
 
     init(refresh: Double) {
         self.refresh = refresh
         let center = NotificationCenter.default
-        observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [weak self] _ in
+        observers += ClientPlatform.observe(.wentToBackground, queue: nil) { [weak self] _ in
             self?.queue.async { self?.appForeground = false; self?.foregroundChanged() }
-        })
-        observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { [weak self] _ in
+        }
+        observers += ClientPlatform.observe(.cameForward, queue: nil) { [weak self] _ in
             self?.queue.async { self?.appForeground = true; self?.foregroundChanged() }
-        })
-        observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [weak self] _ in
+        }
+        observers += ClientPlatform.observe(.becameActive, queue: nil) { [weak self] _ in
             self?.queue.async { self?.activationBlocked = false; self?.updateSilence() }
-        })
-        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { [weak self] note in
+        }
+        #if os(iOS)
+        // The app's audio session: iOS only (the Mac has none; a change of output there is the engine's
+        // configuration change below).
+        observers.append(ClientPlatform.Observation(center: center, token: center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { [weak self] note in
             self?.queue.async { self?.interrupted(note) }
-        })
-        observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil) { [weak self] note in
+        }))
+        observers.append(ClientPlatform.Observation(center: center, token: center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil) { [weak self] note in
             self?.queue.async { self?.routeChanged(note) }
-        })
-        observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil) { [weak self] _ in
+        }))
+        observers.append(ClientPlatform.Observation(center: center, token: center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil) { [weak self] _ in
             self?.queue.async { self?.servicesReset() }
-        })
+        }))
+        #endif
         // The output's format changed (a route at another rate, Bluetooth's call profile, another app
         // changing the session's rate): the engine has stopped and uninitialized itself. Never torn
         // down in the handler (Apple: it can deadlock there): on `queue`.
-        observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: nil) { [weak self] note in
+        observers.append(ClientPlatform.Observation(center: center, token: center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: nil) { [weak self] note in
             let changed = note.object as AnyObject?
             self?.queue.async { self?.configurationChanged(changed) }
-        })
+        }))
     }
 
     /// A window's client is gone (its scene discarded): its observers go, and its timers. An engine
     /// still playing goes with the output, and gives the app's session back as it goes (SoundEngine's
     /// deinit), so another window's last stop can still let the session go.
     deinit {
-        let center = NotificationCenter.default
-        for o in observers { center.removeObserver(o) }
+        observers.forEach { $0.cancel() }
         deadlineTimer?.cancel()
         secondTimer?.cancel()
     }
@@ -496,6 +501,7 @@ final class AudioOutput {
         stopEngine(reason: "the output's configuration changed")
     }
 
+    #if os(iOS)
     private func interrupted(_ note: Notification) {
         guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
@@ -555,7 +561,9 @@ final class AudioOutput {
         print("audio: route \(before.route) → \(e.routeName) (\(change >= 0 ? "+" : "")\(Int((change * 1000).rounded())) ms)")
         #endif
     }
+    #endif
 
+    #if os(iOS)
     private func servicesReset() {
         // Every object of the old media services is gone: the next packet builds a new engine and session.
         engine?.abandon()
@@ -566,6 +574,7 @@ final class AudioOutput {
         print("audio: media services were reset")
         #endif
     }
+    #endif
 
     // MARK: - Words
 
@@ -736,13 +745,28 @@ private final class SoundEngine {
     /// downstream if more. That one includes the output's own presentation latency (AVAudioNode.h),
     /// which is what the session reports: added to it, it counted the device twice.
     var outputLatency: Double {
+        #if os(iOS)
         manual ? Self.standInOutput : max(AVAudioSession.sharedInstance().outputLatency, player.outputPresentationLatency)
+        #else
+        // The Mac has no audio session to ask: the player's own figure, which counts the output device's.
+        manual ? Self.standInOutput : player.outputPresentationLatency
+        #endif
     }
 
-    var ioBuffer: Double { manual ? Self.standInIO : AVAudioSession.sharedInstance().ioBufferDuration }
+    var ioBuffer: Double {
+        #if os(iOS)
+        manual ? Self.standInIO : AVAudioSession.sharedInstance().ioBufferDuration
+        #else
+        Self.standInIO
+        #endif
+    }
 
     var routeName: String {
+        #if os(iOS)
         manual ? "manual rendering (no output device)" : AVAudioSession.sharedInstance().currentRoute.outputs.first?.portName ?? "no output"
+        #else
+        manual ? "manual rendering (no output device)" : "this Mac's sound output"
+        #endif
     }
 
     func schedule(left: [Float], right: [Float], at: Double?) {
@@ -784,11 +808,13 @@ private enum SharedSession {
     /// Activated (.playback, mixing with other audio) for one more engine.
     static func take() throws {
         try lock.withLock {
+            #if os(iOS)
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
             try? session.setPreferredSampleRate(AudioPlayout.rate)
             try? session.setPreferredIOBufferDuration(0.005)
             try session.setActive(true)
+            #endif
             engines += 1
         }
     }
@@ -798,7 +824,9 @@ private enum SharedSession {
         lock.withLock {
             engines = max(0, engines - 1)
             guard engines == 0 else { return }
+            #if os(iOS)
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            #endif
         }
     }
 }
