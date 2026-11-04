@@ -196,7 +196,7 @@ enum ClientPlatform {
 
     /// Calls `block` for every notification that means `event`, on `queue` (nil: the poster's thread),
     /// registered on the center that posts it (the Mac's sleep and wake come on NSWorkspace's own).
-    @discardableResult
+    @preconcurrency @discardableResult
     static func observe(_ event: Event, queue: OperationQueue? = .main,
                         _ block: @escaping @Sendable (Notification) -> Void) -> [Observation] {
         sources(of: event).map { center, name in
