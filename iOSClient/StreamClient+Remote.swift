@@ -1,7 +1,11 @@
 import Foundation
 import Network
 import CryptoKit
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 import StreamProtocol
 
 // Remote access on the device (docs/remote-access-plan.md §7): pairing, saved Macs, remote dials,
@@ -143,7 +147,7 @@ enum RemoteCopy {
 
 extension StreamClient {
     /// "iPhone" or "iPad", for copy about this device.
-    static var deviceWord: String { UIDevice.current.userInterfaceIdiom == .phone ? "iPhone" : "iPad" }
+    static var deviceWord: String { ClientPlatform.deviceWord }
 
     /// DEBUG builds keep 127.0.0.1 for the simulator's tests against a host on this Mac.
     static var keepsLoopback: Bool {
@@ -244,12 +248,12 @@ extension StreamClient {
         if !savedMacsSeeded, let dir {
             for stale in plan.delete { try? FileManager.default.removeItem(at: dir.appendingPathComponent(stale)) }
         }
-        var shown: [String: UIImage] = [:]
+        var shown: [String: ClientPlatform.Image] = [:]
         if let dir {
             for macID in plan.show {
                 guard let name = ConnectionList.previewFileName(for: macID),
                       let data = try? Data(contentsOf: dir.appendingPathComponent(name)),
-                      let image = UIImage(data: data) else { continue }
+                      let image = ClientPlatform.image(data: data) else { continue }
                 shown[macID] = image
             }
         }
@@ -265,11 +269,11 @@ extension StreamClient {
     /// up) and its JPEG is written. The file has complete protection: unreadable while the device is
     /// locked. Sill reads it only at launch and when tiles come back, and writes it only for a session
     /// that ended in a window in front, a second at most later, so all happen while the device is unlocked.
-    func savePreview(_ image: UIImage, for macID: String) {
+    func savePreview(_ image: ClientPlatform.Image, for macID: String) {
         guard let name = ConnectionList.previewFileName(for: macID) else { return }
         macPreviews[macID] = image
         guard !savedMacsSeeded, let dir = Self.previewsDirectory,
-              let data = image.jpegData(compressionQuality: 0.72) else { return }
+              let data = ClientPlatform.jpegData(image, quality: 0.72) else { return }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
                                                  attributes: [.protectionKey: FileProtectionType.complete])
         let file = dir.appendingPathComponent(name)
@@ -1113,7 +1117,7 @@ extension StreamClient {
             queue.async {
                 guard !finished else { return }
                 let proof = PairingProof.deviceProof(key: key, deviceFingerprint: fpDevice, macFingerprint: fpMac)
-                let request = PairRequest(method: method, proof: Base64URL.encode(proof), name: UIDevice.current.name,
+                let request = PairRequest(method: method, proof: Base64URL.encode(proof), name: ClientPlatform.deviceName,
                                           model: ClientStatsReporter.hardwareIdentifier)
                 let message = StreamMessage(kind: .pairRequest, timestamp: Date().timeIntervalSince1970, isKeyframe: false,
                                             payload: Wire.encode(request))

@@ -1,7 +1,11 @@
 import Foundation
 import QuartzCore
 import StreamProtocol
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 // MARK: - The Mac's sound (docs/audio-plan.md §7.5)
 
@@ -36,7 +40,7 @@ extension StreamClient {
     func headphonesOut() {
         guard !soundMuted else { return }
         setSoundMuted(true)
-        UIAccessibility.post(notification: .announcement, argument: "Sound muted: headphones disconnected.")
+        ClientPlatform.announce("Sound muted: headphones disconnected.")
     }
 
     /// A kind 43 on the session's connection, handed to the sound's queue as it came. On `queue`.

@@ -1,7 +1,11 @@
 import Foundation
 import Network
 import QuartzCore
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 import StreamProtocol
 
 /// A Mac on the connect screen: one the network browser lists, one seen only over peer-to-peer
@@ -165,7 +169,7 @@ final class StreamClient: ObservableObject {
     @Published var macGroups: [String: String] = [:]
     /// Last-stream preview pictures for saved Macs (ConnectionList), stored in Caches/SillPreviews: those
     /// shown, which is none while the list shows (the files stay: `syncPreviews`).
-    @Published var macPreviews: [String: UIImage] = [:]
+    @Published var macPreviews: [String: ClientPlatform.Image] = [:]
     /// The style the shown pictures follow (`syncPreviews`); nil before the first look at launch.
     var previewStyle: ConnectionList.Style?
     /// This connection's latest kind 18: who the Mac is and how to reach it from afar. Verified
@@ -263,8 +267,8 @@ final class StreamClient: ObservableObject {
             }
         }
     }
-    @Published var thumbnails: [UInt32: UIImage] = [:] // by window ID
-    @Published var icons: [String: UIImage] = [:]      // by bundle ID
+    @Published var thumbnails: [UInt32: ClientPlatform.Image] = [:] // by window ID
+    @Published var icons: [String: ClientPlatform.Image] = [:]      // by bundle ID
     @Published var apps: [AppInfo] = []                // installed apps, for "All apps"
 
     // The Mac's streaming settings (kinds 16 and 17; see the Host settings section below and
@@ -426,7 +430,7 @@ final class StreamClient: ObservableObject {
 
     /// The Mac's current cursor image (hotspot and size in points), for the pointer sprite, whichever
     /// pointer it shows. Not @Published for the same reason as `presence`. Main thread.
-    struct CursorShape { let image: UIImage; let hotspot: CGPoint; let size: CGSize }
+    struct CursorShape { let image: ClientPlatform.Image; let hotspot: CGPoint; let size: CGSize }
     var cursorShape: CursorShape? { didSet { onCursorShapeChange?(cursorShape) } }
     var onCursorShapeChange: ((CursorShape?) -> Void)?
 
@@ -590,7 +594,7 @@ final class StreamClient: ObservableObject {
     private var browsing = false
     /// The app is not in the background (UIApplication's notifications): the automatic reconnect dials
     /// a listed row, and a failed browser is made again, only then (issue #69). Main thread.
-    private(set) var appInForeground = UIApplication.shared.applicationState != .background
+    private(set) var appInForeground = !ClientPlatform.inBackground
     #if DEBUG
     /// `-SillBrowserFail N`: each of the first N network browsers is reported failed with
     /// kDNSServiceErr_DefunctConnection (-65569) half a second after it starts, as iOS reports a
@@ -928,7 +932,7 @@ final class StreamClient: ObservableObject {
     var clipboardChipShownFor: TimeInterval = 0
     var clipboardChipCountingSince: TimeInterval?
     var clipboardChipAnnounced = false
-    var clipboardAppActive = UIApplication.shared.applicationState == .active
+    var clipboardAppActive = ClientPlatform.isActive
     /// A Paste waiting for the pong that says the Mac has read it (ClipboardPolicy.receiptLength), and
     /// its timeout (`receiptWait`).
     var clipboardReceipt: ClipboardReceipt?
@@ -1057,11 +1061,11 @@ final class StreamClient: ObservableObject {
         // Back from the background: the pings stopped while the app was suspended, which is no loss;
         // and the browsers, whose connection to mDNSResponder iOS may have made defunct meanwhile, are
         // made again (`cameForward`, issue #69).
-        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+        ClientPlatform.observe(.cameForward) { [weak self] _ in
             self?.resetLiveness()
             self?.cameForward()
         }
-        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+        ClientPlatform.observe(.wentToBackground) { [weak self] _ in
             self?.appInForeground = false
         }
         // The clipboard's chip looks when Sill becomes active (StreamClient+Clipboard).
@@ -1077,36 +1081,26 @@ final class StreamClient: ObservableObject {
     /// Sill (or the picture's own window: each Sill window has its own client) going away and coming
     /// back. From init.
     private func observePictureActivation() {
-        let center = NotificationCenter.default
-        // A scene's notification counts only for this session's window (any, before it has one).
-        let ours: (Notification) -> Bool = { [weak self] note in
-            guard let scene = note.object as? UIScene, let own = self?.displayView.window?.windowScene else { return true }
-            return scene === own
+        // A scene's or window's notification counts only for this session's window (any, before it has one).
+        ClientPlatform.observe(.pictureActivated) { [weak self] note in
+            guard let self, ClientPlatform.note(note, isAbout: self.displayView) else { return }
+            // A layer iOS stopped meanwhile is flushed now: a still window sends no frame that
+            // would show it. And an ask held back while away goes out.
+            let view = self.displayView
+            self.queue.async { view.checkLayer("as its window became active") }
+            self.considerKeyframeAsk()
         }
-        for name in [UIApplication.didBecomeActiveNotification, UIScene.didActivateNotification] {
-            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
-                guard let self, ours(note) else { return }
-                // A layer iOS stopped meanwhile is flushed now: a still window sends no frame that
-                // would show it. And an ask held back while away goes out.
-                let view = self.displayView
-                self.queue.async { view.checkLayer("as its window became active") }
-                self.considerKeyframeAsk()
-            }
-        }
-        for name in [UIApplication.willResignActiveNotification, UIScene.willDeactivateNotification] {
-            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
-                guard let self, ours(note) else { return }
-                self.keyframeRecovery.leftForeground()
-                self.keyframeAskWork?.cancel(); self.keyframeAskWork = nil
-            }
+        ClientPlatform.observe(.pictureDeactivated) { [weak self] note in
+            guard let self, ClientPlatform.note(note, isAbout: self.displayView) else { return }
+            self.keyframeRecovery.leftForeground()
+            self.keyframeAskWork?.cancel(); self.keyframeAskWork = nil
         }
     }
 
     /// Whether the picture can be shown now: its window's scene is in the foreground and active, or,
     /// while it is in no window, Sill is active. Main thread.
     private var pictureActive: Bool {
-        if let scene = displayView.window?.windowScene { return scene.activationState == .foregroundActive }
-        return UIApplication.shared.applicationState == .active
+        ClientPlatform.isActive(displayView)
     }
 
     /// Asks the Mac for one keyframe (kind 44) when KeyframeRecovery says one is owed and due, and looks
@@ -3352,7 +3346,7 @@ final class StreamClient: ObservableObject {
     /// What Disconnect does first for the tile's picture (ConnectionList.freshPicture). Main thread.
     private func freshPictureOnLeaving() -> ConnectionList.FreshPicture {
         guard connected, videoSize != .zero, let macID = session?.macID else { return .stored }
-        let inFront = displayView.window?.windowScene?.activationState == .foregroundActive
+        let inFront = ClientPlatform.isInFront(displayView)
         let takes = ConnectionList.takesPreview(style: connectionStyle, sceneActive: inFront, saved: savedMac(macID) != nil)
         let now = ProcessInfo.processInfo.systemUptime
         let decision = ConnectionList.freshPicture(takesPreview: takes, streaming: active != .none,
@@ -3441,7 +3435,7 @@ final class StreamClient: ObservableObject {
                         #if DEBUG
                         print("tiles: decoded the picture of \(macID) from its \(kept.frame.count / 1024) KB keyframe in \(ms) ms, \(picture.width)×\(picture.height)")
                         #endif
-                        self.savePreview(UIImage(cgImage: picture, scale: ConnectionList.previewScale, orientation: .up), for: macID)
+                        self.savePreview(ClientPlatform.image(cgImage: picture, scale: ConnectionList.previewScale), for: macID)
                     case .failure(let why):
                         #if DEBUG
                         print("tiles: no picture of \(macID) kept: \(why) (\(ms) ms); the old one stays")
@@ -3527,7 +3521,7 @@ final class StreamClient: ObservableObject {
         // session lost or ended by the Mac gives the one kept.
         freshPictureWait = nil
         if connected, videoSize != .zero, let macID = session?.macID {
-            let inFront = displayView.window?.windowScene?.activationState == .foregroundActive
+            let inFront = ClientPlatform.isInFront(displayView)
             if ConnectionList.takesPreview(style: connectionStyle, sceneActive: inFront, saved: savedMac(macID) != nil) {
                 takePreview(of: macID)
             } else {
@@ -4287,17 +4281,17 @@ final class StreamClient: ObservableObject {
             }
         case .thumbnail:
             guard let (windowID, jpeg) = ImageBlob.decodeThumbnail(data),
-                  let image = UIImage(data: jpeg) else { return }
+                  let image = ClientPlatform.image(data: jpeg) else { return }
             DispatchQueue.main.async { self.thumbnails[windowID] = image }
         case .appIcon:
             guard let (bundleID, png) = ImageBlob.decodeIcon(data),
-                  let image = UIImage(data: png) else { return }
+                  let image = ClientPlatform.image(data: png) else { return }
             DispatchQueue.main.async { self.icons[bundleID] = image }
         case .appList:
             guard let apps = Wire.decode([AppInfo].self, from: data) else { return }
             DispatchQueue.main.async { self.apps = apps }
         case .cursorShape:
-            guard let (hotspot, size, png) = CursorShapeBlob.decode(data), let image = UIImage(data: png) else { return }
+            guard let (hotspot, size, png) = CursorShapeBlob.decode(data), let image = ClientPlatform.image(data: png) else { return }
             DispatchQueue.main.async { self.cursorShape = CursorShape(image: image, hotspot: hotspot, size: size) }
         case .macPointer:
             receivePointer(data)
@@ -4813,8 +4807,7 @@ extension StreamClient {
     /// A choice not made: the warning haptic (iPhones; an iPad has no Taptic Engine) and VoiceOver's
     /// announcement. Nothing on screen: the Mac's picture says what happened (plan's Q9).
     private func menuRefused(_ refusal: MacMenuState.Refusal) {
-        UINotificationFeedbackGenerator().notificationOccurred(.warning)
-        UIAccessibility.post(notification: .announcement, argument: refusal.announcement)
+        ClientPlatform.warn(announcing: refusal.announcement)
         #if DEBUG
         print(refusal.byMac ? "menus: the Mac refused \(refusal.title) (\(refusal.id)): \(refusal.note)"
                             : "menus: not sent: \(refusal.title) (\(refusal.id)): \(refusal.note)")
