@@ -807,16 +807,19 @@ private enum SharedSession {
 
     /// Activated (.playback, mixing with other audio) for one more engine.
     static func take() throws {
+        #if os(iOS)
         try lock.withLock {
-            #if os(iOS)
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
             try? session.setPreferredSampleRate(AudioPlayout.rate)
             try? session.setPreferredIOBufferDuration(0.005)
             try session.setActive(true)
-            #endif
             engines += 1
         }
+        #else
+        // The Mac has no audio session: only the count.
+        lock.withLock { engines += 1 }
+        #endif
     }
 
     /// One engine fewer; the last lets the session go.
