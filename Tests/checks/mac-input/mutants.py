@@ -1,0 +1,25 @@
+"""mac-input mutants: each changes Sources/SillClient/Mac/MacInputMapping.swift in one place, must
+compile and make Tests/checks/mac-input/main.swift fail. usage: mutants.py ROOT"""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import module
+F = "Sources/SillClient/Mac/MacInputMapping.swift"
+M = [
+    ("aspect fill instead of fit", F, "let scale = min(bounds.width / video.width, bounds.height / video.height)",
+     "let scale = max(bounds.width / video.width, bounds.height / video.height)"),
+    ("the bars count as picture", F, "guard x >= 0, x < 1, y >= 0, y < 1 else { return nil }", "guard x < 1, y < 1 else { return nil }"),
+    ("the far edges count as picture", F, "guard x >= 0, x < 1, y >= 0, y < 1 else { return nil }", "guard x >= 0, x <= 1, y >= 0, y <= 1 else { return nil }"),
+    ("a drag off the picture lands at 1", F, "let below1 = 1 - 1.0 / 65_536", "let below1 = 1.0"),
+    ("own events with no host known", F, "tag != nil && userData == tag", "userData == (tag ?? 0)"),
+    ("the scroll turned around", F, "dy = Double(deltaY * step / picture.height)", "dy = Double(-deltaY * step / picture.height)"),
+    ("a wheel's line of 1 pt", F, "static let lineHeight: CGFloat = 12", "static let lineHeight: CGFloat = 1"),
+    ("began over an open gesture leaves it open", F, "out += close(at: p)\n            gestureOpen = true", "gestureOpen = true"),
+    ("the gesture's end not sent", F, "if gestureOpen { gestureOpen = false; out.append(.scrollGesture(.ended, x: x, y: y)) }", "gestureOpen = false"),
+    ("no momentum gesture", F, "            out.append(.scrollGesture(.momentumBegan, x: x, y: y))\n", ""),
+    ("the momentum's end not sent", F, "if momentumOpen { momentumOpen = false; out.append(.scrollGesture(.momentumEnded, x: x, y: y)) }", "momentumOpen = false"),
+    ("a resting finger scrolls", F, "case (.changed, _), (.stationary, _):\n            out += delta", "case (.changed, _), (.stationary, _):\n            out += delta + delta"),
+    ("keys let go in the order pressed", F, "keys.reversed().map", "keys.map"),
+    ("buttons not forgotten", F, "keys.removeAll(); left = false; right = false", "keys.removeAll()"),
+    ("a key down twice comes up twice", F, "            keys.removeAll { $0 == usage }\n", ""),
+]
+module.mutate("mac-input", M, sys.argv[1])
