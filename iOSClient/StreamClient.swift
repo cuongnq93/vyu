@@ -322,10 +322,12 @@ final class StreamClient: ObservableObject {
     #if DEBUG
     /// What each waiting completion opened, for the console ("menus: File (2) in 41 ms, 24 items").
     private var menuAsked: [Int: (title: String, id: String, at: Double)] = [:]
+    #if canImport(UIKit)
     /// The harness's Mac menus (`-SillMacMenu`): what the mock Mac answers its fetches and choices with.
     var mockMenus: MockCatalog.MacMenus?
     /// `-SillMenuPress` has run on this client.
     private var menuPressArgumentDone = false
+    #endif
     #endif
 
     /// Pixel size of the frames the host is sending, from the HEVC parameter sets. Input positions
@@ -4209,7 +4211,7 @@ final class StreamClient: ObservableObject {
                     // Once per connection, now that the Mac has let this device in: the Mac's menus,
                     // their top level now and again whenever it changes (a Mac from before them skips it).
                     self.subscribeToMenus()
-                    #if DEBUG
+                    #if DEBUG && canImport(UIKit)
                     InputScript.sessionListed(self)   // -SillInputScript: its clock starts here
                     SettingsScript.sessionListed(self)   // -SillSettingsScript: and this one's
                     if let test = UserDefaults.standard.string(forKey: "SillMoveHomeTest") { self.beginMoveHomeTest(test) }
@@ -4754,7 +4756,7 @@ extension StreamClient {
             #endif
             send(.fetchMenu, payload: Wire.encode(request))
             scheduleMenusExpiry()
-            #if DEBUG
+            #if DEBUG && canImport(UIKit)
             if connection == nil { mockAnswer(request) }
             #endif
         case .joined:
@@ -4775,7 +4777,7 @@ extension StreamClient {
             menuToken += 1
             onCaretMayMove?()
             sendAfterInput(.pressMenuItem, Wire.encode(request))
-            #if DEBUG
+            #if DEBUG && canImport(UIKit)
             print("menus: chose \(row.title) (\(request.id ?? ""))")
             if connection == nil { mockAnswer(request) }
             #endif
@@ -4791,7 +4793,7 @@ extension StreamClient {
         let (done, topChanged, refusal) = menus.receive(m, now: ProcessInfo.processInfo.systemUptime)
         finishMenus(done)
         if topChanged {
-            #if DEBUG
+            #if DEBUG && canImport(UIKit)
             let count = menus.menus.count
             let what = count == 0 && menus.app == nil ? "none" : "\(menus.app ?? "?"), \(count) menu\(count == 1 ? "" : "s")"
             print("menus: \(what) (version \(menus.version.map(String.init) ?? "?"))"
@@ -4883,7 +4885,7 @@ extension StreamClient {
         return menuToken
     }
 
-    #if DEBUG
+    #if DEBUG && canImport(UIKit)
     /// The harness's menus: the mock Mac's top level, as if the Mac had sent it on this connection.
     func showMockMenus(_ mock: MockCatalog.MacMenus) {
         mockMenus = mock

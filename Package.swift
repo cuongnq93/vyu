@@ -22,8 +22,13 @@ let package = Package(
         .target(name: "SillHostCore", dependencies: ["StreamProtocol"], path: "Sources/SillHost"),
         // The command-line host: flags, the run loop, the Terminal permission hint.
         .executableTarget(name: "SillHostCLI", dependencies: ["SillHostCore", "StreamProtocol"]),
+        // Sill.app's client: view and control another Mac (docs/superpowers/specs/
+        // 2026-11-04-mac-viewer-in-sill-app-design.md). Shared/ holds symlinks to the iOS app's session
+        // code, compiled here as it is; Mac/ has the AppKit side. No product: the iOS project links this
+        // package for StreamProtocol and must never see it.
+        .target(name: "SillClient", dependencies: ["StreamProtocol"], path: "Sources/SillClient"),
         // The menu bar app: status item, Settings and Log windows (AppKit lifecycle, SwiftUI panes).
-        .executableTarget(name: "SillMenuBar", dependencies: ["SillHostCore", "StreamProtocol"]),
+        .executableTarget(name: "SillMenuBar", dependencies: ["SillHostCore", "StreamProtocol", "SillClient"]),
         // Milestone 3 spike: virtual display + window move + capture. Its VirtualDisplay.swift
         // is a symlink to the host's copy. Not shipped.
         .executableTarget(name: "CaptureProbe"),
