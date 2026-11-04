@@ -271,7 +271,9 @@ package final class StreamCoordinator {
     /// In every window list (`WindowList.launchID`): a device moving its session from AWDL to the
     /// network checks that the new connection reaches this same running host, since the Bonjour
     /// name it found it by can belong to another Mac too. Per launch, so nothing is stored.
-    private let launchID: String
+    /// Sill.app's own client reads it too: a session whose window list carries this ID reached this very
+    /// host, and is refused (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md §8).
+    package let launchID: String
     /// In every window list (`WindowList.hostVersion`, with `protocol`): Sill.app's version; nil
     /// from the CLI, which has no bundle. For later devices, which can then say which Mac to update.
     private let hostVersion: String?

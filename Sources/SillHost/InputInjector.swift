@@ -142,6 +142,7 @@ final class InputInjector {
             Stats.shared.bump("in.dry")
             return false
         }
+        event.setIntegerValueField(.eventSourceUserData, value: PostedEvents.tag)
         event.post(tap: .cghidEventTap)
         return true
     }
@@ -805,4 +806,13 @@ final class InputInjector {
         let name = String(cString: buffer)
         return name.isEmpty ? fallback : "\"\(name)\""
     }
+}
+
+/// The mark on every event this Mac's host posts (`CGEventField.eventSourceUserData`), so Sill.app's own
+/// client, viewing another Mac, can tell a device's input landing here from its person's and send none
+/// of it on: two Macs viewing each other would pass input back and forth without it
+/// (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md §9). Nothing else reads it.
+package enum PostedEvents {
+    /// "SILLVIEW".
+    package static let tag: Int64 = 0x5349_4C4C_5649_4557
 }
