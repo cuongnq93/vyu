@@ -1,15 +1,20 @@
 #!/bin/bash
-# TEST ONLY (docs/superpowers/plans/2026-11-05-mac-viewer-2-session.md): Sill.app's client against a synthetic
-# host on this Mac's loopback. Nothing reaches this Mac's screen, keyboard, clipboard or hardware encoder, and
-# Sill.app is never touched:
+# TEST ONLY (docs/superpowers/plans/2026-11-05-mac-viewer-2-session.md, 2026-11-05-mac-viewer-3-toolbar-menus-
+# clipboard.md): Sill.app's client against a synthetic host on this Mac's loopback. Nothing reaches this Mac's
+# keyboard, clipboard or hardware encoder, and Sill.app is never touched:
 # - both processes are test hosts (`--synthetic`, loopback only, the software encoder, no router);
 # - the host posts nothing (it prints what it would post);
 # - the client is the bare debug SillMenuBar binary: its own defaults domain SillMenuBar (deleted at the
-#   end), its device key in a test folder (never a keychain), and it never browses.
+#   end), its device key in a test folder (never a keychain), and it never browses;
+# - the sheet run's code sheet shows on a screen, behind every window, for a few seconds (AppKit brings a
+#   window with a sheet onto a screen), never key.
 # Runs:
 #   1. pair: the client asks, the host's code (from its stdout) pairs it, a session streams, Quit ends it;
-#   2. again: a relaunch connects to the saved Mac with the key from the test folder, with no ask;
-#   3. self: the client dials its own host and is refused with "This is this Mac.".
+#   2. again: a relaunch connects to the saved Mac with the key from the test folder, with no ask, and the
+#      status menu's Disconnect ends the session;
+#   3. self: the client dials its own host and is refused with "This is this Mac.";
+#   4. sheet: Quit while the code sheet shows ends the run.
+# Every run has a watchdog: a client still running long after its Quit is stopped, and fails.
 #   Scripts/mac-viewer/loopback.sh    exit 0 when every expectation holds; logs in .build/mac-viewer/loopback/
 set -uo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -34,6 +39,25 @@ count() {    # file, extended regex, expected count, what
     local n; n="$(grep -cE -- "$2" "$1" || true)"
     if [ "$n" = "$3" ]; then echo "ok: $4 ($n)"; else echo "FAIL: $4: $n, not $3"; fail=1; fi
 }
+# A client run in the background, its output in $out/NAME.out, stopped (and failed) if it still runs LIMIT
+# seconds after it started: a run that never quits (plan 2's Results: a sheet held Quit, and the script hung
+# for 25 minutes) ends here. run_client NAME LIMIT command…; status 1 when it had to be stopped.
+run_client() {
+    local name="$1" limit="$2"; shift 2
+    "$@" > "$out/$name.out" 2>&1 &
+    local pid=$! tenths=0
+    while kill -0 "$pid" 2>/dev/null; do
+        if [ "$tenths" -ge $((limit * 10)) ]; then
+            echo "FAIL: the $name run still ran $limit s after it started; stopped"; fail=1
+            kill -TERM "$pid" 2>/dev/null; sleep 1; kill -KILL "$pid" 2>/dev/null
+            wait "$pid" 2>/dev/null
+            return 1
+        fi
+        sleep 0.1; tenths=$((tenths + 1))
+    done
+    wait "$pid" 2>/dev/null
+    return 0
+}
 host=""
 cleanup() {
     if [ -n "$host" ]; then kill -TERM "$host" 2>/dev/null; wait "$host" 2>/dev/null; fi
@@ -57,12 +81,14 @@ done
 echo "host on 127.0.0.1:$port"
 
 # 1. pair
-env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/pair.log" \
+run_client pair 40 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/pair.log" \
     -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired -SillHomeCode "$code" \
     -SillViewerInputScript '1 move 0.5,0.5; 1.5 click 0.25,0.25; 2 rclick 0.75,0.75; 2.5 key 0; 3 cmd 13; 3.5 scroll 40; 4.5 wheel 3; 5 tagged 11; 5.5 resign' \
-    -SillQuitAfter 20 > "$out/pair.out" 2>&1
+    -SillQuitAfter 20
 expect "$out/host.log" 'Pairing: .* asked' "the client asked to pair"
 expect "$out/pair.out" 'harness: typing the code into the home card' "the client typed the host's code"
+expect "$out/pair.out" 'Viewer: Type the code .* shows\.' "the ask's line in a Mac's words"
+absent "$out/pair.out" 'Point this Mac at it' "and never the iPad's"
 expect "$out/host.log" 'Client hello: .*\([A-Za-z]+[0-9]+,[0-9]+\)' "a session's hello with this Mac's model"
 expect "$out/pair.out" 'Viewer: device key in the test folder' "the device key in the test folder"
 expect "$out/pair.out" 'Viewer: viewing ' "the session"
@@ -83,21 +109,33 @@ absent "$out/pair.out" 'capturing system shortcuts' "no system shortcuts capture
 if [ "$(stat -f %Lp "$T/device/device-key" 2>/dev/null)" = 600 ]; then echo "ok: the key file is 0600"
 else echo "FAIL: the key file is missing or not 0600"; fail=1; fi
 
-# 2. again
-env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/again.log" \
-    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired -SillQuitAfter 12 > "$out/again.out" 2>&1
+# 2. again, and the status menu's Disconnect: the viewer closes and nothing else shows.
+run_client again 30 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/again.log" \
+    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired -SillViewerInputScript '1 disconnect' -SillQuitAfter 12
 # The CLI's line for every ask ("Pairing: ‹device› asked; code …"): the host's own "asked to pair" line
 # comes at most once a minute per address, and run 1's ask printed both.
 count "$out/host.log" 'Pairing: .* asked; code' 1 "no second ask"
 count "$out/host.log" 'Client hello: ' 2 "a second session"
 expect "$out/again.out" 'Viewer: viewing ' "the saved Mac, by its key"
+expect "$out/again.out" 'Viewer: disconnected \(the person closed the viewer\)' "the status menu's Disconnect closes the viewer"
+absent "$out/again.out" 'Viewer: the session is over' "and shows no connect window for it"
 
 # 3. self: an open door of its own, no saved Mac, any key.
-env "${test_env[@]}" "$bin/SillMenuBar" --synthetic -requirePairing NO -SillLogFile "$out/self.log" -SillViewerNoBrowse 1 \
-    -SillHomeDoor open -SillViewerSelfConnect 1 -Sill.savedMacs '[]' -SillQuitAfter 12 > "$out/self.out" 2>&1
+run_client self 30 env "${test_env[@]}" "$bin/SillMenuBar" --synthetic -requirePairing NO -SillLogFile "$out/self.log" -SillViewerNoBrowse 1 \
+    -SillHomeDoor open -SillViewerSelfConnect 1 -Sill.savedMacs '[]' -SillQuitAfter 12
 expect "$out/self.out" 'This is this Mac\.' "its own host refused"
 expect "$out/self.out" 'not reconnecting' "and no reconnect"
 absent "$out/self.out" 'Viewer: viewing ' "never viewed"
+
+# 4. sheet: a key the host never paired asks, the host shows its code, nobody types it; Quit with the code
+# sheet open must end the run (AppKit's terminate does nothing while a window has a sheet: SillApplication).
+if run_client sheet 25 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device-sheet" "$bin/SillMenuBar" --synthetic \
+    -SillLogFile "$out/sheet.log" -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired \
+    -Sill.savedMacs '[]' -SillQuitAfter 8; then
+    echo "ok: Quit with the code sheet open ended the run"
+fi
+count "$out/host.log" 'Pairing: .* asked; code' 2 "the sheet run asked"
+expect "$out/sheet.out" "Viewer: Quit: the connect window's sheet ended; the pairing is cancelled\." "Quit ended the sheet first"
 
 if [ "$fail" = 0 ]; then echo "loopback: all passed"; else echo "loopback: FAILED"; fi
 exit "$fail"
