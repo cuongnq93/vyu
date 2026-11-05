@@ -20,6 +20,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     let content: ViewerContentView
     private let client: StreamClient
     private var watching: [AnyCancellable] = []
+    private var observations: [ClientPlatform.Observation] = []
     private var viewportWork: DispatchWorkItem?
     /// Set while Sill closes the window itself (the session over for good): not the person's Disconnect.
     private var closingQuietly = false
@@ -81,6 +82,13 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         // Sill's menus take the keyboard while they track (plan 3's ruling R1).
         center.addObserver(self, selector: #selector(menuBegan(_:)), name: NSMenu.didBeginTrackingNotification, object: nil)
         center.addObserver(self, selector: #selector(menuEnded(_:)), name: NSMenu.didEndTrackingNotification, object: nil)
+        // This Mac going to sleep, and waking (ClientPlatform: NSWorkspace's willSleep and didWake).
+        observations += ClientPlatform.observe(.wentToBackground) { [weak self] _ in
+            MainActor.assumeIsolated { self?.macSleeps() }
+        }
+        observations += ClientPlatform.observe(.cameForward) { [weak self] _ in
+            MainActor.assumeIsolated { self?.macWoke() }
+        }
         // A viewport asks for the rate of this window's screen (ClientPlatform.screenMaximumFPS).
         ClientPlatform.pictureScreen = { [weak w = window] in w?.screen }
         // The other Mac's pointer while it moves it, in its cursor's shape (kind 26, kind 14).
@@ -268,6 +276,24 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     @objc private func menuEnded(_ notification: Notification) {
         guard let menu = notification.object as? NSMenu else { return }
         menusTracking.remove(ObjectIdentifier(menu))
+    }
+
+    // MARK: Sleep and wake
+
+    /// This Mac goes to sleep: what the input view holds down on the other Mac comes up now (no key stays
+    /// down there through the night), and the system shortcuts are this Mac's again.
+    private func macSleeps() {
+        capture.stop()
+        content.input.releaseAll()
+        ClientHost.log("Viewer: this Mac sleeps; nothing is held down on the other Mac.")
+    }
+
+    /// This Mac woke: the viewport again (its screens may have changed meanwhile), and the system shortcuts'
+    /// tap if the window is key and a session runs. StreamClient makes its browser again and dials again on
+    /// the same notification (its `cameForward`).
+    private func macWoke() {
+        scheduleViewport()
+        if window.isKeyWindow, client.connected, SystemShortcutCapture.isOn { capture.resume() }
     }
 
     // MARK: The toolbar and its popovers

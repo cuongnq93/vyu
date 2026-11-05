@@ -10,6 +10,7 @@
 #   the host reads them over Accessibility, which the shell running this needs (as Scripts/menu-check does);
 # - the clipboard on both sides is a named test pasteboard (Scripts/mac-viewer/pasteboard.swift reads and
 #   writes them), never this Mac's clipboard;
+# - the features run's client is muted (-Sill.soundMuted 1): the host's test tone never plays here;
 # - the sheet run's code sheet shows on a screen, behind every window, for a few seconds (AppKit brings a
 #   window with a sheet onto a screen), never key.
 # Runs:
@@ -193,8 +194,8 @@ done
 ) &
 driver=$!
 run_client features 40 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/features.log" \
-    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired -SillViewerPasteboard "$viewerboard" \
-    -SillViewerInputScript '1 desktop; 2 aa 1.25; 3 set bitrate=25000000; 4 menu Probe/Set Label A; 5 gesture missionControl; 5.5 swipe 1,0; 6 copy from the viewer; 9 becomekey' \
+    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired -SillViewerPasteboard "$viewerboard" -Sill.soundMuted 1 \
+    -SillViewerInputScript '1 desktop; 2 aa 1.25; 3 set bitrate=25000000; 3.5 set sendAudio=1; 4 menu Probe/Set Label A; 5 gesture missionControl; 5.5 swipe 1,0; 6 copy from the viewer; 9 becomekey; 10 hold 0; 10.5 sleepwake' \
     -SillQuitAfter 18
 kill "$driver" 2>/dev/null; wait "$driver" 2>/dev/null
 tail -n +"$((base + 1))" "$out/host.log" > "$out/host.features.log"
@@ -223,6 +224,12 @@ else echo "FAIL: the viewer's board has no me.saffer.sill.clipboard"; fail=1; fi
 count "$hf" 'Test clipboard: [0-9]+ bytes from ' 1 "the viewer never sends back what it wrote"
 expect "$out/features.out" 'Viewer: clipboard: change [0-9]+ already handled; nothing sent\.' "the last becomekey looked and found nothing new"
 count "$hf" 'Test clipboard: change [0-9]+ sent to ' 1 "the host sent its copy to the viewer once"
+expect "$hf" 'Audio: a test tone' "the host sends its sound"
+expect "$out/features.out" 'audio: format .*a test tone' "the viewer takes it"
+absent "$out/features.out" 'audio: engine on' "and plays nothing here, muted"
+expect "$out/features.out" 'Viewer input script: asleep: in the foreground: false' "willSleep reached the client"
+expect "$out/features.out" 'Viewer input script: awake: in the foreground: true' "and didWake"
+count "$hf" 'Test input: key 0 up' 1 "the key held as this Mac slept came up"
 
 if [ "$fail" = 0 ]; then echo "loopback: all passed"; else echo "loopback: FAILED"; fi
 exit "$fail"

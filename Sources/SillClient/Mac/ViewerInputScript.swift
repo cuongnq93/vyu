@@ -7,7 +7,7 @@ import StreamProtocol
 /// Input with no hand on this Mac, t seconds after the session's first picture, through the viewer's own entry
 /// points; no event is ever posted to this Mac. Steps:
 /// - `move X,Y`, `click X,Y`, `rclick X,Y`: fractions of the picture;
-/// - `key CODE`: NSEvent key code, down then up;
+/// - `key CODE`: NSEvent key code, down then up; `hold CODE`: down only;
 /// - `cmd CODE`: ⌘ down, the key, ⌘ up;
 /// - `scroll DY`: a trackpad's gesture of three steps of DY points, then its momentum;
 /// - `wheel LINES`: a wheel's lines;
@@ -31,14 +31,14 @@ import StreamProtocol
 enum ViewerInputScript {
     enum Step {
         case move(CGPoint), click(CGPoint), rclick(CGPoint)
-        case key(UInt16), cmd(UInt16), tagged(UInt16)
+        case key(UInt16), hold(UInt16), cmd(UInt16), tagged(UInt16)
         case scroll(CGFloat), wheel(CGFloat)
         case resign, bardrag, disconnect, desktop
         case aa(Double?)
         case set(String, Double)
         case menu([String])
         case gesture(ViewerGestures.Item), swipe(CGPoint)
-        case copy(String), becomekey
+        case copy(String), becomekey, sleepwake
     }
 
     private static var started = false
@@ -96,6 +96,7 @@ enum ViewerInputScript {
                 case "click": step = point().map(Step.click)
                 case "rclick": step = point().map(Step.rclick)
                 case "key": step = UInt16(arg).map(Step.key)
+                case "hold": step = UInt16(arg).map(Step.hold)
                 case "cmd": step = UInt16(arg).map(Step.cmd)
                 case "tagged": step = UInt16(arg).map(Step.tagged)
                 case "scroll": step = Double(arg).map { .scroll(CGFloat($0)) }
@@ -113,6 +114,7 @@ enum ViewerInputScript {
                 case "swipe": step = point().map(Step.swipe)
                 case "copy": step = rest.isEmpty ? nil : .copy(rest)
                 case "becomekey": step = .becomekey
+                case "sleepwake": step = .sleepwake
                 default: step = nil
                 }
             }
@@ -142,6 +144,8 @@ enum ViewerInputScript {
         case .key(let code):
             v.key(code: code, down: true, flags: plain, isRepeat: false, tagged: false)
             v.key(code: code, down: false, flags: plain, isRepeat: false, tagged: false)
+        case .hold(let code):
+            v.key(code: code, down: true, flags: plain, isRepeat: false, tagged: false)
         case .cmd(let code):
             v.modifier(code: 55, flags: command, tagged: false)
             v.key(code: code, down: true, flags: command, isRepeat: false, tagged: false)
@@ -195,6 +199,20 @@ enum ViewerInputScript {
             client.viewerBecameKey()
         case .becomekey:
             client.viewerBecameKey()
+        case .sleepwake:
+            // Posted on NSWorkspace's center inside this process alone; each flag is read a turn after its
+            // notification, when the main-queue observers have run.
+            let center = NSWorkspace.shared.notificationCenter
+            center.post(name: NSWorkspace.willSleepNotification, object: NSWorkspace.shared)
+            DispatchQueue.main.async { [weak client] in
+                ClientHost.log("Viewer input script: asleep: in the foreground: \(client?.appInForeground ?? true)")
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak client] in
+                center.post(name: NSWorkspace.didWakeNotification, object: NSWorkspace.shared)
+                DispatchQueue.main.async { [weak client] in
+                    ClientHost.log("Viewer input script: awake: in the foreground: \(client?.appInForeground ?? false)")
+                }
+            }
         }
     }
 
