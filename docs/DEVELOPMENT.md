@@ -1667,7 +1667,10 @@ both Macs, at home and through Tailscale:
    Settings (every row against the other Mac's own Settings, the spinner, Update Sill with an old Sill, the
    link's callout and the line over the picture through `Scripts/sillrelay.py --rate-mbps 2`), Disconnect.
 5. The keyboard after each toolbar button and popover: keys go to the other Mac again; with a popover or a
-   menu of Sill's open they stay here, ⌘Tab too with Capture System Shortcuts on.
+   menu of Sill's open they stay here, ⌘Tab too with Capture System Shortcuts on. ⌘W typed at once as a popover
+   closes (a click on the picture, then ⌘W) goes to the other Mac and never closes the viewer; a press on an
+   open popover's own button closes it; during a reconnect ⌘W, ⌘Q, ⌘M and ⌘H are this Mac's, and Windows,
+   Apps, Desktop and Settings wait for the session.
 6. Keys: Vietnamese through the other Mac's input source; ⌘Q, ⌘W, ⌘H, ⌘M, ⌘` go across; ⌃⌥⌘ with a key stays
    Sill's; a key held, then ⌃⌥⌘ pressed while it repeats: it keeps repeating there, no stray press; Caps Lock.
 7. The pointer: the other Mac's cursor shape changes at once (no fade), this Mac's own over the picture too
