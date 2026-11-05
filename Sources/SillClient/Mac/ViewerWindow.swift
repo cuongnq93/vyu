@@ -31,6 +31,10 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     /// The popover open now, and which toolbar item it hangs from.
     private var popover: NSPopover?
     private var popoverItem: ViewerToolbar.Item?
+    /// The item whose popover began to close, and when (`popoverWillClose`). A transient popover begins to close
+    /// at the mouse's down outside it, and a toolbar button acts at the mouse's up: a press on the open popover's
+    /// own button finds it closing, and closes it rather than opening it again (`showPopover`).
+    private var closingPopover: (item: ViewerToolbar.Item, at: TimeInterval)?
     /// Menus of Sill's that track now (the menu bar's, the status item's, a context menu): the keyboard is theirs.
     private var menusTracking: Set<ObjectIdentifier> = []
     /// The link's line over the picture (AwayCopy.LinkLine) and its next look.
@@ -190,7 +194,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         if isOpen {
             // Shown again while open (MacViewer.showViewer, the status menu's Show): a popover still open closes,
             // and its delegate gives the keyboard back (`popoverWillClose`). The menus that track keep their count.
-            popover?.close()
+            closePopover()
         } else {
             // Opening: nothing lent of an earlier opening is left (windowWillClose resets it too).
             popover = nil
@@ -278,7 +282,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         textScale = nil
         capture.stop()
         removeMenuBar()
-        popover?.close()
+        closePopover()
         popover = nil
         popoverItem = nil
         menusTracking.removeAll()
@@ -354,9 +358,16 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     /// hidden (full screen). The same item's popover open already closes instead. The toolbar's and the Viewer
     /// menu's way in, and the TEST ONLY input script's `menubar`.
     func showPopover(_ item: ViewerToolbar.Item, from view: NSView? = nil) {
-        if let open = popover {
+        // Half a second at most: a press that came as this item's popover began to close is that close's.
+        if popover == nil, let closing = closingPopover, closing.item == item,
+           ProcessInfo.processInfo.systemUptime - closing.at < 0.5 {
+            closingPopover = nil
+            return
+        }
+        closingPopover = nil
+        if popover != nil {
             let same = popoverItem == item
-            open.close()
+            closePopover()
             if same { return }
         }
         let rootView: AnyView
@@ -382,9 +393,11 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         }
     }
 
-    /// The popover open now closes, as a choice in it closes it (its delegate gives the keyboard back).
+    /// The popover open now closes, as a choice in it closes it (its delegate gives the keyboard back). Sill's
+    /// own close: no press that follows is taken for it (`closingPopover`).
     func closePopover() {
         popover?.close()
+        closingPopover = nil
     }
 
     /// The popover begins to close (by a choice in it, a click outside, Esc, its button again, the window shown
@@ -393,6 +406,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     /// closing the viewer, ⌘Q quitting Sill).
     func popoverWillClose(_ notification: Notification) {
         guard let closing = notification.object as? NSPopover, closing === popover else { return }
+        closingPopover = popoverItem.map { ($0, ProcessInfo.processInfo.systemUptime) }
         popover = nil
         popoverItem = nil
         if isOpen { window.makeFirstResponder(content.input) }
