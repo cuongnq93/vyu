@@ -18,6 +18,8 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
     private var viewportWork: DispatchWorkItem?
     /// Set while Sill closes the window itself (the session over for good): not the person's Disconnect.
     private var closingQuietly = false
+    private let capture = SystemShortcutCapture()
+    private let menu = ViewerMenu()
     /// Open from `show` until it closes, by the person or by Sill. Not `window.isVisible`, which is false
     /// while the window is minimized or Sill is hidden (⌘H): the viewer is still open then.
     private(set) var isOpen = false
@@ -59,6 +61,15 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
         Publishers.CombineLatest3(client.$macName, client.$active, client.$windows)
             .sink { [weak self] _, _, _ in DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateTitle() } } }
             .store(in: &watching)
+        // The system shortcuts' tap hands its keys to the input view, as the key monitor does; what the input
+        // view leaves (an up whose down never went) stays this Mac's.
+        capture.onKey = { [weak content] code, down, flags, isRepeat in
+            content?.input.key(code: code, down: down, flags: flags, isRepeat: isRepeat, tagged: false) ?? false
+        }
+        capture.onModifier = { [weak content] code, flags in content?.input.modifier(code: code, flags: flags, tagged: false) ?? false }
+        capture.onLetGo = { [weak content] in content?.input.releaseAll() }
+        menu.onCaptureChange = { [weak self] in self?.captureSwitched() }
+        menu.onDisconnect = { [weak self] in self?.window.performClose(nil) }
     }
 
     /// The session is in (its first window list), and the window open (MacViewer opens it first, with `show`,
@@ -100,7 +111,23 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
         closingQuietly = false
     }
 
+    func windowDidBecomeKey(_ notification: Notification) {
+        menu.install()
+        capture.windowBecameKey()
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        menu.remove()
+        capture.stop()
+    }
+
+    private func captureSwitched() {
+        if SystemShortcutCapture.isOn, window.isKeyWindow { capture.windowBecameKey() } else { capture.stop() }
+    }
+
     func windowWillClose(_ notification: Notification) {
+        capture.stop()
+        menu.remove()
         isOpen = false
         if !closingQuietly { onClosedByPerson?() }
         onClosed?()
