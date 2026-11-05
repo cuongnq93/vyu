@@ -133,6 +133,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         menu.onDesktop = { [weak self] in self?.client.select(.desktop) }
         menu.textSizeChoices = { [weak self] in self?.textSizeChoices ?? ([], 1, false) }
         menu.onTextScale = { [weak self] scale in self?.setTextScale(scale) }
+        menu.sessionRuns = { [weak self] in self?.client.connected ?? false }
         menu.gesturesAvailable = { [weak self] in
             guard let c = self?.client else { return false }
             return ViewerGestures.available(connected: c.connected, hostGestures: c.hostGestures)

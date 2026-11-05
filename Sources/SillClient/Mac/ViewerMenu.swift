@@ -20,6 +20,8 @@ final class ViewerMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
     /// Whether the gestures work now (ViewerGestures.available).
     var gesturesAvailable: (() -> Bool)?
     var onGesture: ((ViewerGestures.Item) -> Void)?
+    /// Whether a session runs: Windows…, Apps… and Desktop need one.
+    var sessionRuns: (() -> Bool)?
     /// The switch changed (SystemShortcutCapture.isOn already holds the new value).
     var onCaptureChange: (() -> Void)?
     var onDisconnect: (() -> Void)?
@@ -99,6 +101,8 @@ final class ViewerMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
             return true
         case #selector(gesture(_:)):
             return gesturesAvailable?() ?? false
+        case #selector(windows(_:)), #selector(apps(_:)), #selector(desktop(_:)):
+            return sessionRuns?() ?? false
         default:
             return true
         }

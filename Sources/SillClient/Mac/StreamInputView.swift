@@ -208,7 +208,11 @@ final class StreamInputView: NSView {
     /// between pages" on three fingers; the Viewer menu is the sure way): the matching gesture to the other
     /// Mac (ViewerGestures.swipe, kind 28).
     override func swipe(with event: NSEvent) {
-        guard !isTagged(event) else { return }
+        // Only what the picture owns: not while the keyboard is lent (a popover, Sill's menu), not over the
+        // black bar, not before there is a picture.
+        guard !isTagged(event), takesKeys, let video = display?.videoSize,
+              MacInputMapping.fraction(of: convert(event.locationInWindow, from: nil), in: bounds, video: video) != nil
+        else { return }
         swipe(deltaX: event.deltaX, deltaY: event.deltaY)
     }
 
