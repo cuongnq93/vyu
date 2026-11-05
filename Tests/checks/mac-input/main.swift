@@ -27,6 +27,12 @@ if let c = MacInputMapping.clampedFraction(of: CGPoint(x: 50, y: 600), in: bound
 } else { check(false, "a drag off the picture still lands") }
 check(MacInputMapping.clampedFraction(of: CGPoint(x: 500, y: 250), in: bounds, video: video) == CGPoint(x: 0.5, y: 0.5), "inside: as is")
 check(MacInputMapping.clampedFraction(of: .zero, in: bounds, video: .zero) == nil, "no frame: nothing")
+// Bars above and below: a picture 800×500 at y 150 in an 800×800 view.
+let tall = CGRect(x: 0, y: 0, width: 800, height: 800)
+check(MacInputMapping.fraction(of: CGPoint(x: 400, y: 100), in: tall, video: video) == nil, "the bar above")
+check(MacInputMapping.fraction(of: CGPoint(x: 400, y: 700), in: tall, video: video) == nil, "the bar below")
+check(MacInputMapping.fraction(of: CGPoint(x: 400, y: 150), in: tall, video: video) == CGPoint(x: 0.5, y: 0), "the picture's top edge")
+check(MacInputMapping.fraction(of: CGPoint(x: 400, y: 525), in: tall, video: video) == CGPoint(x: 0.5, y: 0.75), "three quarters down")
 
 // The host's own events.
 check(MacInputMapping.isOwnHostEvent(userData: 7, tag: 7), "the host's mark")
@@ -53,6 +59,14 @@ check(!s.gestureOpen && !s.momentumOpen, "nothing open after")
 // A wheel: plain steps, a line 12 pt.
 check(ev(.none, .none, 1, precise: false) == [.scroll(x: 0.25, y: 0.5, dx: 0, dy: 12.0 / 500)], "a wheel's line")
 check(ev(.none, .none, 0, precise: false) == [], "no movement: nothing")
+// A resting finger that still reports movement scrolls by it.
+_ = ev(.began, .none, 0)
+check(ev(.stationary, .none, 5) == [.scroll(x: 0.25, y: 0.5, dx: 0, dy: 0.01)], "stationary with a delta")
+// Momentum over a gesture whose end was lost: the gesture ends first.
+check(ev(.none, .began, 0) == [.scrollGesture(.ended, x: 0.25, y: 0.5), .scrollGesture(.momentumBegan, x: 0.25, y: 0.5)],
+      "momentum over an open gesture")
+_ = ev(.none, .ended, 0)
+check(!s.gestureOpen && !s.momentumOpen, "nothing open after the momentum's end")
 // A new gesture over one left open ends it first; close ends whatever is open.
 _ = ev(.began, .none, 0)
 check(ev(.began, .none, 0) == [.scrollGesture(.ended, x: 0.25, y: 0.5), .scrollGesture(.began, x: 0.25, y: 0.5)],
@@ -81,6 +95,34 @@ h.note(.key(hidUsage: 0x04, down: true, modifiers: 0)); h.note(.key(hidUsage: 0x
 check(h.releaseAll(at: p) == [.key(hidUsage: 0x04, down: false, modifiers: 0)], "a key down twice comes up once")
 h.note(.pointer(.rightDown, x: 0, y: 0))
 check(h.releaseAll(at: p) == [.pointer(.rightUp, x: 0.25, y: 0.5)], "the right button, where the pointer is")
+
+// The viewer's keys (KeyForwarding).
+check(KeyForwarding.key(keyCode: 0, down: true, flags: 0x100, isRepeat: false, hostKeyRepeat: 1)
+      == .key(hidUsage: 0x04, down: true, modifiers: 0), "A down")
+check(KeyForwarding.key(keyCode: 0, down: false, flags: 0x10_0108, isRepeat: false, hostKeyRepeat: 1)
+      == .key(hidUsage: 0x04, down: false, modifiers: 0x10_0000), "A up with ⌘, the side bits dropped")
+check(KeyForwarding.key(keyCode: 0, down: true, flags: 0x1_0100, isRepeat: false, hostKeyRepeat: nil)
+      == .key(hidUsage: 0x04, down: true, modifiers: 0x1_0000), "caps lock rides as a flag")
+check(KeyForwarding.key(keyCode: 57, down: true, flags: 0x1_0100, isRepeat: false, hostKeyRepeat: nil) == nil,
+      "Caps Lock's own key is never sent")
+check(KeyForwarding.key(keyCode: 0, down: true, flags: 0x100, isRepeat: true, hostKeyRepeat: 1) == nil,
+      "a repeat to a Mac that repeats by itself")
+check(KeyForwarding.key(keyCode: 0, down: true, flags: 0x100, isRepeat: true, hostKeyRepeat: nil)
+      == .key(hidUsage: 0x04, down: true, modifiers: 0), "a repeat to an older Mac")
+check(KeyForwarding.key(keyCode: 0, down: false, flags: 0x100, isRepeat: true, hostKeyRepeat: 1)
+      == .key(hidUsage: 0x04, down: false, modifiers: 0), "an up always goes")
+check(KeyForwarding.key(keyCode: 10, down: true, flags: 0x100, isRepeat: false, hostKeyRepeat: nil) == nil,
+      "a key the host has no usage for")
+check(KeyForwarding.flagsChanged(keyCode: 55, flags: 0x10_0108) == .key(hidUsage: 0xE3, down: true, modifiers: 0x10_0000),
+      "left ⌘ down")
+check(KeyForwarding.flagsChanged(keyCode: 55, flags: 0x100) == .key(hidUsage: 0xE3, down: false, modifiers: 0), "left ⌘ up")
+check(KeyForwarding.flagsChanged(keyCode: 57, flags: 0x1_0100) == nil, "Caps Lock's change is not a key")
+check(KeyForwarding.flagsChanged(keyCode: 63, flags: 0x80_0100) == nil, "fn is not a key")
+check(KeyForwarding.isSillChord(0x1C_0000), "⌃⌥⌘")
+check(KeyForwarding.isSillChord(0x1E_0100), "⌃⌥⌘ with ⇧ too")
+check(!KeyForwarding.isSillChord(0x18_0000), "⌥⌘ alone")
+check(!KeyForwarding.isSillChord(0x14_0000), "⌃⌘ alone")
+check(!KeyForwarding.isSillChord(0x0C_0000), "⌃⌥ alone")
 
 print("mac-input: \(checks - failures) of \(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

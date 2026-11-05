@@ -81,7 +81,8 @@ struct ScrollMapper {
         case (.mayBegin, _):
             break
         case (.none, .began):
-            if momentumOpen { out.append(.scrollGesture(.momentumEnded, x: x, y: y)) }
+            // Whatever is open ends first: a momentum left open, or a gesture whose end was lost.
+            out += close(at: p)
             momentumOpen = true
             out.append(.scrollGesture(.momentumBegan, x: x, y: y))
             out += delta
@@ -137,5 +138,37 @@ struct HeldInput {
         if right { out.append(.pointer(.rightUp, x: Double(p.x), y: Double(p.y))) }
         keys.removeAll(); left = false; right = false
         return out
+    }
+}
+
+/// What this Mac's keys become on the wire: one rule for the viewer's key monitor and the system shortcuts'
+/// tap (StreamInputView, SystemShortcutCapture), apart from AppKit. Flags are NSEvent.ModifierFlags' or
+/// CGEventFlags' raw value (the same bits); the wire's modifiers are MacKeyMap.modifiers of them.
+enum KeyForwarding {
+    /// Caps Lock's own key: never sent as a key. The other Mac's host carries caps lock as a flag on every
+    /// key (KeyStrokes), and a key 0x39 down would toggle it there.
+    static let capsLockKeyCode: UInt16 = 57
+
+    /// A key's down or up, or nil for a key that is not sent: one the host has no usage for, Caps Lock, a
+    /// repeat to a Mac that repeats a held key by itself (MacKeyMap.sends).
+    static func key(keyCode: UInt16, down: Bool, flags: UInt, isRepeat: Bool, hostKeyRepeat: Int?) -> InputEvent? {
+        guard keyCode != capsLockKeyCode, let usage = MacKeyMap.usage(forKeyCode: keyCode) else { return nil }
+        if down, !MacKeyMap.sends(isRepeat: isRepeat, hostKeyRepeat: hostKeyRepeat) { return nil }
+        return .key(hidUsage: usage, down: down, modifiers: MacKeyMap.modifiers(flags))
+    }
+
+    /// A modifier key's own press or release (flagsChanged), down or up by its side's bit; nil for Caps Lock
+    /// and fn (MacKeyMap.modifierKey).
+    static func flagsChanged(keyCode: UInt16, flags: UInt) -> InputEvent? {
+        guard let side = MacKeyMap.modifierKey(keyCode: keyCode, flags: flags) else { return nil }
+        return .key(hidUsage: side.usage, down: side.down, modifiers: MacKeyMap.modifiers(flags))
+    }
+
+    private static let control: UInt = 0x4_0000, option: UInt = 0x8_0000, command: UInt = 0x10_0000
+
+    /// ⌃⌥⌘ held together: Sill's own chord (the viewer spec's §5, §6). A key pressed with it stays this
+    /// Mac's (Sill's menus); held while the system shortcuts are captured, it lets go of them.
+    static func isSillChord(_ flags: UInt) -> Bool {
+        flags & (control | option | command) == control | option | command
     }
 }
