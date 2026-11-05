@@ -69,7 +69,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
         capture.onModifier = { [weak content] code, flags in content?.input.modifier(code: code, flags: flags, tagged: false) ?? false }
         capture.onLetGo = { [weak content] in content?.input.releaseAll() }
         menu.onCaptureChange = { [weak self] in self?.captureSwitched() }
-        menu.onDisconnect = { [weak self] in self?.window.performClose(nil) }
+        menu.onDisconnect = { [weak self] in self?.closeAsDisconnect() }
     }
 
     /// The session is in (its first window list), and the window open (MacViewer opens it first, with `show`,
@@ -114,6 +114,14 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
         closingQuietly = true
         window.close()
         closingQuietly = false
+    }
+
+    /// The person's Disconnect, from wherever they asked (MacViewer's, the Viewer menu's): the window closes as
+    /// its close button closes it, and that ends the session (`onClosedByPerson`). `performClose` would beep
+    /// instead for a minimized window.
+    func closeAsDisconnect() {
+        guard isOpen else { return }
+        window.close()
     }
 
     func windowDidBecomeKey(_ notification: Notification) {

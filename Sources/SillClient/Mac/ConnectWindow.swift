@@ -52,6 +52,11 @@ struct ConnectView: View {
                     adding = true
                 }
                 Spacer()
+                // A dial or the automatic reconnect under way with no session: the person can end it here, as
+                // Disconnect ends a session (StreamClient.disconnect clears both).
+                if client.dialUnderWay {
+                    Button("Stop") { client.disconnect() }
+                }
             }
         }
         .padding(16)
