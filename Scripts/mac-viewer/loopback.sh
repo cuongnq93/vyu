@@ -8,6 +8,8 @@
 #   end), its device key in a test folder (never a keychain), and it never browses;
 # - the menus are the test app's (Scripts/menufixture.swift, SILL_TEST_MENU_PID), which never takes the front;
 #   the host reads them over Accessibility, which the shell running this needs (as Scripts/menu-check does);
+# - the clipboard on both sides is a named test pasteboard (Scripts/mac-viewer/pasteboard.swift reads and
+#   writes them), never this Mac's clipboard;
 # - the sheet run's code sheet shows on a screen, behind every window, for a few seconds (AppKit brings a
 #   window with a sheet onto a screen), never key.
 # Runs:
@@ -27,11 +29,14 @@ T="$out/t"
 rm -rf "$out"; mkdir -p "$T"; chmod 700 "$T"
 cd "$root"
 { swift build --product SillHost && swift build --product SillMenuBar \
-    && swiftc -O Scripts/menufixture.swift -o "$T/menufixture" -framework AppKit; } > "$out/build.log" 2>&1 \
+    && swiftc -O Scripts/menufixture.swift -o "$T/menufixture" -framework AppKit \
+    && swiftc -O Scripts/mac-viewer/pasteboard.swift -o "$T/pasteboard" -framework AppKit; } > "$out/build.log" 2>&1 \
     || { echo "loopback: the build failed (see $out/build.log)" >&2; exit 1; }
 bin="$(swift build --show-bin-path)"
 printf '0 756 474\n' > "$T/path"
 test_env=(SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1)
+hostboard=me.saffer.sill.test.loopback.host
+viewerboard=me.saffer.sill.test.loopback.viewer
 fail=0
 expect() {   # file, extended regex, what
     if grep -qE -- "$2" "$1"; then echo "ok: $3"; else echo "FAIL: $3 (no /$2/ in ${1##*/})"; fail=1; fi
@@ -42,6 +47,9 @@ absent() {   # file, extended regex, what
 count() {    # file, extended regex, expected count, what
     local n; n="$(grep -cE -- "$2" "$1" || true)"
     if [ "$n" = "$3" ]; then echo "ok: $4 ($n)"; else echo "FAIL: $4: $n, not $3"; fail=1; fi
+}
+same() {     # actual, expected, what
+    if [ "$1" = "$2" ]; then echo "ok: $3"; else echo "FAIL: $3: “$1”, not “$2”"; fail=1; fi
 }
 atleast() {  # file, extended regex, least count, what
     local n; n="$(grep -cE -- "$2" "$1" || true)"
@@ -70,10 +78,12 @@ host=""; fixture=""
 cleanup() {
     if [ -n "$host" ]; then kill -TERM "$host" 2>/dev/null; wait "$host" 2>/dev/null; fi
     if [ -n "$fixture" ]; then kill -TERM "$fixture" 2>/dev/null; wait "$fixture" 2>/dev/null; fi
+    "$T/pasteboard" release "$hostboard" 2>/dev/null; "$T/pasteboard" release "$viewerboard" 2>/dev/null
     defaults delete SillMenuBar > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
 defaults delete SillMenuBar > /dev/null 2>&1 || true
+"$T/pasteboard" clear "$hostboard"; "$T/pasteboard" clear "$viewerboard"
 
 # The host: pairing required at its TLS home door; an ask from this Mac itself is judged as any other.
 env "${test_env[@]}" SILL_TEST_REMOTE_DIR="$T/host" SILL_TEST_INPUT_LOG=1 SILL_TEST_POINTER_PATH="$T/path" \
@@ -161,6 +171,7 @@ kill -TERM "$host" 2>/dev/null; wait "$host" 2>/dev/null || true
 base="$(wc -l < "$out/host.log")"
 env "${test_env[@]}" SILL_TEST_REMOTE_DIR="$T/host" SILL_TEST_INPUT_LOG=1 SILL_TEST_POINTER_PATH="$T/path" \
     SILL_TEST_ASK_FROM_THIS_MAC=1 SILL_TEST_MENU_PID="$fixture" SILL_TEST_HOTKEYS=defaults \
+    SILL_TEST_PASTEBOARD="$hostboard" SILL_TEST_CLIPBOARD_LOG=1 \
     "$bin/SillHost" --synthetic --pairing >> "$out/host.log" 2>&1 &
 host=$!
 port=""
@@ -170,10 +181,22 @@ for _ in $(seq 1 150); do
     sleep 0.1
 done
 [ -n "$port" ] || { echo "loopback: the host did not come back (see $out/host.log)" >&2; exit 1; }
+# The clipboard's driver: once the host has the viewer's copy, the host's board gets one of its own, which the
+# host sends to the viewer.
+(
+    for _ in $(seq 1 300); do
+        tail -n +"$((base + 1))" "$out/host.log" | grep -qE 'Test clipboard: [0-9]+ bytes from ' && break
+        sleep 0.1
+    done
+    "$T/pasteboard" read "$hostboard" > "$out/hostboard.txt" 2>/dev/null
+    "$T/pasteboard" write "$hostboard" "from the host"
+) &
+driver=$!
 run_client features 40 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/features.log" \
-    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired \
-    -SillViewerInputScript '1 desktop; 2 aa 1.25; 3 set bitrate=25000000; 4 menu Probe/Set Label A; 5 gesture missionControl; 5.5 swipe 1,0' \
+    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired -SillViewerPasteboard "$viewerboard" \
+    -SillViewerInputScript '1 desktop; 2 aa 1.25; 3 set bitrate=25000000; 4 menu Probe/Set Label A; 5 gesture missionControl; 5.5 swipe 1,0; 6 copy from the viewer; 9 becomekey' \
     -SillQuitAfter 18
+kill "$driver" 2>/dev/null; wait "$driver" 2>/dev/null
 tail -n +"$((base + 1))" "$out/host.log" > "$out/host.features.log"
 hf="$out/host.features.log"
 expect "$out/features.out" 'Viewer: viewing ' "a session for the features"
@@ -190,6 +213,14 @@ if [ "$("$T/menufixture" label "$fixture" 2>/dev/null)" = "A" ]; then echo "ok: 
 else echo "FAIL: the test app's label is not A (the shell running this needs Accessibility)"; fail=1; fi
 expect "$hf" 'Gesture from .*: swipe up → Mission Control .*\(not posted: a test host\)' "the Viewer menu's Mission Control"
 expect "$hf" 'Gesture from .*: swipe left → ' "a swipe on the picture"
+expect "$hf" 'Clipboard: .* shares the clipboard\.' "the viewer shares the clipboard"
+expect "$hf" 'Test clipboard: 15 bytes from .* set on the pasteboard' "the viewer's copy reached the host"
+same "$(cat "$out/hostboard.txt" 2>/dev/null)" "from the viewer" "the host's board held the viewer's copy"
+expect "$hf" 'Test clipboard: change [0-9]+ sent to 1 device' "the host's copy went to the viewer"
+same "$("$T/pasteboard" read "$viewerboard")" "from the host" "the viewer's board holds the host's copy"
+if "$T/pasteboard" types "$viewerboard" | grep -qx 'me.saffer.sill.clipboard'; then echo "ok: marked as this run's own"
+else echo "FAIL: the viewer's board has no me.saffer.sill.clipboard"; fail=1; fi
+count "$hf" 'Test clipboard: [0-9]+ bytes from ' 1 "the viewer never sends back what it wrote"
 
 if [ "$fail" = 0 ]; then echo "loopback: all passed"; else echo "loopback: FAILED"; fi
 exit "$fail"

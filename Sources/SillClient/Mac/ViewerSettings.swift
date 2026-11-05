@@ -210,6 +210,12 @@ struct ViewerSettingsView: View {
             .accessibilityAddTraits(.isHeader)
         if ClipboardPolicy.hostTakes(client.hostClipboard) {
             Switch(title: ClipboardPolicy.Copy.switchTitle, since: nil, isOn: $clipboardOn)
+                .onChange(of: clipboardOn) { _, _ in client.clipboardSwitchChanged() }
+            if clipboardOn, let warning = ClipboardPolicy.Copy.macAccessWarning(MacBoard.shared.access()) {
+                Note(text: warning, warning: true)
+                Button(ClipboardPolicy.Copy.macAccessButton) { ClientHost.facts.allowPasteboard() }
+                    .padding(.bottom, 8)
+            }
             Note(text: ViewerSettingsCopy.clipboardFooter(on: clipboardOn, mac: mac))
         }
         Switch(title: "Capture System Shortcuts", since: nil, isOn: $captureOn)

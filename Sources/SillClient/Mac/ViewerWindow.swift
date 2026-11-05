@@ -204,6 +204,8 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         macMenus.install()
         menu.install()
         capture.windowBecameKey(sessionRuns: client.connected)
+        // This Mac's newest copy goes to the other Mac (StreamClient+MacClipboard).
+        client.viewerBecameKey()
     }
 
     func windowDidResignKey(_ notification: Notification) {

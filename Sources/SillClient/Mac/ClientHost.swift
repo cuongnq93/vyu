@@ -17,6 +17,9 @@ package struct ClientHostFacts {
     package var serviceName: @MainActor () -> String? = { nil }
     /// Whether macOS lets Sill read the pasteboard without asking (MacClipboard.access).
     package var pasteboardAccess: () -> ClipboardPolicy.MacAccess = { .notAsked }
+    /// The Settings popover's "Allow in System Settings…" (PermissionsModel.allowClipboard: macOS asked once about
+    /// Sill if it never has, then Privacy & Security's Paste from Other Apps), as Settings › General's.
+    package var allowPasteboard: @MainActor () -> Void = {}
     /// Where the device key lives (IdentityStorePlan.deviceKey). Memory until SillMenuBar says: by
     /// default nothing reaches a keychain.
     package var deviceKeyStore = DeviceKeyStore.memory

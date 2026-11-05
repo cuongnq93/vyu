@@ -22,7 +22,9 @@ import StreamProtocol
 ///   each menu on the way read as it opens; only the test app's menus (Scripts/menufixture.swift, a host
 ///   with SILL_TEST_MENU_PID): a choice in any other app's menus is made in that app;
 /// - `gesture ITEM`: the Viewer menu's gesture (ViewerGestures.Item: missionControl, appExpose, showDesktop,
-///   spaceLeft, spaceRight); `swipe DX,DY`: a swipe's deltas as NSEvent gives them.
+///   spaceLeft, spaceRight); `swipe DX,DY`: a swipe's deltas as NSEvent gives them;
+/// - `copy TEXT`: TEXT copied on this Mac (onto the viewer's test pasteboard, MacBoard), then the window
+///   becoming key, which a test window never does; `becomekey`: the window becoming key alone.
 /// Runs only against a test host on this Mac: a loopback address, and no version in its window list.
 /// Sill.app always sends a version, and would post this input on this Mac. This is the iOS app's
 /// -SillInputScript rule.
@@ -36,6 +38,7 @@ enum ViewerInputScript {
         case set(String, Double)
         case menu([String])
         case gesture(ViewerGestures.Item), swipe(CGPoint)
+        case copy(String), becomekey
     }
 
     private static var started = false
@@ -108,6 +111,8 @@ enum ViewerInputScript {
                 case "menu": step = rest.isEmpty ? nil : .menu(rest.split(separator: "/").map(String.init))
                 case "gesture": step = ViewerGestures.Item(rawValue: arg).map(Step.gesture)
                 case "swipe": step = point().map(Step.swipe)
+                case "copy": step = rest.isEmpty ? nil : .copy(rest)
+                case "becomekey": step = .becomekey
                 default: step = nil
                 }
             }
@@ -184,6 +189,12 @@ enum ViewerInputScript {
             _ = client.sendGesture(ViewerGestures.gesture(for: item), fingers: 3)
         case .swipe(let d):
             v.swipe(deltaX: d.x, deltaY: d.y)
+        case .copy(let text):
+            guard MacBoard.shared.isTest else { ClientHost.log("Viewer input script: copy refused: not a test pasteboard"); return }
+            MacBoard.shared.copyAsAnotherApp(text)
+            client.viewerBecameKey()
+        case .becomekey:
+            client.viewerBecameKey()
         }
     }
 
