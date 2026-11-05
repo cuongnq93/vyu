@@ -245,7 +245,13 @@ enum DeviceIdentity {
                 #endif
                 // Deleted again by its reference where it was kept after all, so it never turns up
                 // beside a key a pairing used.
-                SecItemDelete([kSecClass as String: kSecClassKey, kSecValueRef as String: key] as CFDictionary)
+                var gone: [String: Any] = [kSecClass as String: kSecClassKey, kSecValueRef as String: key]
+                #if !canImport(UIKit)
+                // In the data-protection keychain a delete finds the key only when it names that keychain,
+                // as every other query here does (ClientPlatform.keychainAttributes).
+                gone.merge(ClientPlatform.keychainAttributes) { _, mac in mac }
+                #endif
+                SecItemDelete(gone as CFDictionary)
                 throw IdentityError("the Keychain didn’t keep it: \(status)")
             }
         }

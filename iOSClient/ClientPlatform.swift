@@ -59,7 +59,21 @@ enum ClientPlatform {
         // The computer name from System Settings › General › Sharing, from the dynamic store:
         // Host.current() resolves names through DNS and can stall the network queue that builds a
         // pairing request (StreamClient+Remote).
-        return (SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? "Mac"
+        // An empty name (one cleared in Sharing) is no name: "Mac", as for none.
+        let name = (SCDynamicStoreCopyComputerName(nil, nil) as String?)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.flatMap { $0.isEmpty ? nil : $0 } ?? "Mac"
+        #endif
+    }
+
+    /// The status line while a Mac shows its code for this device's ask (StreamClient+Home, the ask's
+    /// `shown`). iOS: "‹Mac› is showing a code. Point this ‹iPad› at it.": the home card scans it. The Mac has
+    /// no camera for it: the connect window's sheet asks for the code typed, and the line says so
+    /// (DiscoveryPolicy.HomeCopy.typeCode).
+    static func askShownLine(mac: String, device: String) -> String {
+        #if canImport(UIKit)
+        return DiscoveryPolicy.HomeCopy.showing(mac: mac, device: device)
+        #else
+        return DiscoveryPolicy.HomeCopy.typeCode(mac: mac)
         #endif
     }
 

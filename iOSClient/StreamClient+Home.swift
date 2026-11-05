@@ -582,7 +582,7 @@ extension StreamClient {
             ask.answered = w.endpoint
             ask.claimedCable = claimed
             homeAsk = ask
-            status = DiscoveryPolicy.HomeCopy.showing(mac: ask.name, device: Self.deviceWord)
+            status = ClientPlatform.askShownLine(mac: ask.name, device: Self.deviceWord)
             #if DEBUG
             // The harness types the code or scans the link the card would (the simulator has no camera,
             // and these gates drive no UI).
@@ -663,7 +663,7 @@ extension StreamClient {
             withdrawAsk(at: askedTarget(ask, answered), key: key)
         }
         if idleStatus, status == DiscoveryPolicy.HomeCopy.pairing(mac: ask.name, cable: ask.cableRow)
-            || status == DiscoveryPolicy.HomeCopy.showing(mac: ask.name, device: Self.deviceWord) {
+            || status == ClientPlatform.askShownLine(mac: ask.name, device: Self.deviceWord) {
             status = Self.lookingOnNetwork
             updateDiscovery()
         }
