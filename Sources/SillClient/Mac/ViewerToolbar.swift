@@ -53,9 +53,18 @@ final class ViewerToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate {
     var textSizeChoices: (() -> (detents: [Double], position: Double, selectable: Bool))?
     /// A Text Size picked: its scale, nil for Off.
     var onTextScale: ((Double?) -> Void)?
+    /// Whether a session runs. Windows, Apps, Desktop and Settings act on one and wait for it, as the Viewer
+    /// menu's Windows…, Apps… and Desktop do: during a reconnect, Settings would say to update Sill on the Mac
+    /// once its 2 s ran out, and a Desktop picked then would hold back the one the next session asks for by
+    /// itself. Text Size says for itself, as its menu opens (TextScale.selectable); Disconnect always works.
+    var sessionRuns = false {
+        didSet { for (kind, item) in items { enable(item, kind) } }
+    }
+    private static let needSession: Set<Item> = [.windows, .apps, .desktop, .settings]
 
     let toolbar = NSToolbar(identifier: "me.saffer.sill.viewer")
     private var buttons: [Item: NSButton] = [:]
+    private var items: [Item: NSToolbarItem] = [:]
     private let textSize = NSPopUpButton(frame: .zero, pullsDown: true)
 
     override init() {
@@ -91,7 +100,17 @@ final class ViewerToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate {
         item.paletteLabel = kind.title
         item.toolTip = kind.title
         item.view = kind == .textSize ? textSize : button(kind)
+        // Enabled by `sessionRuns` alone: the toolbar's own validation never turns them back on.
+        item.autovalidates = false
+        items[kind] = item
+        enable(item, kind)
         return item
+    }
+
+    private func enable(_ item: NSToolbarItem, _ kind: Item) {
+        let on = !Self.needSession.contains(kind) || sessionRuns
+        item.isEnabled = on
+        (item.view as? NSControl)?.isEnabled = on
     }
 
     private func button(_ kind: Item) -> NSButton {

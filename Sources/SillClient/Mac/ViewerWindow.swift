@@ -138,6 +138,12 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         }
         capture.onLetGo = { [weak content] in content?.input.releaseAll() }
         toolbar.onPress = { [weak self] item, view in self?.toolbarPressed(item, from: view) }
+        // Windows, Apps, Desktop and Settings wait for a session (ViewerToolbar.sessionRuns), from the moment it
+        // comes or goes.
+        toolbar.sessionRuns = client.connected
+        client.$connected.removeDuplicates().dropFirst()
+            .sink { [weak self] runs in DispatchQueue.main.async { MainActor.assumeIsolated { self?.toolbar.sessionRuns = runs } } }
+            .store(in: &watching)
         toolbar.textSizeChoices = { [weak self] in self?.textSizeChoices ?? ([], 1, false) }
         toolbar.onTextScale = { [weak self] scale in self?.setTextScale(scale) }
         menu.onWindows = { [weak self] in self?.showPopover(.windows) }
