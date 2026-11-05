@@ -143,6 +143,7 @@ check(unsized.image.size == CGSize(width: 56, height: 80), "no size sent: the PN
 // the black bar is never sent, and so neither is its drag nor its release.
 check(MacInputMapping.pointerGoes(.move, drag: false, left: false, right: false), "a plain move goes")
 check(MacInputMapping.pointerGoes(.leftDown, drag: false, left: false, right: false), "a press goes")
+check(MacInputMapping.pointerGoes(.rightDown, drag: false, left: false, right: false), "a right press goes")
 check(!MacInputMapping.pointerGoes(.move, drag: true, left: false, right: false), "a drag whose press never went: nothing")
 check(MacInputMapping.pointerGoes(.move, drag: true, left: true, right: false), "a drag of a press that went")
 check(MacInputMapping.pointerGoes(.move, drag: true, left: false, right: true), "a right drag of a press that went")
