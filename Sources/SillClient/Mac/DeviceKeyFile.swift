@@ -51,8 +51,19 @@ final class DeviceKeyFile {
             let folder = file.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
-            try data.write(to: file, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            // A folder that already exists keeps its mode through createDirectory.
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            // As FileIdentityStore.writePrivate does (SillHostCore, not importable here): 0600 from the
+            // file's creation, then an atomic rename, so the key is never readable by others.
+            let tmp = folder.appendingPathComponent(".\(file.lastPathComponent).\(getpid()).tmp")
+            try? FileManager.default.removeItem(at: tmp)
+            guard FileManager.default.createFile(atPath: tmp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+                throw Failure(description: "could not write \(tmp.path)")
+            }
+            guard rename(tmp.path, file.path) == 0 else {
+                try? FileManager.default.removeItem(at: tmp)
+                throw Failure(description: "could not replace \(file.path)")
+            }
         }
         key = made
         return made
