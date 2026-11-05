@@ -4176,6 +4176,15 @@ final class StreamClient: ObservableObject {
                 // Only from the current connection: a list queued by a replaced one must not
                 // describe the next session.
                 guard self.connection === from else { return }
+                // A Mac this client must not view (ClientPlatform.refusal; on the Mac, itself): the session
+                // ends as a Mac's notice would (GoodbyePolicy: a reason this build does not know, its own
+                // words, no reconnect), before it counts as connected.
+                if let words = ClientPlatform.refusal(ofHost: list.launchID), let c = from {
+                    self.goodbye = Goodbye(reason: "thisMac", message: words, reconnect: false)
+                    c.cancel()
+                    self.connectionLost(c)
+                    return
+                }
                 // A remote session, and one at home over TLS, is connected at its first window list,
                 // not at `.ready`: the Mac has admitted this device's key.
                 self.remoteSessionReady()

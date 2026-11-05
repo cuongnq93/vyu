@@ -229,8 +229,7 @@ extension StreamClient {
     /// Caches: never in a backup, and iOS may empty it, which costs a tile its picture until the next
     /// session ends.
     private static var previewsDirectory: URL? {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("SillPreviews", isDirectory: true)
+        ClientPlatform.cachesDirectory?.appendingPathComponent("SillPreviews", isDirectory: true)
     }
 
     /// At launch, and whenever the connect screen's style may have changed (its switch, a saved Mac's
@@ -266,7 +265,7 @@ extension StreamClient {
 
     /// A session's end with tiles on, once its last keyframe is decoded (`tearDown`, `takePreview`): the
     /// tile shows it at once (`macPreviews`, published, so a connect screen already showing picks it
-    /// up) and its JPEG is written. The file has complete protection: unreadable while the device is
+    /// up) and its JPEG is written. On iOS the file has complete protection (ClientPlatform.keptFileOptions): unreadable while the device is
     /// locked. Sill reads it only at launch and when tiles come back, and writes it only for a session
     /// that ended in a window in front, a second at most later, so all happen while the device is unlocked.
     func savePreview(_ image: ClientPlatform.Image, for macID: String) {
@@ -275,9 +274,9 @@ extension StreamClient {
         guard !savedMacsSeeded, let dir = Self.previewsDirectory,
               let data = ClientPlatform.jpegData(image, quality: 0.72) else { return }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
-                                                 attributes: [.protectionKey: FileProtectionType.complete])
+                                                 attributes: ClientPlatform.keptFolderAttributes)
         let file = dir.appendingPathComponent(name)
-        try? data.write(to: file, options: [.atomic, .completeFileProtection])
+        try? data.write(to: file, options: ClientPlatform.keptFileOptions)
         #if DEBUG
         let protection = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.protectionKey] as? FileProtectionType
         print("tiles: kept the picture of \(macID), \(data.count / 1024) KB, protection \(protection?.rawValue ?? "not reported")")

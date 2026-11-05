@@ -1130,6 +1130,9 @@ extension StreamClient {
     /// (DiscoveryPolicy.onCable). DEBUG `-SillCableTest 1` counts this device's path as the cable:
     /// the simulator has no cable of its own.
     func cableCheck(_ c: NWConnection) -> DiscoveryPolicy.CableCheck {
+        guard ClientPlatform.claimsCable else {
+            return DiscoveryPolicy.CableCheck(cable: false, console: "cable: no, a Mac pairs by its code")
+        }
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "SillCableTest") {
             return DiscoveryPolicy.CableCheck(cable: true, console: "cable: yes (-SillCableTest)")

@@ -4,6 +4,8 @@ import Foundation
 import UIKit
 #else
 import AppKit
+import Security
+import SystemConfiguration
 #endif
 
 /// The few things the session code (StreamClient and its extensions, AudioOutput, ClientStatsReporter)
@@ -54,7 +56,10 @@ enum ClientPlatform {
         #if canImport(UIKit)
         return UIDevice.current.name
         #else
-        return Host.current().localizedName ?? ProcessInfo.processInfo.hostName
+        // The computer name from System Settings › General › Sharing, from the dynamic store:
+        // Host.current() resolves names through DNS and can stall the network queue that builds a
+        // pairing request (StreamClient+Remote).
+        return (SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? "Mac"
         #endif
     }
 
@@ -107,8 +112,11 @@ enum ClientPlatform {
         #if canImport(UIKit)
         UIAccessibility.post(notification: .announcement, argument: text)
         #else
-        guard let window = NSApp?.keyWindow ?? NSApp?.mainWindow else { return }
-        NSAccessibility.post(element: window, notification: .announcementRequested,
+        // The key window, else the main one, else the app itself: a session that ends while no window of
+        // Sill's is open is still spoken.
+        guard let app = NSApp else { return }
+        let element: Any = app.keyWindow ?? app.mainWindow ?? app
+        NSAccessibility.post(element: element, notification: .announcementRequested,
                              userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
         #endif
     }
@@ -244,8 +252,77 @@ enum ClientPlatform {
         let screen = (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.screen
         return max(30, screen?.maximumFramesPerSecond ?? 60)
         #else
-        let screen = NSApp?.keyWindow?.screen ?? NSScreen.main
+        let screen = pictureScreen() ?? NSApp?.keyWindow?.screen ?? NSScreen.main
         return max(30, screen?.maximumFramesPerSecond ?? 60)
+        #endif
+    }
+
+    #if !canImport(UIKit)
+    /// The screen the picture's window is on (the viewer sets it, ViewerWindowController): a viewport asks
+    /// for that screen's rate, not the key window's, which may be another app's on another display.
+    static var pictureScreen: () -> NSScreen? = { nil }
+    #endif
+
+    // MARK: Files
+
+    /// Where the session code keeps its caches (a saved Mac's tile picture: StreamClient+Remote). iOS: the
+    /// app's own Caches. The Mac: a folder in the user's Caches named for this bundle (the bare test
+    /// binary's for its process), so Sill.app and a test run never share, or prune, each other's files.
+    static var cachesDirectory: URL? {
+        #if canImport(UIKit)
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        #else
+        let name = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent(name, isDirectory: true)
+        #endif
+    }
+
+    /// How a kept picture is written. iOS: with complete protection (unreadable while the device is
+    /// locked). The Mac: atomically, with no protection class; whether macOS applies one to a file outside
+    /// an app's container was never measured here, a write it refused would vanish in the caller's `try?`,
+    /// and FileVault protects the disk.
+    static var keptFileOptions: Data.WritingOptions {
+        #if canImport(UIKit)
+        return [.atomic, .completeFileProtection]
+        #else
+        return [.atomic]
+        #endif
+    }
+
+    /// The attributes of the folder a kept picture goes in, as `keptFileOptions`.
+    static var keptFolderAttributes: [FileAttributeKey: Any] {
+        #if canImport(UIKit)
+        return [.protectionKey: FileProtectionType.complete]
+        #else
+        return [:]
+        #endif
+    }
+
+    // MARK: Pairing and the Mac a session reached
+
+    /// Whether a pairing may say it came over the USB cable (DiscoveryPolicy.onCable, docs/home-pairing-
+    /// plan.md §7.5): an iPhone's or iPad's, which the Mac's host knows by its NCM interface. Never a Mac's:
+    /// no host pairs a Mac over a cable (the viewer spec's §1), and a link-local Thunderbolt Bridge or
+    /// Ethernet link between two Macs would look like one.
+    static var claimsCable: Bool {
+        #if canImport(UIKit)
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    /// The words a session ends with when this client must not view the Mac it reached, by the launch ID
+    /// in that Mac's window list; nil to go on. Never on iOS. On the Mac, the Mac itself: Sill.app's own
+    /// host, reached by its own address or name (the viewer spec's §8). StreamClient ends the session as a
+    /// Mac's notice would, with these words and no reconnect.
+    static func refusal(ofHost launchID: String?) -> String? {
+        #if canImport(UIKit)
+        return nil
+        #else
+        guard let launchID, launchID == ClientHost.facts.launchID else { return nil }
+        return "This is this Mac."
         #endif
     }
 }
