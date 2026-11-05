@@ -1,0 +1,172 @@
+import AppKit
+import Combine
+import StreamProtocol
+
+/// The window a session shows in (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md §5, §7):
+/// - the picture, letterboxed, in a resizable window that can go full screen, titled "‹Mac› — ‹what streams›";
+/// - a line over the picture while the session is gone and a reconnect runs;
+/// - its content's size, and the rate its screen shows, are the viewport the other Mac sizes and paces the
+///   stream to (Aa is Off until plan 3: scale nil);
+/// - closing it is the person's Disconnect.
+/// Made once, with the first session, and kept. Main thread.
+@MainActor
+final class ViewerWindowController: NSObject, NSWindowDelegate {
+    let window: NSWindow
+    let content: ViewerContentView
+    private let client: StreamClient
+    private var watching: [AnyCancellable] = []
+    private var viewportWork: DispatchWorkItem?
+    /// Set while Sill closes the window itself (the session over for good): not the person's Disconnect.
+    private var closingQuietly = false
+    /// The person closed it (its close button, ⌘W from Sill's menu, the Viewer menu's Disconnect).
+    var onClosedByPerson: (() -> Void)?
+    /// It closed, either way.
+    var onClosed: (() -> Void)?
+
+    /// A viewport this long after the last change: a live resize changes the size every frame, and each
+    /// viewport can restart the other Mac's stream.
+    private static let viewportSettle: TimeInterval = 0.2
+
+    init(client: StreamClient) {
+        self.client = client
+        content = ViewerContentView(display: client.displayView)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 600),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        super.init()
+        window.isReleasedWhenClosed = false
+        window.collectionBehavior.insert(.fullScreenPrimary)
+        window.contentMinSize = NSSize(width: 320, height: 200)
+        window.backgroundColor = .black
+        window.contentView = content
+        window.center()
+        window.setFrameAutosaveName("SillViewer")
+        window.delegate = self
+        content.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(contentResized(_:)),
+                                               name: NSView.frameDidChangeNotification, object: content)
+        // A viewport asks for the rate of this window's screen (ClientPlatform.screenMaximumFPS).
+        ClientPlatform.pictureScreen = { [weak w = window] in w?.screen }
+        // The other Mac's pointer while it moves it, in its cursor's shape (kind 26, kind 14).
+        client.onPointerChange = { [weak content] p in content?.display.setPointer(p) }
+        client.onCursorShapeChange = { [weak content] shape in content?.cursorShape = shape }
+        content.cursorShape = client.cursorShape
+        // The title follows what streams; a turn later, since @Published says before it sets.
+        Publishers.CombineLatest3(client.$macName, client.$active, client.$windows)
+            .sink { [weak self] _, _, _ in DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateTitle() } } }
+            .store(in: &watching)
+    }
+
+    /// The session is in (its first window list): the window shows with no line over it, and its viewport goes.
+    func sessionStarted() {
+        content.status = nil
+        updateTitle()
+        if !window.isVisible { show() }
+        sendViewport()
+    }
+
+    /// The session is gone and a reconnect runs: the line says so over the black picture.
+    func sessionGone(_ status: String) {
+        content.status = status
+    }
+
+    func show() {
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Closed by Sill (the session over for good), not by the person: no Disconnect.
+    func closeQuietly() {
+        closingQuietly = true
+        window.close()
+        closingQuietly = false
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if !closingQuietly { onClosedByPerson?() }
+        onClosed?()
+    }
+
+    func windowDidChangeScreen(_ notification: Notification) { scheduleViewport() }
+    func windowDidEnterFullScreen(_ notification: Notification) { scheduleViewport() }
+    func windowDidExitFullScreen(_ notification: Notification) { scheduleViewport() }
+    @objc private func contentResized(_ notification: Notification) { scheduleViewport() }
+
+    private func scheduleViewport() {
+        viewportWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.sendViewport() } }
+        viewportWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.viewportSettle, execute: work)
+    }
+
+    /// The content's size in points, no text scale (Off: the other Mac's window is left as it is), and the
+    /// rate this window's screen shows, 60 away from home (StreamClient.wantedFPS).
+    private func sendViewport() {
+        viewportWork?.cancel()
+        viewportWork = nil
+        guard client.connected else { return }
+        let size = content.bounds.size
+        guard size.width > 0, size.height > 0 else { return }
+        let fps = StreamClient.wantedFPS(remote: client.awayCapsFrameRate)
+        client.sendViewport(Viewport(width: Double(size.width), height: Double(size.height), scale: nil, fps: fps))
+        ClientHost.log("Viewer: viewport \(Int(size.width))×\(Int(size.height)) pt, \(fps) fps.")
+    }
+
+    /// "Mac mini — Safari", "Mac mini — Desktop", or the Mac's name alone while nothing streams.
+    private func updateTitle() {
+        let mac = client.macName.isEmpty ? client.hostName : client.macName
+        switch client.active {
+        case .none:
+            window.title = mac
+        case .desktop:
+            window.title = "\(mac) — Desktop"
+        case .window(let id):
+            window.title = client.windows.first { $0.id == id }.map { "\(mac) — \($0.appName)" } ?? mac
+        }
+    }
+}
+
+/// The window's content: the display view (layer-hosting, so its siblings go over it, never in it) and the
+/// session's line.
+final class ViewerContentView: NSView {
+    let display: HEVCDisplayView
+    private let label = NSTextField(wrappingLabelWithString: "")
+
+    /// The line over the picture; nil hides it.
+    var status: String? {
+        didSet {
+            label.stringValue = status ?? ""
+            label.isHidden = status == nil
+            needsLayout = true
+        }
+    }
+
+    /// The other Mac's cursor: the sprite's shape.
+    var cursorShape: StreamClient.CursorShape? {
+        didSet { display.setCursorShape(cursorShape) }
+    }
+
+    init(display: HEVCDisplayView) {
+        self.display = display
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.cgColor
+        addSubview(display)
+        label.textColor = .white
+        label.alignment = .center
+        label.font = .systemFont(ofSize: 15)
+        label.drawsBackground = true
+        label.backgroundColor = NSColor.black.withAlphaComponent(0.6)
+        label.isHidden = true
+        addSubview(label)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        display.frame = bounds
+        let width = max(min(bounds.width - 40, 520), 100)
+        label.preferredMaxLayoutWidth = width
+        let height = label.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height
+        label.frame = NSRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
+    }
+}

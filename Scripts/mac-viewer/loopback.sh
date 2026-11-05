@@ -65,6 +65,8 @@ expect "$out/pair.out" 'harness: typing the code into the home card' "the client
 expect "$out/host.log" 'Client hello: .*\([A-Za-z]+[0-9]+,[0-9]+\)' "a session's hello with this Mac's model"
 expect "$out/pair.out" 'Viewer: device key in the test folder' "the device key in the test folder"
 expect "$out/pair.out" 'Viewer: viewing ' "the session"
+expect "$out/pair.out" 'Viewer: picture [0-9]+×[0-9]+ px' "the picture came"
+expect "$out/pair.out" 'Viewer: viewport [0-9]+×[0-9]+ pt, [0-9]+ fps' "a viewport for the window"
 expect "$out/host.log" 'Client left' "Quit ends the session"
 if [ "$(stat -f %Lp "$T/device/device-key" 2>/dev/null)" = 600 ]; then echo "ok: the key file is 0600"
 else echo "FAIL: the key file is missing or not 0600"; fail=1; fi

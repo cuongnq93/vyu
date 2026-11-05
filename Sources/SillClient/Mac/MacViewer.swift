@@ -22,6 +22,7 @@ package final class MacViewer: NSObject, NSWindowDelegate {
     /// The one client, from the first Connect to Another Mac… on.
     private(set) var client: StreamClient?
     private var connectWindow: NSWindow?
+    private var viewer: ViewerWindowController?
     private var watching: [AnyCancellable] = []
     /// TEST ONLY: windows the launch arguments open never take this Mac's front (`becomeRegular`).
     var quiet = false
@@ -35,9 +36,11 @@ package final class MacViewer: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
-    /// Show, from the status menu while a Mac is viewed.
+    /// Show, from the status menu while a Mac is viewed: its window forward (the connect window when it has none).
     package func showViewer() {
-        showConnectWindow()
+        guard let viewer, viewer.window.isVisible || client?.connected == true else { showConnectWindow(); return }
+        becomeRegular()
+        viewer.show()
     }
 
     /// Disconnect, from the status menu.
@@ -88,19 +91,66 @@ package final class MacViewer: NSObject, NSWindowDelegate {
         c.$connected.removeDuplicates().sink { [weak self] _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.connectedChanged() } }
         }.store(in: &watching)
-        c.$status.removeDuplicates().sink { line in
+        c.$status.removeDuplicates().sink { [weak self] line in
             if !line.isEmpty { ClientHost.log("Viewer: \(line)") }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.statusChanged() } }
+        }.store(in: &watching)
+        c.$videoSize.removeDuplicates().sink { [weak self] size in
+            guard size != .zero else { return }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.pictureCame(size) } }
         }.store(in: &watching)
     }
 
+    /// The session came, or went. It came: the viewer window opens (the connect window steps aside). It went:
+    /// `sessionGone`.
     private func connectedChanged() {
         guard let c = client else { return }
-        if c.connected {
+        guard c.connected else { sessionGone(); return }
+        let v = viewer ?? makeViewer(c)
+        viewer = v
+        connectWindow?.orderOut(nil)
+        becomeRegular()
+        v.sessionStarted()
+        state = .viewing(Self.name(of: c))
+        ClientHost.log("Viewer: viewing \(Self.name(of: c)).")
+    }
+
+    /// A new line while no session runs: a reconnect that gave up closes the viewer (`sessionGone`).
+    private func statusChanged() {
+        guard let c = client, !c.connected else { return }
+        sessionGone()
+    }
+
+    /// No session. While a reconnect runs the viewer window stays, its line over the black picture; once
+    /// none does, it closes and the connect window says why.
+    private func sessionGone() {
+        guard let c = client else { return }
+        if let v = viewer, v.window.isVisible, c.reconnect != nil {
+            v.sessionGone(c.status)
             state = .viewing(Self.name(of: c))
-            ClientHost.log("Viewer: viewing \(Self.name(of: c)).")
-        } else {
-            state = .idle
+            return
         }
+        state = .idle
+        if let v = viewer, v.window.isVisible {
+            v.closeQuietly()
+            showConnectWindow()
+        }
+    }
+
+    private func pictureCame(_ size: CGSize) {
+        ClientHost.log("Viewer: picture \(Int(size.width))×\(Int(size.height)) px.")
+    }
+
+    private func makeViewer(_ c: StreamClient) -> ViewerWindowController {
+        let v = ViewerWindowController(client: c)
+        v.onClosedByPerson = { [weak self] in
+            self?.client?.disconnect()
+            self?.state = .idle
+        }
+        v.onClosed = { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.becomeAccessoryIfDone() } }
+        }
+        return v
     }
 
     private static func name(of c: StreamClient) -> String { c.macName.isEmpty ? c.hostName : c.macName }
@@ -120,7 +170,7 @@ package final class MacViewer: NSObject, NSWindowDelegate {
     }
 
     /// The viewer's windows, open or not.
-    private var windows: [NSWindow] { [connectWindow].compactMap { $0 } }
+    private var windows: [NSWindow] { [connectWindow, viewer?.window].compactMap { $0 } }
 
     /// A window of the viewer opens: Sill becomes a regular app, in front (the spec's §4.5). Only from a
     /// menu item's action, a window's delegate or the session's change: never from a modal loop's Task
