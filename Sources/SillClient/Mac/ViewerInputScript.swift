@@ -15,7 +15,9 @@ import StreamProtocol
 /// - `resign`: a key and the button down, then the keyboard gone; both come up;
 /// - `bardrag`: a press on the black bar left of the picture, a drag into it, the release: none of it goes;
 /// - `disconnect`: the status menu's Disconnect (MacViewer.disconnect);
-/// - `desktop`: the toolbar's Desktop; `aa SCALE|off`: a Text Size picked.
+/// - `desktop`: the toolbar's Desktop; `aa SCALE|off`: a Text Size picked;
+/// - `set KEY=VALUE`: a Settings control (bitrate, maxFPS, captureScale, prioritizeSpeed, sendAudio; 0 or 1
+///   for a switch).
 /// Runs only against a test host on this Mac: a loopback address, and no version in its window list.
 /// Sill.app always sends a version, and would post this input on this Mac. This is the iOS app's
 /// -SillInputScript rule.
@@ -26,6 +28,7 @@ enum ViewerInputScript {
         case scroll(CGFloat), wheel(CGFloat)
         case resign, bardrag, disconnect, desktop
         case aa(Double?)
+        case set(String, Double)
     }
 
     private static var started = false
@@ -91,6 +94,9 @@ enum ViewerInputScript {
                 case "disconnect": step = .disconnect
                 case "desktop": step = .desktop
                 case "aa": step = arg == "off" ? .aa(nil) : Double(arg).map { .aa($0) }
+                case "set":
+                    let kv = arg.split(separator: "=").map(String.init)
+                    if kv.count == 2, let v = Double(kv[1]) { step = .set(kv[0], v) }
                 default: step = nil
                 }
             }
@@ -150,6 +156,17 @@ enum ViewerInputScript {
             client.select(.desktop)
         case .aa(let scale):
             viewer.setTextScale(scale)
+        case .set(let key, let value):
+            var change = HostSettingsChange()
+            switch key {
+            case "bitrate": change.bitrate = Int(value)
+            case "maxFPS": change.maxFPS = Int(value)
+            case "captureScale": change.captureScale = value
+            case "prioritizeSpeed": change.prioritizeSpeed = value != 0
+            case "sendAudio": change.sendAudio = value != 0
+            default: ClientHost.log("Viewer input script: set: no setting \(key)"); return
+            }
+            client.changeSettings(change)
         }
     }
 

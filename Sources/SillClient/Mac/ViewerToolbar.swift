@@ -2,7 +2,7 @@ import AppKit
 import StreamProtocol
 
 /// The viewer window's toolbar (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md §5):
-/// Windows, Apps and Desktop at the leading end; Text Size and Disconnect at the trailing end. Its
+/// Windows, Apps and Desktop at the leading end; Text Size, Settings and Disconnect at the trailing end. Its
 /// controls never take the keyboard from the picture (plan 3's ruling R1): each refuses first responder, and
 /// the popovers they open give it back as they close (ViewerWindowController), so a click here and a key after
 /// it reach the other Mac. It hides with the menu bar in full screen (the controller's presentation options).
@@ -10,7 +10,7 @@ import StreamProtocol
 @MainActor
 final class ViewerToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate {
     enum Item: String, CaseIterable {
-        case windows, apps, desktop, textSize, disconnect
+        case windows, apps, desktop, textSize, settings, disconnect
 
         var identifier: NSToolbarItem.Identifier { NSToolbarItem.Identifier("me.saffer.sill.viewer.\(rawValue)") }
 
@@ -20,6 +20,7 @@ final class ViewerToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate {
             case .apps: return "Apps"
             case .desktop: return "Desktop"
             case .textSize: return "Text Size"
+            case .settings: return "Settings"
             case .disconnect: return "Disconnect"
             }
         }
@@ -30,6 +31,7 @@ final class ViewerToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate {
             case .apps: return "square.grid.2x2"
             case .desktop: return "menubar.dock.rectangle"
             case .textSize: return "textformat.size"
+            case .settings: return "gearshape"
             case .disconnect: return "eject"
             }
         }
@@ -37,11 +39,11 @@ final class ViewerToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate {
 
     /// The items in the order shown, a flexible space between the two ends.
     static let leading: [Item] = [.windows, .apps, .desktop]
-    static let trailing: [Item] = [.textSize, .disconnect]
+    static let trailing: [Item] = [.textSize, .settings, .disconnect]
     private static var order: [NSToolbarItem.Identifier] {
         leading.map(\.identifier) + [.flexibleSpace] + trailing.map(\.identifier)
     }
-    /// "Windows, Apps, Desktop, Text Size, Disconnect": the log's line when the window is made.
+    /// "Windows, Apps, Desktop, Text Size, Settings, Disconnect": the log's line when the window is made.
     static var titles: String { (leading + trailing).map(\.title).joined(separator: ", ") }
 
     /// A button pressed (all but Text Size), with the view a popover hangs from.

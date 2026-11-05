@@ -19,6 +19,12 @@ struct ClipboardReceipt: Equatable {
 // shares nothing: it never subscribes, so the other Mac sends none of its text, and nothing of this
 // Mac's clipboard is read. Plan 3 replaces these with the sharing itself. Main thread.
 extension StreamClient {
+    /// This Mac's switch, Share Clipboard: on unless turned off. Its own preference, never sent.
+    static let clipboardKey = "Sill.shareClipboard"
+    static var clipboardOn: Bool {
+        let defaults = UserDefaults.standard
+        return defaults.object(forKey: clipboardKey) == nil || defaults.bool(forKey: clipboardKey)
+    }
     func observeClipboardActivation() {}
 
     func hostClipboardChanged(_ value: Int?) {

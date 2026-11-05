@@ -5,9 +5,10 @@ import StreamProtocol
 
 /// The window a session shows in (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md §5, §7):
 /// - the picture, letterboxed, in a resizable window that can go full screen, titled "‹Mac› — ‹what streams›";
-/// - its toolbar (ViewerToolbar): Windows, Apps, Desktop, Text Size, Disconnect, hidden with the menu bar in
-///   full screen; their popovers;
-/// - a line over the picture while the session is gone and a reconnect runs;
+/// - its toolbar (ViewerToolbar): Windows, Apps, Desktop, Text Size, Settings, Disconnect, hidden with the menu
+///   bar in full screen; their popovers;
+/// - a line over the picture while the session is gone and a reconnect runs, and the link's line while the
+///   link cannot carry the quality (AwayCopy's LinkLine);
 /// - while it is key, the Viewer menu in the menu bar (ViewerMenu);
 /// - its content's size, the text size (Aa) and the rate its screen shows are the viewport the other Mac sizes
 ///   and paces the stream to, sent again whenever one changes, as the iPad's stream screen does;
@@ -30,6 +31,9 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     private var popoverItem: ViewerToolbar.Item?
     /// Menus of Sill's that track now (the menu bar's, the status item's, a context menu): the keyboard is theirs.
     private var menusTracking: Set<ObjectIdentifier> = []
+    /// The link's line over the picture (AwayCopy.LinkLine) and its next look.
+    private var linkLine = LinkLine()
+    private var linkLineCheck: DispatchWorkItem?
     /// Aa: the scale the other Mac fits a streamed window to (TextScale); nil is Off, which leaves its window
     /// alone. Kept for the window's life, as the iPad's stream screen keeps its own (StreamScreen's
     /// `textScale`), so a reconnect keeps it.
@@ -96,6 +100,10 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         client.$remoteRoute.removeDuplicates().dropFirst()
             .sink { [weak self] _ in DispatchQueue.main.async { MainActor.assumeIsolated { self?.sendViewport() } } }
             .store(in: &watching)
+        // The link's line follows the Mac's word on this connection (kind 16's `link`).
+        client.$settings.map { $0.host?.link }.removeDuplicates()
+            .sink { [weak self] _ in DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateLinkLine() } } }
+            .store(in: &watching)
         // The system shortcuts' tap hands its keys to the input view, as the key monitor does, but only while
         // the input view has the keyboard (`takesKeys`: not under a popover or a menu of Sill's). What it
         // leaves (an up whose down never went, a key while the keyboard is elsewhere) stays this Mac's.
@@ -133,6 +141,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         capture.stop()
         content.input.releaseAll()
         content.status = status
+        updateLinkLine()
     }
 
     func show() {
@@ -235,7 +244,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
 
     private func toolbarPressed(_ item: ViewerToolbar.Item, from view: NSView) {
         switch item {
-        case .windows, .apps: showPopover(item, from: view)
+        case .windows, .apps, .settings: showPopover(item, from: view)
         case .desktop: client.select(.desktop)
         case .disconnect: closeAsDisconnect()
         case .textSize: break
@@ -254,6 +263,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         switch item {
         case .windows: rootView = AnyView(ViewerWindowsView(client: client, done: { [weak self] in self?.popover?.close() }))
         case .apps: rootView = AnyView(ViewerAppsView(client: client, done: { [weak self] in self?.popover?.close() }))
+        case .settings: rootView = AnyView(ViewerSettingsView(client: client, onCaptureChange: { [weak self] in self?.captureSwitched() }))
         default: return
         }
         let p = NSPopover()
@@ -263,6 +273,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         content.input.releaseAll()
         popover = p
         popoverItem = item
+        updateLinkLine()
         if let anchor = (view?.window != nil ? view : nil) ?? toolbar.view(of: item) {
             p.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
         } else {
@@ -277,6 +288,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         popover = nil
         popoverItem = nil
         if isOpen { window.makeFirstResponder(content.input) }
+        updateLinkLine()
     }
 
     // MARK: Text Size
@@ -316,6 +328,27 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         ClientHost.log("Viewer: viewport \(Int(size.width))×\(Int(size.height)) pt, scale \(textScale.map { TextScale.title(at: $0) } ?? "off"), \(fps) fps.")
     }
 
+    // MARK: The link's line
+
+    /// The link's line (AwayCopy.streamLine, LinkLine): over the picture while the Mac says the link cannot
+    /// carry the quality, nothing open over the picture and no session line in its place; 2 s more once it
+    /// clears; spoken once a spell.
+    private func updateLinkLine() {
+        let host = client.settings.host
+        let report = AwayCopy.streamLine(link: host?.link, away: host?.away, mac: client.macName.isEmpty ? "the Mac" : client.macName)
+        let allowed = popover == nil && content.status == nil
+        if let words = linkLine.update(report: report, allowed: allowed, now: ProcessInfo.processInfo.systemUptime) {
+            ClientPlatform.announce(words)
+        }
+        content.linkLine = linkLine.visible ? linkLine.text : nil
+        linkLineCheck?.cancel()
+        linkLineCheck = nil
+        guard let at = linkLine.recheckAt else { return }
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.updateLinkLine() } }
+        linkLineCheck = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.01, at - ProcessInfo.processInfo.systemUptime), execute: work)
+    }
+
     /// "Mac mini — Safari", "Mac mini — Desktop", or the Mac's name alone while nothing streams.
     private func updateTitle() {
         let mac = client.macName.isEmpty ? client.hostName : client.macName
@@ -331,17 +364,27 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
 }
 
 /// The window's content: the display view (layer-hosting, so its siblings go over it, never in it), the input
-/// view over it, and the session's line.
+/// view over it, the session's line in the middle and the link's line at the top.
 final class ViewerContentView: NSView {
     let display: HEVCDisplayView
     let input = StreamInputView()
     private let label = NSTextField(wrappingLabelWithString: "")
+    private let linkLabel = NSTextField(labelWithString: "")
 
     /// The line over the picture; nil hides it.
     var status: String? {
         didSet {
             label.stringValue = status ?? ""
             label.isHidden = status == nil
+            needsLayout = true
+        }
+    }
+
+    /// The link's line (LinkLine); nil hides it.
+    var linkLine: String? {
+        didSet {
+            linkLabel.stringValue = linkLine ?? ""
+            linkLabel.isHidden = linkLine == nil
             needsLayout = true
         }
     }
@@ -366,6 +409,13 @@ final class ViewerContentView: NSView {
         label.backgroundColor = NSColor.black.withAlphaComponent(0.6)
         label.isHidden = true
         addSubview(label)
+        linkLabel.textColor = .white
+        linkLabel.alignment = .center
+        linkLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        linkLabel.drawsBackground = true
+        linkLabel.backgroundColor = NSColor.black.withAlphaComponent(0.6)
+        linkLabel.isHidden = true
+        addSubview(linkLabel)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -378,5 +428,8 @@ final class ViewerContentView: NSView {
         label.preferredMaxLayoutWidth = width
         let height = label.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height
         label.frame = NSRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
+        let link = linkLabel.sizeThatFits(NSSize(width: bounds.width - 40, height: 40))
+        let linkWidth = min(link.width + 16, bounds.width - 20)
+        linkLabel.frame = NSRect(x: bounds.midX - linkWidth / 2, y: bounds.maxY - link.height - 12, width: linkWidth, height: link.height)
     }
 }

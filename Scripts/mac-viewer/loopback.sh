@@ -150,15 +150,17 @@ expect "$out/sheet.out" "Viewer: Quit: the connect window's sheet ended; the pai
 base="$(wc -l < "$out/host.log")"
 run_client features 40 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/features.log" \
     -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired \
-    -SillViewerInputScript '1 desktop; 2 aa 1.25' \
+    -SillViewerInputScript '1 desktop; 2 aa 1.25; 3 set bitrate=25000000' \
     -SillQuitAfter 18
 tail -n +"$((base + 1))" "$out/host.log" > "$out/host.features.log"
 hf="$out/host.features.log"
 expect "$out/features.out" 'Viewer: viewing ' "a session for the features"
-expect "$out/features.out" 'Viewer: toolbar: Windows, Apps, Desktop, Text Size, Disconnect\.' "the toolbar"
+expect "$out/features.out" 'Viewer: toolbar: Windows, Apps, Desktop, Text Size, Settings, Disconnect\.' "the toolbar"
 atleast "$hf" 'Streaming a synthetic test pattern' 2 "the Desktop picked again"
 expect "$out/features.out" 'Viewer: viewport [0-9]+×[0-9]+ pt, scale 1\.25×, [0-9]+ fps' "Aa 1.25× in the viewport"
 absent "$hf" 'Viewport from .* refused' "the host took it"
+expect "$hf" 'Settings from .*: bitrate' "a Settings control reached the host"
+absent "$hf" 'Settings from .* refused' "and was not refused"
 
 if [ "$fail" = 0 ]; then echo "loopback: all passed"; else echo "loopback: FAILED"; fi
 exit "$fail"
