@@ -89,10 +89,11 @@ final class StreamInputView: NSView {
     }
 
     /// Whether this view has the keyboard now (plan 3's ruling R1): the key window's first responder, with
-    /// no popover of the viewer's open and no menu of Sill's tracking. The key monitor and the system
-    /// shortcuts' tap take keys only then.
+    /// no popover of the viewer's open and no menu of Sill's tracking, while a session runs. The key monitor and
+    /// the system shortcuts' tap take keys only then. During a reconnect there is nowhere to send a key, so ⌘W,
+    /// ⌘Q, ⌘M and ⌘H are this Mac's again (what was held came up at `sessionGone`).
     var takesKeys: Bool {
-        guard let window, window.isKeyWindow, window.firstResponder === self else { return false }
+        guard let window, window.isKeyWindow, window.firstResponder === self, client?.connected == true else { return false }
         return !keyboardLent()
     }
 
