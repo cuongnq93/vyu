@@ -22,6 +22,9 @@ package final class MacViewer: NSObject, NSWindowDelegate {
     /// The one client, from the first Connect to Another Mac… on.
     private(set) var client: StreamClient?
     private var connectWindow: NSWindow?
+    /// The connect window is open: from `showConnectWindow` until it closes or steps aside for the viewer. Not
+    /// `isVisible`, which is false while it is minimized or Sill is hidden (⌘H).
+    private var connectWindowOpen = false
     private var viewer: ViewerWindowController?
     private var watching: [AnyCancellable] = []
     /// TEST ONLY: windows the launch arguments open never take this Mac's front (`becomeRegular`).
@@ -32,13 +35,14 @@ package final class MacViewer: NSObject, NSWindowDelegate {
         let c = makeClientIfNeeded()
         let window = connectWindow ?? makeConnectWindow(c)
         connectWindow = window
+        connectWindowOpen = true
         becomeRegular()
         window.makeKeyAndOrderFront(nil)
     }
 
     /// Show, from the status menu while a Mac is viewed: its window forward (the connect window when it has none).
     package func showViewer() {
-        guard let viewer, viewer.window.isVisible || client?.connected == true else { showConnectWindow(); return }
+        guard let viewer, viewer.isOpen || client?.connected == true else { showConnectWindow(); return }
         becomeRegular()
         viewer.show()
     }
@@ -109,29 +113,33 @@ package final class MacViewer: NSObject, NSWindowDelegate {
         let v = viewer ?? makeViewer(c)
         viewer = v
         connectWindow?.orderOut(nil)
+        connectWindowOpen = false
         becomeRegular()
         v.sessionStarted()
         state = .viewing(Self.name(of: c))
         ClientHost.log("Viewer: viewing \(Self.name(of: c)).")
     }
 
-    /// A new line while no session runs: a reconnect that gave up closes the viewer (`sessionGone`).
+    /// A new line while no session runs: a reconnect that stopped trying closes the viewer (`sessionGone`).
+    /// Both of StreamClient's ends of trying set one ("Stopped trying to reach ‹Mac›…").
     private func statusChanged() {
         guard let c = client, !c.connected else { return }
         sessionGone()
     }
 
-    /// No session. While a reconnect runs the viewer window stays, its line over the black picture; once
-    /// none does, it closes and the connect window says why.
+    /// No session. While the reconnect still dials by itself (`reconnectDialsByItself`) the viewer window
+    /// stays open, minimized or not, its line over the black picture; once it does not, the session is gone
+    /// for good: the viewer closes and the connect window says why, in StreamClient's words. A later listing
+    /// that restarts the reconnect and connects opens the viewer again (`connectedChanged`).
     private func sessionGone() {
         guard let c = client else { return }
-        if let v = viewer, v.window.isVisible, c.reconnect != nil {
+        if let v = viewer, v.isOpen, c.reconnectDialsByItself {
             v.sessionGone(c.status)
             state = .viewing(Self.name(of: c))
             return
         }
         state = .idle
-        if let v = viewer, v.window.isVisible {
+        if let v = viewer, v.isOpen {
             v.closeQuietly()
             showConnectWindow()
         }
@@ -169,8 +177,8 @@ package final class MacViewer: NSObject, NSWindowDelegate {
         return window
     }
 
-    /// The viewer's windows, open or not.
-    private var windows: [NSWindow] { [connectWindow, viewer?.window].compactMap { $0 } }
+    /// A window of the viewer is open, minimized or hidden with Sill included.
+    private var anyWindowOpen: Bool { connectWindowOpen || viewer?.isOpen == true }
 
     /// A window of the viewer opens: Sill becomes a regular app, in front (the spec's §4.5). Only from a
     /// menu item's action, a window's delegate or the session's change: never from a modal loop's Task
@@ -182,12 +190,14 @@ package final class MacViewer: NSObject, NSWindowDelegate {
 
     /// After a window closed: with none of the viewer's open, the menu bar app again.
     private func becomeAccessoryIfDone() {
-        guard !windows.contains(where: \.isVisible) else { return }
+        guard !anyWindowOpen else { return }
         if NSApp.activationPolicy() != .accessory { NSApp.setActivationPolicy(.accessory) }
     }
 
+    /// The connect window closed. The policy changes a turn later, as for the viewer (`makeViewer`), once
+    /// AppKit has finished closing it.
     package func windowWillClose(_ notification: Notification) {
-        // The closing window still counts as visible during this call.
+        connectWindowOpen = false
         DispatchQueue.main.async { MainActor.assumeIsolated { self.becomeAccessoryIfDone() } }
     }
 
@@ -212,4 +222,32 @@ package final class MacViewer: NSObject, NSWindowDelegate {
         client?.connectFromLaunchArgument()
     }
     #endif
+}
+
+extension StreamClient {
+    /// Whether the automatic reconnect still dials its Mac by itself, read from StreamClient's own state: the
+    /// viewer stays open while it does (MacViewer.sessionGone). StreamClient keeps `reconnect` after it stops
+    /// trying, with "Stopped trying to reach ‹Mac›. Tap it to try again." as its line, so `reconnect != nil`
+    /// alone would keep the viewer open over black for good. It dials by itself when:
+    /// - a dial of its own is under way (a row's `connection`, a remote `remoteDial`);
+    /// - a row lists the Mac (network or Direct, matched as `reconnectIfListed` matches it) and its dials of
+    ///   that listing are not spent (`Reconnect.rowDials` under DiscoveryPolicy.reconnectDials; a listing seen
+    ///   afresh, or the return from sleep, starts the count again, and so the reconnect);
+    /// - no row lists it, and it is a saved Mac whose remote dials go on (`remoteAllowed`, which StreamClient
+    ///   turns off at the end of DiscoveryPolicy.redialWindow, or when the Mac answers for good: removed,
+    ///   another Mac, Remote Access off);
+    /// - no row lists it and it is not a saved Mac: it has no remote path, and dials its row once the Mac is
+    ///   listed again, with no end (StreamClient never says it stopped).
+    var reconnectDialsByItself: Bool {
+        guard let r = reconnect else { return false }
+        if connection != nil || remoteDial != nil { return true }
+        let listed = macs.contains { m in
+            (m.route == .network || m.route == .direct) && !pinRefusedRows.contains(m.id)
+                && DiscoveryPolicy.reconnectMatches(savedID: r.macID, bonjourName: r.bonjourName, rowMacID: m.macID,
+                                                    rowName: m.name, rowCarriesTag: m.carriesTag)
+        }
+        if listed { return r.rowDials < DiscoveryPolicy.reconnectDials }
+        guard let id = r.macID, savedMac(id) != nil else { return true }
+        return r.remoteAllowed
+    }
 }

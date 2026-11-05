@@ -18,6 +18,9 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
     private var viewportWork: DispatchWorkItem?
     /// Set while Sill closes the window itself (the session over for good): not the person's Disconnect.
     private var closingQuietly = false
+    /// Open from `show` until it closes, by the person or by Sill. Not `window.isVisible`, which is false
+    /// while the window is minimized or Sill is hidden (⌘H): the viewer is still open then.
+    private(set) var isOpen = false
     /// The person closed it (its close button, ⌘W from Sill's menu, the Viewer menu's Disconnect).
     var onClosedByPerson: (() -> Void)?
     /// It closed, either way.
@@ -56,11 +59,12 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
             .store(in: &watching)
     }
 
-    /// The session is in (its first window list): the window shows with no line over it, and its viewport goes.
+    /// The session is in (its first window list): the window opens if it is not open (a minimized one stays in
+    /// the Dock), with no line over it, and its viewport goes.
     func sessionStarted() {
         content.status = nil
         updateTitle()
-        if !window.isVisible { show() }
+        if !isOpen { show() }
         sendViewport()
     }
 
@@ -70,6 +74,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
     }
 
     func show() {
+        isOpen = true
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -81,6 +86,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        isOpen = false
         if !closingQuietly { onClosedByPerson?() }
         onClosed?()
     }
