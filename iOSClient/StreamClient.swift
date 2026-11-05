@@ -1545,7 +1545,7 @@ final class StreamClient: ObservableObject {
         let now = ProcessInfo.processInfo.systemUptime
         let out = DiscoveryPolicy.decide(DiscoveryPolicy.Input(
             now: now, connected: connected, onNetwork: Set(networkResults.map { Self.serviceName(of: $0.result) }),
-            remembered: Set(directWirelessMacs), searchingSince: searchingSince, askedNearby: askedNearby,
+            remembered: ClientPlatform.nearbyLookouts(directWirelessMacs), searchingSince: searchingSince, askedNearby: askedNearby,
             nearbyRunning: nearbyBrowser != nil, listed: macs.count, localNetworkDenied: localNetworkDenied))
         if out.browseNearby, nearbyBrowser == nil {
             nearbyLife = BrowserLife()

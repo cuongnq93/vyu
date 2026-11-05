@@ -299,6 +299,25 @@ enum ClientPlatform {
         #endif
     }
 
+    // MARK: Discovery
+
+    /// The Macs whose Direct Wireless Connection was on when this device last saw them, as the connect
+    /// screen's discovery weighs them (DiscoveryPolicy.decide's `remembered`): one missing from the network
+    /// for 3 s starts the nearby (peer-to-peer) browser by itself, until a connection is ready. iOS: every
+    /// one remembered. The Mac: none, so it never searches nearby by itself. Its client lives from the first
+    /// Connect to Another Mac… until Quit, with every window closed too, and a peer-to-peer browse turns AWDL
+    /// on in this Mac's process, whose radio then leaves its Wi-Fi channel (stalls up to ~97 ms) under this
+    /// Mac's own host's devices; iOS ends the browse when it suspends the app, macOS never would. The viewer
+    /// spec's §1 keeps the Mac client's discovery to Bonjour on the network, and its connect window offers no
+    /// Search Nearby.
+    static func nearbyLookouts(_ remembered: [String]) -> Set<String> {
+        #if canImport(UIKit)
+        return Set(remembered)
+        #else
+        return []
+        #endif
+    }
+
     // MARK: Pairing and the Mac a session reached
 
     /// Whether a pairing may say it came over the USB cable (DiscoveryPolicy.onCable, docs/home-pairing-
