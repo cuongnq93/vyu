@@ -101,7 +101,12 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
             .sink { [weak self] _ in DispatchQueue.main.async { MainActor.assumeIsolated { self?.sendViewport() } } }
             .store(in: &watching)
         // The link's line follows the Mac's word on this connection (kind 16's `link`).
-        client.$settings.map { $0.host?.link }.removeDuplicates()
+        let linkInputs: [AnyPublisher<Void, Never>] = [
+            client.$settings.map { $0.host?.link }.removeDuplicates().map { _ in }.eraseToAnyPublisher(),
+            client.$settings.map { $0.host?.away }.removeDuplicates().map { _ in }.eraseToAnyPublisher(),
+            client.$macName.removeDuplicates().map { _ in }.eraseToAnyPublisher(),
+        ]
+        Publishers.MergeMany(linkInputs)
             .sink { [weak self] _ in DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateLinkLine() } } }
             .store(in: &watching)
         // The system shortcuts' tap hands its keys to the input view, as the key monitor does, but only while
@@ -128,6 +133,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     /// Capture System Shortcuts comes back if the window is key and the switch on (`sessionGone` stopped it).
     func sessionStarted() {
         content.status = nil
+        updateLinkLine()
         updateTitle()
         sendViewport()
         if window.isKeyWindow, SystemShortcutCapture.isOn { capture.resume() }
@@ -196,6 +202,10 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     func windowWillClose(_ notification: Notification) {
         viewportWork?.cancel()
         viewportWork = nil
+        linkLineCheck?.cancel()
+        linkLineCheck = nil
+        linkLine = LinkLine()
+        content.linkLine = nil
         capture.stop()
         menu.remove()
         popover?.close()
@@ -368,8 +378,8 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
 final class ViewerContentView: NSView {
     let display: HEVCDisplayView
     let input = StreamInputView()
-    private let label = NSTextField(wrappingLabelWithString: "")
-    private let linkLabel = NSTextField(labelWithString: "")
+    private let label = ClickThroughLabel(wrappingLabelWithString: "")
+    private let linkLabel = ClickThroughLabel(labelWithString: "")
 
     /// The line over the picture; nil hides it.
     var status: String? {
@@ -432,4 +442,9 @@ final class ViewerContentView: NSView {
         let linkWidth = min(link.width + 16, bounds.width - 20)
         linkLabel.frame = NSRect(x: bounds.midX - linkWidth / 2, y: bounds.maxY - link.height - 12, width: linkWidth, height: link.height)
     }
+}
+
+/// A label over the picture that lets every click through to the input view under it (so to the other Mac).
+final class ClickThroughLabel: NSTextField {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

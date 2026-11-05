@@ -158,9 +158,12 @@ struct ViewerSettingsView: View {
                    isOn: binding(send ?? false) { HostSettingsChange(sendAudio: $0) })
                 .disabled(send == nil)
                 .accessibilityLabel("Send Audio, beta")
+                .accessibilityInputLabels(["Send Audio"])
+                .accessibilityHint(send == nil ? "Update Sill on \(mac) to use this." : "")
             if client.macHasSound {
                 Switch(title: "Mute", since: nil, isOn: Binding(get: { client.soundMuted }, set: { client.setSoundMuted($0) }))
                     .accessibilityLabel("Mute sound from \(mac)")
+                    .accessibilityInputLabels(["Mute", "Mute sound from \(mac)"])
             }
             if send == true, let note = state.audioNote {
                 Note(text: note, warning: true)
