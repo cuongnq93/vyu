@@ -1606,7 +1606,10 @@ menu's Connect to Another Mac… opens the connect window: no browsing, no socke
   clipboard at once; text copied here goes when the viewer window becomes key, or when a session comes back to
   it after a reconnect. What was already on this Mac's clipboard when the viewer opened never goes, as the host
   never sends what was there before its first device: copy after connecting. Neither Mac sends back what it
-  got. Nothing is read while macOS's paste privacy asks or refuses (macOS 15.4 and later); Settings says so.
+  got. Nothing is read, not even the clipboard's change count, while macOS's paste privacy asks or refuses
+  (macOS 15.4 and later); Settings says so. The first look once macOS allows reads takes what is on the
+  clipboard then as already there and sends nothing, as the host does: neither what was there when the viewer
+  opened nor what was copied while macOS asked goes.
 - **Sound** comes when the other Mac's Send Audio is on; Mute silences it on this Mac alone.
 - **Disconnect** (the status menu's, the Viewer menu's, the toolbar's, closing the window, Quit) closes the
   viewer; a session that ends by itself brings the connect window back with the reason. Sill is a regular app
@@ -1695,7 +1698,12 @@ both Macs, at home and through Tailscale:
     write me.saffer.sill.mac EnablePasteboardPrivacyDeveloperPreview -bool yes`, then delete it): Settings says
     why, Allow in System Settings… opens Paste from Other Apps; Universal Clipboard: text from the other Mac does
     not reach the iPhone; two Macs viewing each other echo neither clipboard nor input; known: text an iPad pasted
-    on this Mac does not go on to the other Mac.
+    on this Mac does not go on to the other Mac. With macOS's paste privacy on at the opening: `defaults write
+    me.saffer.sill.mac EnablePasteboardPrivacyDeveloperPreview -bool yes`, Quit Sill and open it again; copy
+    something here, open the viewer, then Settings' Allow in System Settings… (answer macOS's alert, set Sill to
+    Allow in Paste from Other Apps) and make the viewer key: what was copied before it opened does not arrive
+    there (⌘V there pastes what it had), and the next copy here does once the viewer is key again; then `defaults
+    delete me.saffer.sill.mac EnablePasteboardPrivacyDeveloperPreview` and open Sill again.
 13. Sound: Send Audio on, the other Mac heard; Mute; headphones in and out; another output device.
 14. Sleep: this Mac sleeps with a session and wakes: the browser is made again and the session comes back by
     itself; a key held as it slept is not stuck there; the other Mac asleep; this Mac put to sleep and the
