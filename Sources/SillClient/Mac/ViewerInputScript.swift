@@ -13,7 +13,8 @@ import StreamProtocol
 /// - `wheel LINES`: a wheel's lines;
 /// - `tagged CODE`: a key carrying this Mac's host's mark, of which nothing may go;
 /// - `resign`: a key and the button down, then the keyboard gone; both come up;
-/// - `disconnect`: the status menu's Disconnect (MacViewer.disconnect).
+/// - `disconnect`: the status menu's Disconnect (MacViewer.disconnect);
+/// - `bardrag`: a press on the black bar left of the picture, a drag into it, the release: none of it goes.
 /// Runs only against a test host on this Mac: a loopback address, and no version in its window list.
 /// Sill.app always sends a version, and would post this input on this Mac. This is the iOS app's
 /// -SillInputScript rule.
@@ -22,7 +23,7 @@ enum ViewerInputScript {
         case move(CGPoint), click(CGPoint), rclick(CGPoint)
         case key(UInt16), cmd(UInt16), tagged(UInt16)
         case scroll(CGFloat), wheel(CGFloat)
-        case resign, disconnect
+        case resign, disconnect, bardrag
     }
 
     private static var started = false
@@ -85,6 +86,7 @@ enum ViewerInputScript {
                 case "wheel": step = Double(arg).map { .wheel(CGFloat($0)) }
                 case "resign": step = .resign
                 case "disconnect": step = .disconnect
+                case "bardrag": step = .bardrag
                 default: step = nil
                 }
             }
@@ -135,6 +137,10 @@ enum ViewerInputScript {
             v.releaseAll()
         case .disconnect:
             MacViewer.shared.disconnect()
+        case .bardrag:
+            v.pointer(.leftDown, at: point(CGPoint(x: -0.05, y: 0.5), in: v), toPicture: false, tagged: false)
+            v.pointer(.move, at: middle, toPicture: true, tagged: false)
+            v.pointer(.leftUp, at: middle, toPicture: true, tagged: false)
         }
     }
 

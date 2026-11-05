@@ -19,7 +19,10 @@ final class StreamInputView: NSView {
     weak var display: HEVCDisplayView?
     /// The other Mac's cursor: this Mac's own takes its shape over the picture (kind 14).
     var cursorShape: StreamClient.CursorShape? {
-        didSet { cursor = cursorShape.map { ViewerCursor.make(image: $0.image, hotspot: $0.hotspot, size: $0.size) } }
+        didSet {
+            cursor = cursorShape.map { ViewerCursor.make(image: $0.image, hotspot: $0.hotspot, size: $0.size) }
+            cursorChanged()
+        }
     }
     private var cursor: NSCursor?
     private var held = HeldInput()
@@ -82,15 +85,17 @@ final class StreamInputView: NSView {
         keyMonitor = nil
     }
 
-    /// Whether a key event goes to the other Mac, and AppKit never sees it. The chord rule is the press's: a key
-    /// pressed with ⌃⌥⌘ is AppKit's (Sill's menus), and so is its up (`key`), with or without the chord then.
+    /// Whether a key event goes to the other Mac, and AppKit never sees it. A press with ⌃⌥⌘ is AppKit's
+    /// (Sill's menus), a repeat goes where its press went (KeyForwarding.downGoes), and an up where its
+    /// down went (`key`), whatever the flags then.
     private func take(_ event: NSEvent) -> Bool {
         guard let window, event.window === window, window.isKeyWindow, window.firstResponder === self else { return false }
         let flags = event.modifierFlags.rawValue
         let tagged = isTagged(event)
         switch event.type {
         case .keyDown:
-            if KeyForwarding.isSillChord(flags) { return false }
+            guard KeyForwarding.downGoes(isRepeat: event.isARepeat, sillChord: KeyForwarding.isSillChord(flags),
+                                         pressWent: pressWent(event.keyCode)) else { return false }
             return key(code: event.keyCode, down: true, flags: flags, isRepeat: event.isARepeat, tagged: tagged)
         case .keyUp:
             return key(code: event.keyCode, down: false, flags: flags, isRepeat: false, tagged: tagged)
@@ -105,6 +110,9 @@ final class StreamInputView: NSView {
     @discardableResult
     func key(code: UInt16, down: Bool, flags: UInt, isRepeat: Bool, tagged: Bool) -> Bool {
         guard !tagged, let client else { return true }
+        // A repeat goes where its press went, also from the system shortcuts' tap (whose ⌃⌥⌘ lets go before
+        // it gets here, so the chord never counts here).
+        if down, !KeyForwarding.downGoes(isRepeat: isRepeat, sillChord: false, pressWent: pressWent(code)) { return false }
         guard let e = KeyForwarding.key(keyCode: code, down: down, flags: flags, isRepeat: isRepeat, hostKeyRepeat: client.hostKeyRepeat)
         else { return down }
         return sendKey(e)
@@ -115,6 +123,12 @@ final class StreamInputView: NSView {
     func modifier(code: UInt16, flags: UInt, tagged: Bool) -> Bool {
         guard !tagged, let e = KeyForwarding.flagsChanged(keyCode: code, flags: flags) else { return true }
         return sendKey(e)
+    }
+
+    /// Whether `code`'s press went to the other Mac (it is held down there). A key the host has no usage for
+    /// counts as gone: its press was swallowed (`key`), not handed to AppKit.
+    private func pressWent(_ code: UInt16) -> Bool {
+        MacKeyMap.usage(forKeyCode: code).map { held.keys.contains($0) } ?? true
     }
 
     /// A key's event to the other Mac, unless it is an up whose down this view never sent (HeldInput): a key
@@ -161,13 +175,20 @@ final class StreamInputView: NSView {
         let f = toPicture ? MacInputMapping.clampedFraction(of: point, in: bounds, video: video)
                           : MacInputMapping.fraction(of: point, in: bounds, video: video)
         if action == .move, !toPicture { (f != nil ? (cursor ?? .arrow) : .arrow).set() }
-        guard let f else { return }
-        // A release whose press this view never sent (the click that made the window key, a press off the
-        // picture) goes nowhere.
-        if action == .leftUp, !held.left { return }
-        if action == .rightUp, !held.right { return }
+        // A drag or a release whose press this view never sent (the click that made the window key, a press on
+        // the black bar) goes nowhere (MacInputMapping.pointerGoes).
+        guard let f, MacInputMapping.pointerGoes(action, drag: toPicture, left: held.left, right: held.right) else { return }
         last = f
         send(.pointer(action, x: Double(f.x), y: Double(f.y)))
+    }
+
+    /// The other Mac's cursor changed: this Mac's takes its shape at once while the pointer is over the
+    /// picture of the key window, not at the next move.
+    private func cursorChanged() {
+        guard let window, window.isKeyWindow, let video = display?.videoSize else { return }
+        let p = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        guard bounds.contains(p), MacInputMapping.fraction(of: p, in: bounds, video: video) != nil else { return }
+        (cursor ?? .arrow).set()
     }
 
     // MARK: Scrolling

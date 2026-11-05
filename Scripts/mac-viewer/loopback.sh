@@ -83,7 +83,7 @@ echo "host on 127.0.0.1:$port"
 # 1. pair
 run_client pair 40 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/pair.log" \
     -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired -SillHomeCode "$code" \
-    -SillViewerInputScript '1 move 0.5,0.5; 1.5 click 0.25,0.25; 2 rclick 0.75,0.75; 2.5 key 0; 3 cmd 13; 3.5 scroll 40; 4.5 wheel 3; 5 tagged 11; 5.5 resign' \
+    -SillViewerInputScript '1 move 0.5,0.5; 1.5 click 0.25,0.25; 2 rclick 0.75,0.75; 2.5 key 0; 3 cmd 13; 3.5 scroll 40; 4.5 wheel 3; 5 tagged 11; 5.5 resign; 6 bardrag' \
     -SillQuitAfter 20
 expect "$out/host.log" 'Pairing: .* asked' "the client asked to pair"
 expect "$out/pair.out" 'harness: typing the code into the home card' "the client typed the host's code"
@@ -104,6 +104,9 @@ count "$out/host.log" 'Test input: key 0 up' 2 "A up twice, the second by the ke
 expect "$out/host.log" 'Test input: key 13 down \(command\)' "⌘W reaches the other Mac"
 expect "$out/host.log" 'Test input: scroll' "the scrolls"
 absent "$out/host.log" 'Test input: key 11 ' "a tagged key never goes"
+# The move step's one move; the bar drag's press is never sent, and so neither is its drag (before, a move
+# held to the picture's edge) nor its release.
+count "$out/host.log" 'Test input: pointer move' 1 "a drag begun on the bar sends nothing"
 # The switch is off in the test's own domain and its window is never key: no event tap, ever.
 absent "$out/pair.out" 'capturing system shortcuts' "no system shortcuts captured"
 if [ "$(stat -f %Lp "$T/device/device-key" 2>/dev/null)" = 600 ]; then echo "ok: the key file is 0600"
