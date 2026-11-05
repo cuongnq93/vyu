@@ -1576,6 +1576,121 @@ the passwords of service `me.saffer.sill.remote`. Deleting those makes that
 build new to every device, which must pair again. On the device, a paired
 Mac's row has Forget in its menu (touch and hold).
 
+## Sill.app as a client
+
+Sill.app also views and controls another Mac running Sill (Sill.app 0.4.0 or later, or `SillHost`), one at a
+time (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md). Nothing of it runs until the status
+menu's Connect to Another Mac… opens the connect window: no browsing, no socket, no CPU.
+
+- **Connect.** The connect window lists the Macs on this network (Bonjour) and the saved ones (Remote), each
+  ending in how it is reached: Wired, Wi‑Fi, Direct, Not paired, Update Sill, Remote. This Mac's own row is
+  never listed. Click a row. A Mac that asks devices to pair shows a 12-digit code; type it in the sheet
+  (the status line says "Type the code ‹Mac› shows."). Add a Mac… takes an address and a code, or a
+  `sill://pair…` link pasted into the address. Right-click a saved Mac to Forget it. While a dial or the
+  automatic reconnect runs with no session, Stop ends it.
+- **The viewer window** shows the picture, letterboxed; it can be resized and go full screen (the toolbar
+  hides with the menu bar). Its toolbar: Windows (thumbnails, the Desktop first; right-click a window for
+  Close, Minimize, Full Screen), Apps (search, open an app or show the next window of an open one), Desktop,
+  Text Size (Aa: Off, 0.5× to 1.5×, only while a window streams), Settings (the other Mac's streaming
+  settings, as the iPad's panel, then this Mac's Share Clipboard and Capture System Shortcuts), Disconnect.
+  None of its controls takes the keyboard from the picture.
+- **The menu bar**, while the viewer is key: Sill | the streamed app's menus, read from the other Mac as each
+  opens | Viewer | Window (Sill's Edit is out meanwhile). Viewer has Windows…, Apps…, Desktop, Text Size,
+  Mission Control, App Exposé, Show Desktop, Move a Space Left and Right, Capture System Shortcuts and
+  Disconnect, none with a ⌘ key: every ⌘ goes to the other Mac (⌘Q too, while the viewer is key; ⌃⌥⌘ with a
+  key stays Sill's).
+- **Keys** go straight across (the other Mac's input source composes text). Capture System Shortcuts (off by
+  default) also takes ⌘Tab, ⌘Space and the Mission Control keys while the viewer is key and a session runs;
+  ⌃⌥⌘ gives them back. It needs Accessibility for Sill.
+- **The clipboard** (Share Clipboard, on unless turned off): text copied on the other Mac is on this Mac's
+  clipboard at once; text copied here goes when the viewer window becomes key. Neither Mac sends back what it
+  got. Nothing is read while macOS's paste privacy asks or refuses (macOS 15.4 and later); Settings says so.
+- **Sound** comes when the other Mac's Send Audio is on; Mute silences it on this Mac alone.
+- **Disconnect** (the status menu's, the Viewer menu's, the toolbar's, closing the window, Quit) closes the
+  viewer; a session that ends by itself brings the connect window back with the reason. Sill is a regular app
+  (Dock icon, ⌘Tab) while one of these windows is open, and a menu bar app again once both are closed.
+
+Its settings are in Sill's domain, `me.saffer.sill.mac`: `Sill.savedMacs`, `Sill.shareClipboard`,
+`Sill.captureSystemShortcuts`, `Sill.soundMuted`, `Sill.clipboardHandled`. Its device key is in the keychain
+the host's identity uses (the data-protection keychain for a build with the entitlement, else the login
+keychain).
+
+### The client's test hooks
+
+The bare binary only (`.build/debug/SillMenuBar`, a debug build; Sill.app takes none), against a test host on
+this Mac's loopback:
+
+- `-SillConnect host:port` dials as the iOS app's does; `-SillHomeDoor paired|open|plain` says what the address
+  is (`paired`: the saved Mac pinned, else an ask), `-SillHomeCode <digits>` types the host's code when it
+  shows one; `-SillViewerSelfConnect 1` dials this Mac's own host, which must end "This is this Mac.".
+- `-SillViewerNoBrowse 1`: no Bonjour (no Local Network prompt, no real Mac listed).
+- `SILL_TEST_DEVICE_DIR=<dir>`: the device key in that folder (0600 in a 0700 folder), never a keychain.
+- `-SillViewerPasteboard <name>`: the client's clipboard, a pasteboard under `me.saffer.sill.test.` (default
+  `me.saffer.sill.test.viewer`); the bare binary never uses this Mac's clipboard.
+- `-Sill.soundMuted 1`: the client muted for the run.
+- `-SillViewerInputScript '<t> <step>; …'`, t seconds after the first picture, through the viewer's own entry
+  points, refused unless the host is on loopback and gives no version: `move X,Y`, `click X,Y`, `rclick X,Y`,
+  `key CODE`, `hold CODE`, `cmd CODE`, `scroll DY`, `wheel LINES`, `tagged CODE`, `resign`, `bardrag`,
+  `disconnect`, `desktop`, `aa SCALE|off`, `set KEY=VALUE`, `menu TITLE/TITLE`, `gesture ITEM`, `swipe DX,DY`,
+  `copy TEXT`, `becomekey`, `sleepwake` (ViewerInputScript.swift says what each does).
+
+`Scripts/mac-viewer/loopback.sh` runs all of it against `SillHost --synthetic --pairing` with five client runs
+(pair, again, self, sheet, features) and checks every line the host and the client print. Run it alone, with
+the screen unlocked; the shell needs Accessibility (the host reads the menus of `Scripts/menufixture.swift`).
+`Scripts/mac-viewer/pasteboard.swift` reads and writes its test pasteboards.
+
+### Testing with two Macs
+
+What no headless run here can show, with Sill.app from this branch (`Scripts/make-app.sh --install --open`) on
+both Macs, at home and through Tailscale:
+
+1. Pairing: a "Not paired" row, the code sheet and its status line, Add a Mac… with an address and a code and
+   with a pasted link, Forget. Quit with the code sheet open (⌘Q, the status menu's Quit, Settings' Quit Sill):
+   Sill quits; log out with it open.
+2. The connect window: its size, the rows' words, this Mac's own row hidden, Stop during a dial and during a
+   reconnect, a Mac whose Sill is too old (Update Sill) after a session ends: the viewer closes.
+3. The viewer: the title follows what streams; "Viewing ‹Mac›" in the status menu has the Mac's own name, also
+   over a plain door; resize, full screen (the toolbar hides and comes back at the top edge), minimize, ⌘H;
+   another display, Low Power Mode on a laptop (the stream's rate follows).
+4. The toolbar: Windows (thumbnails, a click streams, right-click Close, Minimize, Full Screen on a real
+   window), Apps (search, an open app twice shows its next window, an installed app opens), Desktop, Text Size
+   with a window streaming (disabled with the Desktop; no Off with the other Mac's Virtual Display on),
+   Settings (every row against the other Mac's own Settings, the spinner, Update Sill with an old Sill, the
+   link's callout and the line over the picture through `Scripts/sillrelay.py --rate-mbps 2`), Disconnect.
+5. The keyboard after each toolbar button and popover: keys go to the other Mac again; with a popover or a
+   menu of Sill's open they stay here, ⌘Tab too with Capture System Shortcuts on.
+6. Keys: Vietnamese through the other Mac's input source; ⌘Q, ⌘W, ⌘H, ⌘M, ⌘` go across; ⌃⌥⌘ with a key stays
+   Sill's; a key held, then ⌃⌥⌘ pressed while it repeats: it keeps repeating there, no stray press; Caps Lock.
+7. The pointer: the other Mac's cursor shape changes at once (no fade), this Mac's own over the picture too
+   without moving; the sprite while the other Mac moves its mouse; a drag begun on a black bar does nothing
+   there.
+8. Scrolling: the trackpad with momentum, a wheel; Natural Scrolling on and off on each Mac.
+9. Capture System Shortcuts: on and off (Viewer menu, Settings); ⌘Tab, ⌘Space, Mission Control; ⌃⌥⌘ lets go; a
+   reconnect stops it and it comes back.
+10. The menu bar: the other app's menus after Sill's, Edit gone and back; a menu shows Loading…, then its rows
+    with shortcuts at the right, marks, disabled rows, submenus; a choice works (TextEdit, Format › Font › Bold);
+    another app in front there rebuilds them; VoiceOver.
+11. The Viewer menu: Windows…, Apps…, Desktop, Text Size's ticks; Mission Control, App Exposé, Show Desktop and
+    the Spaces on the other Mac, disabled against a Sill without gestures; a three-finger swipe where Trackpad
+    settings give it to apps.
+12. The clipboard: copy in TextEdit here, click the viewer, ⌘V there; copy there, ⌘V here; Share Clipboard off
+    and on; macOS's paste privacy (`defaults write me.saffer.sill.mac EnablePasteboardPrivacyDeveloperPreview
+    -bool yes`, then delete it): Settings says why, Allow in System Settings… opens Paste from Other Apps;
+    Universal Clipboard: text from the other Mac does not reach the iPhone; two Macs viewing each other echo
+    neither clipboard nor input; known: text an iPad pasted on this Mac does not go on to the other Mac.
+13. Sound: Send Audio on, the other Mac heard; Mute; headphones in and out; another output device.
+14. Sleep: this Mac sleeps with a session and wakes: the browser is made again and the session comes back by
+    itself; a key held as it slept is not stuck there; the other Mac asleep; this Mac put to sleep and the
+    wake never seen (the reconnect waits for the next wake, a click on the row connects).
+15. An iPad still streams from this Mac while it views the other.
+16. Closing the viewer: the other Mac sees the device leave; Sill goes back to the menu bar, no Dock icon.
+17. The Local Network prompt, the first time, with its new sentence.
+18. The device key: the login keychain (a build without the entitlement) and the data-protection keychain (a
+    build with it); a computer name cleared in Sharing pairs as "Mac".
+19. Through Tailscale: the Remote rows, the remote reconnect, its end after 120 s.
+20. VoiceOver: announcements with no window of Sill key, the Settings popover, the menus.
+21. `Scripts/make-app.sh` with `SillClient` linked (and `SILL_UNIVERSAL=1`); CI on Xcode 27 and 27.1.
+
 ## Test tools
 
 None of these needs a device. `CLAUDE.md`, Build and run, has the complete
