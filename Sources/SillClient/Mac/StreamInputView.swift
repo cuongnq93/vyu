@@ -93,7 +93,14 @@ final class StreamInputView: NSView {
     /// the system shortcuts' tap take keys only then. During a reconnect there is nowhere to send a key, so ⌘W,
     /// ⌘Q, ⌘M and ⌘H are this Mac's again (what was held came up at `sessionGone`).
     var takesKeys: Bool {
-        guard let window, window.isKeyWindow, window.firstResponder === self, client?.connected == true else { return false }
+        guard let window, window.isKeyWindow else { return false }
+        return takesKeysWhenKey
+    }
+
+    /// `takesKeys` but for the window being key: what the input view would take were it. The TEST ONLY input
+    /// script's `menubar` reads it, a test's window never being key.
+    var takesKeysWhenKey: Bool {
+        guard window?.firstResponder === self, client?.connected == true else { return false }
         return !keyboardLent()
     }
 

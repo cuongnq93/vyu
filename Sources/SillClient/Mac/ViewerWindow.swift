@@ -237,17 +237,28 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
-        macMenus.install()
-        menu.install()
+        installMenuBar()
         capture.windowBecameKey(sessionRuns: client.connected)
         // This Mac's newest copy goes to the other Mac (StreamClient+MacClipboard).
         client.viewerBecameKey()
     }
 
     func windowDidResignKey(_ notification: Notification) {
+        removeMenuBar()
+        capture.stop()
+    }
+
+    /// The menu bar while the window is key (MacMenusBar, ViewerMenu): Sill | the other Mac's menus | Viewer |
+    /// Window, Sill's Edit out meanwhile. Also the TEST ONLY input script's `menubar`, whose window is never key.
+    func installMenuBar() {
+        macMenus.install()
+        menu.install()
+    }
+
+    /// The menu bar as it was, Sill's Edit back.
+    func removeMenuBar() {
         menu.remove()
         macMenus.remove()
-        capture.stop()
     }
 
     private func captureSwitched() {
@@ -266,8 +277,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         content.linkLine = nil
         textScale = nil
         capture.stop()
-        menu.remove()
-        macMenus.remove()
+        removeMenuBar()
         popover?.close()
         popover = nil
         popoverItem = nil
@@ -341,8 +351,9 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     }
 
     /// The popover of `item`, hung from its toolbar button, or from the top of the picture while the toolbar is
-    /// hidden (full screen). The same item's popover open already closes instead.
-    private func showPopover(_ item: ViewerToolbar.Item, from view: NSView? = nil) {
+    /// hidden (full screen). The same item's popover open already closes instead. The toolbar's and the Viewer
+    /// menu's way in, and the TEST ONLY input script's `menubar`.
+    func showPopover(_ item: ViewerToolbar.Item, from view: NSView? = nil) {
         if let open = popover {
             let same = popoverItem == item
             open.close()
@@ -350,8 +361,8 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         }
         let rootView: AnyView
         switch item {
-        case .windows: rootView = AnyView(ViewerWindowsView(client: client, done: { [weak self] in self?.popover?.close() }))
-        case .apps: rootView = AnyView(ViewerAppsView(client: client, done: { [weak self] in self?.popover?.close() }))
+        case .windows: rootView = AnyView(ViewerWindowsView(client: client, done: { [weak self] in self?.closePopover() }))
+        case .apps: rootView = AnyView(ViewerAppsView(client: client, done: { [weak self] in self?.closePopover() }))
         case .settings: rootView = AnyView(ViewerSettingsView(client: client, onCaptureChange: { [weak self] in self?.captureSwitched() }))
         default: return
         }
@@ -369,6 +380,11 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
             p.show(relativeTo: NSRect(x: content.bounds.midX - 1, y: content.bounds.maxY - 2, width: 2, height: 2),
                    of: content, preferredEdge: .minY)
         }
+    }
+
+    /// The popover open now closes, as a choice in it closes it (its delegate gives the keyboard back).
+    func closePopover() {
+        popover?.close()
     }
 
     /// The popover begins to close (by a choice in it, a click outside, Esc, its button again, the window shown

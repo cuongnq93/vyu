@@ -199,7 +199,7 @@ driver=$!
 "$T/pasteboard" write "$viewerboard" "already here"
 run_client features 40 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/features.log" \
     -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired -SillViewerPasteboard "$viewerboard" -Sill.soundMuted 1 \
-    -SillViewerInputScript '0.5 becomekey; 1 desktop; 2 aa 1.25; 3 set bitrate=25000000; 3.5 set sendAudio=1; 4 menu Probe/Set Label A; 5 gesture missionControl; 5.5 swipe 1,0; 6 copy from the viewer; 9 becomekey; 10 hold 0; 10.5 sleepwake' \
+    -SillViewerInputScript '0.5 becomekey; 1 desktop; 2 aa 1.25; 3 set bitrate=25000000; 3.5 set sendAudio=1; 4 menu Probe/Set Label A; 4.5 menubar; 5 gesture missionControl; 5.5 swipe 1,0; 6 copy from the viewer; 9 becomekey; 10 hold 0; 10.5 sleepwake' \
     -SillQuitAfter 18
 kill "$driver" 2>/dev/null; wait "$driver" 2>/dev/null
 tail -n +"$((base + 1))" "$out/host.log" > "$out/host.features.log"
@@ -216,6 +216,13 @@ expect "$hf" 'Menu from .*: menufixture › Probe › Set Label A' "the menu ite
 expect "$out/fixture.log" "PRESS 'Set Label A' in 'Probe'" "and the test app"
 if [ "$("$T/menufixture" label "$fixture" 2>/dev/null)" = "A" ]; then echo "ok: the test app's label reads A"
 else echo "FAIL: the test app's label is not A (the shell running this needs Accessibility)"; fail=1; fi
+# The menu bar the viewer installs as it becomes key (a test window never is): the test app's menus (its own
+# Edit among them) between Sill and Viewer, Sill's Edit out; then the bar as it was. The keyboard is the
+# Windows popover's while it is open, and the picture's again once its close begins.
+expect "$out/features.out" 'Viewer input script: menubar installed: Sill, menufixture, File, Edit, Probe, Viewer, Window\.' "the other Mac's menus and Viewer in the bar, Sill's Edit out"
+expect "$out/features.out" 'Viewer input script: menubar removed: Sill, Edit, Window\.' "and the bar as it was"
+expect "$out/features.out" 'menubar: the Windows popover open; keys taken, the key window aside: false\.' "no key taken under a popover"
+expect "$out/features.out" 'menubar: the popover closing; keys taken, the key window aside: true\.' "keys taken again as its close begins"
 expect "$hf" 'Gesture from .*: swipe up → Mission Control .*\(not posted: a test host\)' "the Viewer menu's Mission Control"
 expect "$hf" 'Gesture from .*: swipe left → ' "a swipe on the picture"
 expect "$hf" 'Clipboard: .* shares the clipboard\.' "the viewer shares the clipboard"

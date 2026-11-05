@@ -24,7 +24,11 @@ import StreamProtocol
 /// - `gesture ITEM`: the Viewer menu's gesture (ViewerGestures.Item: missionControl, appExpose, showDesktop,
 ///   spaceLeft, spaceRight); `swipe DX,DY`: a swipe's deltas as NSEvent gives them;
 /// - `copy TEXT`: TEXT copied on this Mac (onto the viewer's test pasteboard, MacBoard), then the window
-///   becoming key, which a test window never does; `becomekey`: the window becoming key alone.
+///   becoming key, which a test window never does; `becomekey`: the window becoming key alone;
+/// - `menubar`: the menu bar the window installs as it becomes key (the other Mac's menus, the Viewer menu),
+///   the main menu's titles logged, then removed and logged again; then the Windows popover opened by the
+///   Viewer menu's path and closed, and whether the input view would take keys (the window being key aside)
+///   while it is open and once its close begins.
 /// Runs only against a test host on this Mac: a loopback address, and no version in its window list.
 /// Sill.app always sends a version, and would post this input on this Mac. This is the iOS app's
 /// -SillInputScript rule.
@@ -38,7 +42,7 @@ enum ViewerInputScript {
         case set(String, Double)
         case menu([String])
         case gesture(ViewerGestures.Item), swipe(CGPoint)
-        case copy(String), becomekey, sleepwake
+        case copy(String), becomekey, sleepwake, menubar
     }
 
     private static var started = false
@@ -115,6 +119,7 @@ enum ViewerInputScript {
                 case "copy": step = rest.isEmpty ? nil : .copy(rest)
                 case "becomekey": step = .becomekey
                 case "sleepwake": step = .sleepwake
+                case "menubar": step = .menubar
                 default: step = nil
                 }
             }
@@ -199,6 +204,17 @@ enum ViewerInputScript {
             client.viewerBecameKey()
         case .becomekey:
             client.viewerBecameKey()
+        case .menubar:
+            // A test window is never key, so neither the install nor the popover's keyboard ever runs by itself.
+            let titles = { (NSApp.mainMenu?.items ?? []).map(\.title).joined(separator: ", ") }
+            viewer.installMenuBar()
+            ClientHost.log("Viewer input script: menubar installed: \(titles()).")
+            viewer.removeMenuBar()
+            ClientHost.log("Viewer input script: menubar removed: \(titles()).")
+            viewer.showPopover(.windows)
+            ClientHost.log("Viewer input script: menubar: the Windows popover open; keys taken, the key window aside: \(v.takesKeysWhenKey).")
+            viewer.closePopover()
+            ClientHost.log("Viewer input script: menubar: the popover closing; keys taken, the key window aside: \(v.takesKeysWhenKey).")
         case .sleepwake:
             // Posted on NSWorkspace's center inside this process alone; each flag is read a turn after its
             // notification, when the main-queue observers have run.

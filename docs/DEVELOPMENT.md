@@ -1639,7 +1639,7 @@ this Mac's loopback:
   points, refused unless the host is on loopback and gives no version: `move X,Y`, `click X,Y`, `rclick X,Y`,
   `key CODE`, `hold CODE`, `cmd CODE`, `scroll DY`, `wheel LINES`, `tagged CODE`, `resign`, `bardrag`,
   `disconnect`, `desktop`, `aa SCALE|off`, `set KEY=VALUE`, `menu TITLE/TITLE`, `gesture ITEM`, `swipe DX,DY`,
-  `copy TEXT`, `becomekey`, `sleepwake` (ViewerInputScript.swift says what each does).
+  `copy TEXT`, `becomekey`, `sleepwake`, `menubar` (ViewerInputScript.swift says what each does).
 
 `Scripts/mac-viewer/loopback.sh` runs all of it against `SillHost --synthetic --pairing` with five client runs
 (pair, again, self, sheet, features) and checks every line the host and the client print. Run it alone, with
