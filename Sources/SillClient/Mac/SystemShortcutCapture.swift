@@ -2,9 +2,11 @@ import AppKit
 import CoreGraphics
 
 /// Capture System Shortcuts (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md §6; off
-/// unless the person turns it on, `Sill.captureSystemShortcuts`): while the viewer's window is key, an event
-/// tap at the head of this login session's events takes every key before macOS acts on it, so ⌘Tab, ⌘Space,
-/// ⌃Space, Mission Control, Launchpad and ⌃ with an arrow reach the other Mac instead of this one.
+/// unless the person turns it on, `Sill.captureSystemShortcuts`): while the viewer's window is key and its
+/// session runs, an event tap at the head of this login session's events takes every key before macOS acts on
+/// it, so ⌘Tab, ⌘Space, ⌃Space, Mission Control, Launchpad and ⌃ with an arrow reach the other Mac instead of
+/// this one. While the session is gone (a reconnect can take minutes) there is nowhere for them to go, and
+/// they stay this Mac's (ViewerWindowController.sessionGone, `resume`).
 /// - ⌃⌥⌘ held together lets go until the window is key again.
 /// - What this Mac's own host posts (its tag) passes untouched.
 /// - It needs Accessibility, which Sill.app holds for its host; without it nothing is taken and one line
@@ -32,9 +34,16 @@ final class SystemShortcutCapture: @unchecked Sendable {
     private var letGo = false
     private var refusalSaid = false
 
-    /// The window became key, or the switch came on while it is.
-    func windowBecameKey() {
+    /// The window became key, or the switch came on while it is: ⌃⌥⌘'s let-go ends, and the tap starts if
+    /// a session runs (`sessionRuns`); with none, `resume` starts it once one does.
+    func windowBecameKey(sessionRuns: Bool) {
         letGo = false
+        if sessionRuns { start() }
+    }
+
+    /// A session came while the window is key (ViewerWindowController.sessionStarted): the tap again, unless
+    /// the switch is off or ⌃⌥⌘ let go since the window became key.
+    func resume() {
         start()
     }
 
@@ -59,7 +68,7 @@ final class SystemShortcutCapture: @unchecked Sendable {
         ClientHost.log("Viewer: capturing system shortcuts; ⌃⌥⌘ lets go.")
     }
 
-    /// The window lost the keyboard, or the switch went off.
+    /// The window lost the keyboard, the switch went off, or the session went.
     func stop() {
         guard let tap else { return }
         CGEvent.tapEnable(tap: tap, enable: false)

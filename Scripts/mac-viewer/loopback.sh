@@ -78,6 +78,8 @@ count "$out/host.log" 'Test input: key 0 up' 2 "A up twice, the second by the ke
 expect "$out/host.log" 'Test input: key 13 down \(command\)' "⌘W reaches the other Mac"
 expect "$out/host.log" 'Test input: scroll' "the scrolls"
 absent "$out/host.log" 'Test input: key 11 ' "a tagged key never goes"
+# The switch is off in the test's own domain and its window is never key: no event tap, ever.
+absent "$out/pair.out" 'capturing system shortcuts' "no system shortcuts captured"
 if [ "$(stat -f %Lp "$T/device/device-key" 2>/dev/null)" = 600 ]; then echo "ok: the key file is 0600"
 else echo "FAIL: the key file is missing or not 0600"; fail=1; fi
 

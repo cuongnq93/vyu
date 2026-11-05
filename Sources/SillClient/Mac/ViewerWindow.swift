@@ -74,15 +74,20 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
 
     /// The session is in (its first window list), and the window open (MacViewer opens it first, with `show`,
     /// or `showQuietly` in a test run; a minimized one stays in the Dock): no line over it, and its viewport goes.
+    /// Capture System Shortcuts comes back if the window is key and the switch on (`sessionGone` stopped it).
     func sessionStarted() {
         content.status = nil
         updateTitle()
         sendViewport()
+        if window.isKeyWindow, SystemShortcutCapture.isOn { capture.resume() }
     }
 
-    /// The session is gone and a reconnect runs: the line says so over the black picture, and the input view
-    /// forgets what it held down, so the next session starts with nothing held.
+    /// The session is gone and a reconnect runs: the line says so over the black picture, the input view
+    /// forgets what it held down, so the next session starts with nothing held, and Capture System Shortcuts
+    /// stops: with nowhere to send them, ⌘Tab and the rest stay this Mac's while the reconnect runs, which can
+    /// be minutes with the window still key.
     func sessionGone(_ status: String) {
+        capture.stop()
         content.input.releaseAll()
         content.status = status
     }
@@ -113,7 +118,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         menu.install()
-        capture.windowBecameKey()
+        capture.windowBecameKey(sessionRuns: client.connected)
     }
 
     func windowDidResignKey(_ notification: Notification) {
@@ -122,7 +127,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
     }
 
     private func captureSwitched() {
-        if SystemShortcutCapture.isOn, window.isKeyWindow { capture.windowBecameKey() } else { capture.stop() }
+        if SystemShortcutCapture.isOn, window.isKeyWindow { capture.windowBecameKey(sessionRuns: client.connected) } else { capture.stop() }
     }
 
     func windowWillClose(_ notification: Notification) {
