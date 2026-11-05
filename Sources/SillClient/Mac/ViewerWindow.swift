@@ -136,6 +136,9 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     }
 
     func show() {
+        popover = nil
+        popoverItem = nil
+        menusTracking.removeAll()
         isOpen = true
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(content.input)
@@ -187,6 +190,9 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         capture.stop()
         menu.remove()
         popover?.close()
+        popover = nil
+        popoverItem = nil
+        menusTracking.removeAll()
         isOpen = false
         if !closingQuietly { onClosedByPerson?() }
         onClosed?()
@@ -257,7 +263,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         content.input.releaseAll()
         popover = p
         popoverItem = item
-        if let anchor = view ?? toolbar.view(of: item) {
+        if let anchor = (view?.window != nil ? view : nil) ?? toolbar.view(of: item) {
             p.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
         } else {
             p.show(relativeTo: NSRect(x: content.bounds.midX - 1, y: content.bounds.maxY - 2, width: 2, height: 2),
@@ -270,7 +276,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         guard let closed = notification.object as? NSPopover, closed === popover else { return }
         popover = nil
         popoverItem = nil
-        window.makeFirstResponder(content.input)
+        if isOpen { window.makeFirstResponder(content.input) }
     }
 
     // MARK: Text Size
