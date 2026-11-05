@@ -27,7 +27,9 @@ if CommandLine.arguments.contains("--virtual-display-selftest") {
     VirtualDisplaySelfTest.run()
 }
 
-let app = NSApplication.shared
+// Sill's own NSApplication (its Quit ends a sheet first): the first call to `shared` makes the instance, of
+// the class it is called on.
+let app = SillApplication.shared
 // The bundle says LSUIElement; the bare .build/release/SillMenuBar has no Info.plist to say it.
 app.setActivationPolicy(.accessory)
 // NSApplication.delegate is weak: a global keeps the delegate alive for the process.
