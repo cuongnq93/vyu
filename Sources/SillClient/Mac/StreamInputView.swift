@@ -7,7 +7,9 @@ import StreamProtocol
 /// - The pointer counts only on the picture; a drag, a release and a scroll are held to its edge.
 /// - Keys go through a local monitor while this view has the key window's keyboard, so ⌘Q, ⌘W, ⌘H, ⌘M and the
 ///   rest reach the other Mac before Sill's menus see them, and so do their ups, which AppKit never hands a
-///   view while ⌘ is down. A key pressed with ⌃⌥⌘ stays Sill's (KeyForwarding.isSillChord).
+///   view while ⌘ is down. A key pressed with ⌃⌥⌘ stays Sill's (KeyForwarding.isSillChord). A key's up goes
+///   where its down went, whatever the flags when it is let go, so no key sticks on the other Mac and none
+///   comes up there that never went down (`sendKey`).
 /// - What this Mac's own host posted here for one of its devices (its tag) is never sent on.
 /// - Everything held comes up when the window or Sill loses the keyboard, and when the session ends.
 /// The entry points with plain numbers (`pointer`, `key`, `modifier`, `scroll`) are also the system
@@ -80,32 +82,48 @@ final class StreamInputView: NSView {
         keyMonitor = nil
     }
 
-    /// Whether a key event goes to the other Mac, and AppKit never sees it.
+    /// Whether a key event goes to the other Mac, and AppKit never sees it. The chord rule is the press's: a key
+    /// pressed with ⌃⌥⌘ is AppKit's (Sill's menus), and so is its up (`key`), with or without the chord then.
     private func take(_ event: NSEvent) -> Bool {
         guard let window, event.window === window, window.isKeyWindow, window.firstResponder === self else { return false }
         let flags = event.modifierFlags.rawValue
-        if event.type != .flagsChanged, KeyForwarding.isSillChord(flags) { return false }
         let tagged = isTagged(event)
         switch event.type {
-        case .keyDown: key(code: event.keyCode, down: true, flags: flags, isRepeat: event.isARepeat, tagged: tagged)
-        case .keyUp: key(code: event.keyCode, down: false, flags: flags, isRepeat: false, tagged: tagged)
-        default: modifier(code: event.keyCode, flags: flags, tagged: tagged)
+        case .keyDown:
+            if KeyForwarding.isSillChord(flags) { return false }
+            return key(code: event.keyCode, down: true, flags: flags, isRepeat: event.isARepeat, tagged: tagged)
+        case .keyUp:
+            return key(code: event.keyCode, down: false, flags: flags, isRepeat: false, tagged: tagged)
+        default:
+            return modifier(code: event.keyCode, flags: flags, tagged: tagged)
         }
+    }
+
+    /// A key's down or up (NSEvent.keyCode and the flags' raw value). False only for an up whose down this view
+    /// never sent (`sendKey`), which goes back to AppKit: AppKit had that down when it was pressed with Sill's
+    /// chord or before the window became key.
+    @discardableResult
+    func key(code: UInt16, down: Bool, flags: UInt, isRepeat: Bool, tagged: Bool) -> Bool {
+        guard !tagged, let client else { return true }
+        guard let e = KeyForwarding.key(keyCode: code, down: down, flags: flags, isRepeat: isRepeat, hostKeyRepeat: client.hostKeyRepeat)
+        else { return down }
+        return sendKey(e)
+    }
+
+    /// A modifier key's own press or release. False only for a release whose press this view never sent.
+    @discardableResult
+    func modifier(code: UInt16, flags: UInt, tagged: Bool) -> Bool {
+        guard !tagged, let e = KeyForwarding.flagsChanged(keyCode: code, flags: flags) else { return true }
+        return sendKey(e)
+    }
+
+    /// A key's event to the other Mac, unless it is an up whose down this view never sent (HeldInput): a key
+    /// pressed with Sill's chord, or one held when the window became key. That up goes nowhere (false): the
+    /// other Mac never had the key down. An up whose down went out always goes, whatever the flags now.
+    private func sendKey(_ e: InputEvent) -> Bool {
+        if case .key(hidUsage: let usage, down: false, modifiers: _) = e, !held.keys.contains(usage) { return false }
+        send(e)
         return true
-    }
-
-    /// A key's down or up (NSEvent.keyCode and the flags' raw value).
-    func key(code: UInt16, down: Bool, flags: UInt, isRepeat: Bool, tagged: Bool) {
-        guard !tagged, let client,
-              let e = KeyForwarding.key(keyCode: code, down: down, flags: flags, isRepeat: isRepeat, hostKeyRepeat: client.hostKeyRepeat)
-        else { return }
-        send(e)
-    }
-
-    /// A modifier key's own press or release.
-    func modifier(code: UInt16, flags: UInt, tagged: Bool) {
-        guard !tagged, let e = KeyForwarding.flagsChanged(keyCode: code, flags: flags) else { return }
-        send(e)
     }
 
     // MARK: The pointer
