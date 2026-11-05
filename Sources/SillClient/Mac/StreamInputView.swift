@@ -19,7 +19,7 @@ final class StreamInputView: NSView {
     weak var display: HEVCDisplayView?
     /// The other Mac's cursor: this Mac's own takes its shape over the picture (kind 14).
     var cursorShape: StreamClient.CursorShape? {
-        didSet { cursor = cursorShape.map { NSCursor(image: $0.image, hotSpot: $0.hotspot) } }
+        didSet { cursor = cursorShape.map { ViewerCursor.make(image: $0.image, hotspot: $0.hotspot, size: $0.size) } }
     }
     private var cursor: NSCursor?
     private var held = HeldInput()

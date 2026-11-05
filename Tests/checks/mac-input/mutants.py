@@ -1,10 +1,13 @@
-"""mac-input mutants: each changes Sources/SillClient/Mac/MacInputMapping.swift in one place, must
+"""mac-input mutants: each changes Sources/SillClient/Mac/MacInputMapping.swift (or ViewerCursor.swift) in one place, must
 compile and make Tests/checks/mac-input/main.swift fail. usage: mutants.py ROOT"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import module
 F = "Sources/SillClient/Mac/MacInputMapping.swift"
+C = "Sources/SillClient/Mac/ViewerCursor.swift"
 M = [
+    ("the cursor at the PNG's pixels", C, "        sized.size = size", ""),
+    ("the shape's own image resized", C, "let sized = image.copy() as! NSImage", "let sized = image"),
     ("aspect fill instead of fit", F, "let scale = min(bounds.width / video.width, bounds.height / video.height)",
      "let scale = max(bounds.width / video.width, bounds.height / video.height)"),
     ("the bars count as picture", F, "guard x >= 0, x < 1, y >= 0, y < 1 else { return nil }", "guard x < 1, y < 1 else { return nil }"),

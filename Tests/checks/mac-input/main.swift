@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 // mac-input: MacInputMapping (Sources/SillClient/Mac), compiled as one module with StreamProtocol.
@@ -123,6 +124,20 @@ check(KeyForwarding.isSillChord(0x1E_0100), "⌃⌥⌘ with ⇧ too")
 check(!KeyForwarding.isSillChord(0x18_0000), "⌥⌘ alone")
 check(!KeyForwarding.isSillChord(0x14_0000), "⌃⌘ alone")
 check(!KeyForwarding.isSillChord(0x0C_0000), "⌃⌥ alone")
+
+// The other Mac's cursor as this Mac's (ViewerCursor): kind 14's PNG is 2×, and NSImage(data:) sizes a PNG
+// by its pixels, so a 28×40 pt arrow arrives 56×80. The cursor takes the blob's points, hotspot as sent.
+let arrowRep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 56, pixelsHigh: 80, bitsPerSample: 8,
+                                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                bytesPerRow: 0, bitsPerPixel: 0)!
+let arrowPNG = NSImage(data: arrowRep.representation(using: .png, properties: [:])!)!
+check(arrowPNG.size == CGSize(width: 56, height: 80), "the PNG read at its pixels: \(arrowPNG.size)")
+let arrow = ViewerCursor.make(image: arrowPNG, hotspot: CGPoint(x: 5, y: 5), size: CGSize(width: 28, height: 40))
+check(arrow.image.size == CGSize(width: 28, height: 40), "the cursor at its own size: \(arrow.image.size)")
+check(arrow.hotSpot == CGPoint(x: 5, y: 5), "the hotspot as sent: \(arrow.hotSpot)")
+check(arrowPNG.size == CGSize(width: 56, height: 80), "the shape's image left as it is (the sprite's): \(arrowPNG.size)")
+let unsized = ViewerCursor.make(image: arrowPNG, hotspot: .zero, size: .zero)
+check(unsized.image.size == CGSize(width: 56, height: 80), "no size sent: the PNG's, never nothing: \(unsized.image.size)")
 
 print("mac-input: \(checks - failures) of \(checks) checks passed")
 exit(failures == 0 ? 0 : 1)
