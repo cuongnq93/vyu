@@ -53,10 +53,11 @@ struct MenuEntry: Equatable {
 }
 
 /// The status menu's item for Sill.app as a client (MacViewer): Connect to Another Mac…, or the Mac this
-/// Mac is viewing.
+/// Mac is viewing; none in Sill.app run with `--synthetic` (AppModel.viewerOffered).
 enum ViewerMenuItem: Equatable {
     case connect
     case viewing(String)
+    case notOffered
 }
 
 /// Launch at login as the menu shows it.
@@ -97,17 +98,21 @@ enum MenuBuilder {
         }
         menu.append(.separator)
 
-        // Another Mac running Sill, viewed here (MacViewer; the viewer spec's §5).
+        // Another Mac running Sill, viewed here (MacViewer; the viewer spec's §5), in a group of its own; where
+        // the viewer is not offered, neither the item nor its separator.
         switch viewer {
         case .connect:
             menu.append(MenuEntry(kind: .item, title: "Connect to Another Mac…", action: .connectToMac))
+            menu.append(.separator)
         case .viewing(let name):
             menu.append(MenuEntry(kind: .item, title: "Viewing \(name)", children: [
                 MenuEntry(kind: .item, title: "Show", action: .showViewer),
                 MenuEntry(kind: .item, title: "Disconnect", action: .disconnectViewer),
             ]))
+            menu.append(.separator)
+        case .notOffered:
+            break
         }
-        menu.append(.separator)
 
         menu.append(MenuEntry(kind: .item, title: "Virtual Display", subtitle: p.virtualDisplayNote,
                               checked: config.virtualDisplay, action: .setVirtualDisplay(!config.virtualDisplay)))
@@ -340,7 +345,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         case .showPairing: model.pairDevice()
         case .showPairingRequest(let name, let showing): model.showPairingRequest(name: name, showing: showing)
         case .openUpdate(let url): NSWorkspace.shared.open(url)   // the browser; no modal loop
-        case .connectToMac: MacViewer.shared.showConnectWindow()
+        case .connectToMac: MacViewer.shared.showConnectWindow(activate: true)
         case .showViewer: MacViewer.shared.showViewer()
         case .disconnectViewer: MacViewer.shared.disconnect()
         case .quit: NSApp.terminate(nil)

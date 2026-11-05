@@ -20,6 +20,11 @@ package struct ClientHostFacts {
     /// Where the device key lives (IdentityStorePlan.deviceKey). Memory until SillMenuBar says: by
     /// default nothing reaches a keychain.
     package var deviceKeyStore = DeviceKeyStore.memory
+    /// Whether this run offers the viewer at all. Not in Sill.app run with `--synthetic` (AppModel.viewerOffered):
+    /// its device key lives in memory for the run (IdentityStorePlan.deviceKey), while its saved Macs are the
+    /// real ones in Sill's defaults, which the first client's `startRemote` would clear as Macs paired with
+    /// another key. MacViewer then never makes a client.
+    package var viewerOffered = true
     /// The bare SillMenuBar binary: the viewer's own TEST ONLY hooks run (MacViewer.startFromLaunchArguments,
     /// ViewerInputScript), never in Sill.app.
     package var testHooks = false

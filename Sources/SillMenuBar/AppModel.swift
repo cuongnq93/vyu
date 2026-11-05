@@ -170,6 +170,7 @@ final class AppModel {
     private func configureViewer() {
         ClientHost.facts.log = { line in print(line) }
         ClientHost.facts.testHooks = !Self.bundled
+        ClientHost.facts.viewerOffered = viewerOffered
         let dir = ProcessInfo.processInfo.environment["SILL_TEST_DEVICE_DIR"].flatMap { $0.isEmpty ? nil : $0 }
         let choice = IdentityStorePlan.deviceKey(bundled: Self.bundled, synthetic: synthetic,
                                                  entitledAccessGroup: Self.entitledKeychainAccessGroup(), testDeviceDir: dir)
@@ -183,8 +184,16 @@ final class AppModel {
         }
     }
 
-    /// The status menu's viewer item, from MacViewer's state.
+    /// Whether this run offers the viewer: not Sill.app run with `--synthetic`, whose device key is memory's
+    /// for the run (IdentityStorePlan.deviceKey) while its saved Macs are the real ones in Sill's defaults:
+    /// the client's first start would clear them, and the next normal launch, with the keychain key, would
+    /// have none (ClientHostFacts.viewerOffered). The bare binary keeps it, `--synthetic` or not: its domain
+    /// and its key are a test's.
+    var viewerOffered: Bool { !(Self.bundled && synthetic) }
+
+    /// The status menu's viewer item, from MacViewer's state; none where the viewer is not offered.
     var viewerMenuItem: ViewerMenuItem {
+        guard viewerOffered else { return .notOffered }
         switch MacViewer.shared.state {
         case .idle: return .connect
         case .viewing(let name): return .viewing(name)
