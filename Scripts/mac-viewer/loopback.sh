@@ -75,15 +75,9 @@ cleanup() {
 trap cleanup EXIT
 defaults delete SillMenuBar > /dev/null 2>&1 || true
 
-# The menus' test app: the host's test pattern has its menus. It never takes the front and leaves by itself
-# after 120 s, past the last run.
-"$T/menufixture" serve "$out/fixture.log" 120 &
-fixture=$!
-sleep 0.5
-
 # The host: pairing required at its TLS home door; an ask from this Mac itself is judged as any other.
 env "${test_env[@]}" SILL_TEST_REMOTE_DIR="$T/host" SILL_TEST_INPUT_LOG=1 SILL_TEST_POINTER_PATH="$T/path" \
-    SILL_TEST_ASK_FROM_THIS_MAC=1 SILL_TEST_MENU_PID="$fixture" \
+    SILL_TEST_ASK_FROM_THIS_MAC=1 \
     "$bin/SillHost" --synthetic --pairing > "$out/host.log" 2>&1 &
 host=$!
 port=""; code=""
@@ -157,8 +151,25 @@ count "$out/host.log" 'Pairing: .* asked; code' 2 "the sheet run asked"
 expect "$out/sheet.out" "Viewer: Quit: the connect window's sheet ended; the pairing is cancelled\." "Quit ended the sheet first"
 
 # 5. features: the saved Mac again, driven through the viewer's own code by the input script; the host's lines
-# of this run alone in host.features.log.
+# of this run alone in host.features.log. The menus' test app starts only now (it leaves by itself after at most
+# 120 s, which the runs before this one could use up), so the host is started again beside it: it takes the
+# test app's pid when it starts. Its identity and trust list are in $T/host, so the saved device is still paired.
+"$T/menufixture" serve "$out/fixture.log" 120 &
+fixture=$!
+sleep 0.5
+kill -TERM "$host" 2>/dev/null; wait "$host" 2>/dev/null || true
 base="$(wc -l < "$out/host.log")"
+env "${test_env[@]}" SILL_TEST_REMOTE_DIR="$T/host" SILL_TEST_INPUT_LOG=1 SILL_TEST_POINTER_PATH="$T/path" \
+    SILL_TEST_ASK_FROM_THIS_MAC=1 SILL_TEST_MENU_PID="$fixture" \
+    "$bin/SillHost" --synthetic --pairing >> "$out/host.log" 2>&1 &
+host=$!
+port=""
+for _ in $(seq 1 150); do
+    port="$(lsof -nP -a -p "$host" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { sub(/.*:/, "", $9); print $9; exit }' || true)"
+    [ -n "$port" ] && break
+    sleep 0.1
+done
+[ -n "$port" ] || { echo "loopback: the host did not come back (see $out/host.log)" >&2; exit 1; }
 run_client features 40 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/features.log" \
     -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired \
     -SillViewerInputScript '1 desktop; 2 aa 1.25; 3 set bitrate=25000000; 4 menu Probe/Set Label A' \

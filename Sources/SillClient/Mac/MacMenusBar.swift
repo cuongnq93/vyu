@@ -35,6 +35,7 @@ final class MacMenusBar: NSObject {
     /// The window became key: the Mac's menus after Sill's own, Sill's Edit out.
     func install() {
         guard !installed, let main = NSApp.mainMenu else { return }
+        if rebuildDue { rebuild() }  // not yet installed: builds the items, inserts nothing
         installed = true
         if let i = main.items.firstIndex(where: { $0.submenu?.title == "Edit" && !items.contains($0) }) {
             edit = (main.items[i], i)
@@ -47,6 +48,8 @@ final class MacMenusBar: NSObject {
     func remove() {
         guard installed, let main = NSApp.mainMenu else { return }
         installed = false
+        // A menu open as the window resigns key may never say it closed: start fresh at the next install.
+        open = 0
         for item in items where main.index(of: item) >= 0 { main.removeItem(item) }
         if let edit {
             main.insertItem(edit.item, at: min(edit.index, main.numberOfItems))
@@ -98,7 +101,14 @@ final class MacMenusBar: NSObject {
     fileprivate func menuOpened() { open += 1 }
     fileprivate func menuClosed() {
         open = max(0, open - 1)
-        if open == 0, rebuildDue { rebuild() }
+        // One turn later: AppKit sends menuDidClose before the chosen item's action, and a rebuild now would free
+        // the loader that is the item's (weak) target, losing the press.
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.open == 0, self.rebuildDue else { return }
+                self.rebuild()
+            }
+        }
     }
 }
 
