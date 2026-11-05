@@ -15,6 +15,11 @@ package struct ClientHostFacts {
     /// The name this host is listed under on the network now (HostStatus's `.advertising`), read each time
     /// the rows are drawn: a rename, or Bonjour's "(2)", can come while Sill runs. Its row is not offered.
     package var serviceName: @MainActor () -> String? = { nil }
+    /// Whether the viewer shares this Mac's own clipboard (`NSPasteboard.general`). Only Sill.app's own run sets
+    /// it (AppModel.configureViewer); by default a client, whenever it is made and in whatever run, has a named
+    /// test pasteboard (MacBoard, plan 3's ruling R7), so the person's clipboard is never the one a test reads
+    /// or writes, whatever order the facts are set in.
+    package var realPasteboard = false
     /// Whether macOS lets Sill read the pasteboard without asking (MacClipboard.access).
     package var pasteboardAccess: () -> ClipboardPolicy.MacAccess = { .notAsked }
     /// The Settings popover's "Allow in System Settings…" (PermissionsModel.allowClipboard: macOS asked once about

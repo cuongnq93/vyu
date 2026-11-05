@@ -173,6 +173,7 @@ final class AppModel {
         // The clipboard's access and its Settings button need no coordinator, and only Sill.app's own run may
         // reach this Mac's real clipboard (R7): the bare binary keeps the defaults, and its board is a test board.
         if Self.bundled {
+            ClientHost.facts.realPasteboard = true
             ClientHost.facts.pasteboardAccess = { MacClipboard.access() }
             ClientHost.facts.allowPasteboard = { [weak self] in self?.permissions.allowClipboard() }
         }

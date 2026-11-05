@@ -19,11 +19,12 @@ struct ClipboardReceipt: Equatable {
     var late = false
 }
 
-/// The pasteboard the viewer shares (plan 3's ruling R7): this Mac's clipboard (`NSPasteboard.general`) in
-/// Sill.app; in the bare SillMenuBar binary (ClientHost.facts.testHooks, the loopback test) a named test
-/// pasteboard, `-SillViewerPasteboard NAME` (a name under me.saffer.sill.test.), by default
-/// me.saffer.sill.test.viewer, so no test ever reads or writes the person's clipboard, nor asks macOS's paste
-/// privacy about it. Main thread.
+/// The pasteboard the viewer shares (plan 3's ruling R7): this Mac's clipboard (`NSPasteboard.general`) only
+/// where Sill.app's own run says so (ClientHost.facts.realPasteboard); anywhere else, the bare SillMenuBar
+/// binary and the loopback test among them, a named test pasteboard, `-SillViewerPasteboard NAME` (a name under
+/// me.saffer.sill.test.), by default me.saffer.sill.test.viewer, so no test ever reads or writes the person's
+/// clipboard, nor asks macOS's paste privacy about it. The safe board is the default: a client made before
+/// SillMenuBar set the facts would get a test board, never the person's. Main thread.
 final class MacBoard {
     static let shared = MacBoard()
     static let testPrefix = "me.saffer.sill.test."
@@ -37,14 +38,14 @@ final class MacBoard {
     static let readQueue = DispatchQueue(label: "sill.viewer.clipboard.board", qos: .userInitiated)
 
     private init() {
-        if ClientHost.facts.testHooks {
+        if ClientHost.facts.realPasteboard {
+            board = .general
+            isTest = false
+        } else {
             let asked = UserDefaults.standard.string(forKey: "SillViewerPasteboard") ?? ""
             let name = asked.hasPrefix(Self.testPrefix) ? asked : Self.testPrefix + "viewer"
             board = NSPasteboard(name: NSPasteboard.Name(name))
             isTest = true
-        } else {
-            board = .general
-            isTest = false
         }
     }
 
