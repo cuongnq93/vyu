@@ -1622,9 +1622,14 @@ keychain).
 The bare binary only (`.build/debug/SillMenuBar`, a debug build; Sill.app takes none), against a test host on
 this Mac's loopback:
 
-- `-SillConnect host:port` dials as the iOS app's does; `-SillHomeDoor paired|open|plain` says what the address
-  is (`paired`: the saved Mac pinned, else an ask), `-SillHomeCode <digits>` types the host's code when it
-  shows one; `-SillViewerSelfConnect 1` dials this Mac's own host, which must end "This is this Mac.".
+- `-SillConnect host:port` dials as the iOS app's does (the same code, StreamClient.connectFromLaunchArgument).
+  An address has no TXT record, so `-SillHomeDoor` says what it is, and the Mac client takes all three values:
+  `paired` a door that asks devices to pair (the one saved Mac, pinned, when exactly one is saved; else an
+  ask, and `-SillHomeCode <digits>` types the host's code when it shows one: the pair, again, sheet and
+  features runs); `open` an open door (that saved Mac, else any key: the self run, against its own host with
+  `-requirePairing NO`); `plain`, the default without it, a plain door with no TLS, which only `SillHost`
+  without `--pairing` has (no run of loopback.sh dials one). `-SillViewerSelfConnect 1` dials this Mac's own
+  host, which must end "This is this Mac.".
 - `-SillViewerNoBrowse 1`: no Bonjour (no Local Network prompt, no real Mac listed).
 - `SILL_TEST_DEVICE_DIR=<dir>`: the device key in that folder (0600 in a 0700 folder), never a keychain.
 - `-SillViewerPasteboard <name>`: the client's clipboard, a pasteboard under `me.saffer.sill.test.` (default
@@ -1650,7 +1655,9 @@ both Macs, at home and through Tailscale:
    with a pasted link, Forget. Quit with the code sheet open (⌘Q, the status menu's Quit, Settings' Quit Sill):
    Sill quits; log out with it open.
 2. The connect window: its size, the rows' words, this Mac's own row hidden, Stop during a dial and during a
-   reconnect, a Mac whose Sill is too old (Update Sill) after a session ends: the viewer closes.
+   reconnect. An Update Sill row ends the session: streaming from the other Mac, quit its Sill and open one too
+   old for this one (Sill for Mac 0.3.1 or earlier); the viewer closes, and the connect window shows the reason
+   ("‹Mac› runs an older Sill. Update Sill on the Mac to connect.").
 3. The viewer: the title follows what streams; "Viewing ‹Mac›" in the status menu has the Mac's own name, also
    over a plain door; resize, full screen (the toolbar hides and comes back at the top edge), minimize, ⌘H;
    another display, Low Power Mode on a laptop (the stream's rate follows).
@@ -1671,7 +1678,11 @@ both Macs, at home and through Tailscale:
    reconnect stops it and it comes back.
 10. The menu bar: the other app's menus after Sill's, Edit gone and back; a menu shows Loading…, then its rows
     with shortcuts at the right, marks, disabled rows, submenus; a choice works (TextEdit, Format › Font › Bold);
-    another app in front there rebuilds them; VoiceOver.
+    another app in front there rebuilds them; VoiceOver. AppKit's own items: the other app's menus titled View,
+    Window and Help sit in Sill's main menu, where AppKit may add Enter Full Screen, Show Toolbar, the window
+    list or the Help search field. Check that no such item shows twice (the other app's Window menu sits beside
+    Sill's own, both titled Window), and that a menu showing Loading… is not fought by them (its rows replace
+    Loading… and stay).
 11. The Viewer menu: Windows…, Apps…, Desktop, Text Size's ticks; Mission Control, App Exposé, Show Desktop and
     the Spaces on the other Mac, disabled against a Sill without gestures; a three-finger swipe where Trackpad
     settings give it to apps.
