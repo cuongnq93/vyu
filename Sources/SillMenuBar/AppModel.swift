@@ -118,6 +118,14 @@ final class AppModel {
                                               hostVersion: SillVersion(Self.version) != nil ? Self.version : nil)
                 c.keepRunningOnListenerFailure()
                 coordinator = c
+                // What Sill.app's client needs of this host (ClientHostFacts, the viewer spec's §4.6).
+                ClientHost.facts.postedEventTag = PostedEvents.tag
+                ClientHost.facts.launchID = c.launchID
+                ClientHost.facts.serviceName = { [weak c] in
+                    if case .advertising(let name)? = c?.status.snapshot.network { return name }
+                    return nil
+                }
+                ClientHost.facts.pasteboardAccess = { MacClipboard.access() }
                 // One path from the controls to the host, synchronous: the host's target equals
                 // settings.config at every main-actor turn, so a device's change and a menu click
                 // never undo each other.
@@ -136,6 +144,9 @@ final class AppModel {
                 remote.setAddressName(settings.remoteAddressName)
                 settings.onAddressNameChange = { [settings, weak remote] in remote?.setAddressName(settings.remoteAddressName) }
                 await c.start(preselect: nil, promptForPermissions: false)
+                #if DEBUG
+                if !Self.bundled { startViewerTestHooks() }
+                #endif
                 Stats.shared.startPrinting()
                 print("Sill \(Self.version) (\(Self.build)) running from \(Bundle.main.bundlePath); log file \(HostLog.shared.fileURL?.path ?? "none")")
                 // Off by default, and worth seeing in a log someone sends (issue #108).
@@ -171,6 +182,30 @@ final class AppModel {
             print("SILL_TEST_DEVICE_DIR ignored: only the bare binary with --synthetic takes it.")
         }
     }
+
+    /// The status menu's viewer item, from MacViewer's state.
+    var viewerMenuItem: ViewerMenuItem {
+        switch MacViewer.shared.state {
+        case .idle: return .connect
+        case .viewing(let name): return .viewing(name)
+        }
+    }
+
+    #if DEBUG
+    /// TEST ONLY (the bare binary): the viewer's launch arguments (MacViewer.startFromLaunchArguments), once
+    /// this host listens, whose port the self-connection test dials. Up to 5 s.
+    private func startViewerTestHooks(tries: Int = 25) {
+        if case .notAdvertised(let port)? = coordinator?.status.snapshot.network {
+            MacViewer.shared.startFromLaunchArguments(ownPort: port)
+        } else if tries > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                MainActor.assumeIsolated { self?.startViewerTestHooks(tries: tries - 1) }
+            }
+        } else {
+            MacViewer.shared.startFromLaunchArguments(ownPort: nil)
+        }
+    }
+    #endif
 
     // MARK: Updates
 

@@ -1,0 +1,89 @@
+#!/bin/bash
+# TEST ONLY (docs/superpowers/plans/2026-11-05-mac-viewer-2-session.md): Sill.app's client against a synthetic
+# host on this Mac's loopback. Nothing reaches this Mac's screen, keyboard, clipboard or hardware encoder, and
+# Sill.app is never touched:
+# - both processes are test hosts (`--synthetic`, loopback only, the software encoder, no router);
+# - the host posts nothing (it prints what it would post);
+# - the client is the bare debug SillMenuBar binary: its own defaults domain SillMenuBar (deleted at the
+#   end), its device key in a test folder (never a keychain), and it never browses.
+# Runs:
+#   1. pair: the client asks, the host's code (from its stdout) pairs it, a session streams, Quit ends it;
+#   2. again: a relaunch connects to the saved Mac with the key from the test folder, with no ask;
+#   3. self: the client dials its own host and is refused with "This is this Mac.".
+#   Scripts/mac-viewer/loopback.sh    exit 0 when every expectation holds; logs in .build/mac-viewer/loopback/
+set -uo pipefail
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+out="$root/.build/mac-viewer/loopback"
+T="$out/t"
+rm -rf "$out"; mkdir -p "$T"; chmod 700 "$T"
+cd "$root"
+{ swift build --product SillHost && swift build --product SillMenuBar; } > "$out/build.log" 2>&1 \
+    || { echo "loopback: the build failed (see $out/build.log)" >&2; exit 1; }
+bin="$(swift build --show-bin-path)"
+printf '0 756 474\n' > "$T/path"
+test_env=(SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1)
+fail=0
+expect() {   # file, extended regex, what
+    if grep -qE -- "$2" "$1"; then echo "ok: $3"; else echo "FAIL: $3 (no /$2/ in ${1##*/})"; fail=1; fi
+}
+absent() {   # file, extended regex, what
+    if grep -qE -- "$2" "$1"; then echo "FAIL: $3 (/$2/ in ${1##*/})"; fail=1; else echo "ok: $3"; fi
+}
+count() {    # file, extended regex, expected count, what
+    local n; n="$(grep -cE -- "$2" "$1" || true)"
+    if [ "$n" = "$3" ]; then echo "ok: $4 ($n)"; else echo "FAIL: $4: $n, not $3"; fail=1; fi
+}
+host=""
+cleanup() {
+    if [ -n "$host" ]; then kill -TERM "$host" 2>/dev/null; wait "$host" 2>/dev/null; fi
+    defaults delete SillMenuBar > /dev/null 2>&1 || true
+}
+trap cleanup EXIT
+defaults delete SillMenuBar > /dev/null 2>&1 || true
+
+# The host: pairing required at its TLS home door; an ask from this Mac itself is judged as any other.
+env "${test_env[@]}" SILL_TEST_REMOTE_DIR="$T/host" SILL_TEST_INPUT_LOG=1 SILL_TEST_POINTER_PATH="$T/path" \
+    SILL_TEST_ASK_FROM_THIS_MAC=1 "$bin/SillHost" --synthetic --pairing > "$out/host.log" 2>&1 &
+host=$!
+port=""; code=""
+for _ in $(seq 1 150); do
+    [ -z "$port" ] && port="$(lsof -nP -a -p "$host" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { sub(/.*:/, "", $9); print $9; exit }' || true)"
+    code="$(sed -nE 's/.*Pair with ([0-9]{4} [0-9]{4} [0-9]{4}).*/\1/p' "$out/host.log" | head -1 | tr -d ' ')"
+    [ -n "$port" ] && [ -n "$code" ] && break
+    sleep 0.1
+done
+[ -n "$port" ] && [ -n "$code" ] || { echo "loopback: the host gave no port or code (see $out/host.log)" >&2; exit 1; }
+echo "host on 127.0.0.1:$port"
+
+# 1. pair
+env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/pair.log" \
+    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired -SillHomeCode "$code" \
+    -SillQuitAfter 20 > "$out/pair.out" 2>&1
+expect "$out/host.log" 'Pairing: .* asked' "the client asked to pair"
+expect "$out/pair.out" 'harness: typing the code into the home card' "the client typed the host's code"
+expect "$out/host.log" 'Client hello: .*\([A-Za-z]+[0-9]+,[0-9]+\)' "a session's hello with this Mac's model"
+expect "$out/pair.out" 'Viewer: device key in the test folder' "the device key in the test folder"
+expect "$out/pair.out" 'Viewer: viewing ' "the session"
+expect "$out/host.log" 'Client left' "Quit ends the session"
+if [ "$(stat -f %Lp "$T/device/device-key" 2>/dev/null)" = 600 ]; then echo "ok: the key file is 0600"
+else echo "FAIL: the key file is missing or not 0600"; fail=1; fi
+
+# 2. again
+env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/again.log" \
+    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired -SillQuitAfter 12 > "$out/again.out" 2>&1
+# The CLI's line for every ask ("Pairing: ‹device› asked; code …"): the host's own "asked to pair" line
+# comes at most once a minute per address, and run 1's ask printed both.
+count "$out/host.log" 'Pairing: .* asked; code' 1 "no second ask"
+count "$out/host.log" 'Client hello: ' 2 "a second session"
+expect "$out/again.out" 'Viewer: viewing ' "the saved Mac, by its key"
+
+# 3. self: an open door of its own, no saved Mac, any key.
+env "${test_env[@]}" "$bin/SillMenuBar" --synthetic -requirePairing NO -SillLogFile "$out/self.log" -SillViewerNoBrowse 1 \
+    -SillHomeDoor open -SillViewerSelfConnect 1 -Sill.savedMacs '[]' -SillQuitAfter 12 > "$out/self.out" 2>&1
+expect "$out/self.out" 'This is this Mac\.' "its own host refused"
+expect "$out/self.out" 'not reconnecting' "and no reconnect"
+absent "$out/self.out" 'Viewer: viewing ' "never viewed"
+
+if [ "$fail" = 0 ]; then echo "loopback: all passed"; else echo "loopback: FAILED"; fi
+exit "$fail"

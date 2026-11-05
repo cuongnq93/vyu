@@ -1,4 +1,5 @@
 import AppKit
+import SillClient
 import SillHostCore
 
 /// Sill.app: the Mac host as a menu bar app. The same StreamCoordinator as the CLI, under the
@@ -81,6 +82,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if terminating { return .terminateNow }
         terminating = true
+        // The Mac being viewed sees this Mac leave before the host here stops (the viewer spec's §4.5).
+        MacViewer.shared.prepareForQuit()
         let coordinator = model.coordinator
         guard let c = coordinator, c.stagedWindowIsFullScreen else {
             HostShutdown.releaseForQuit(coordinator: coordinator)

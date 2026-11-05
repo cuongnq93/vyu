@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import SillHostCore
+import SillClient
 import StreamProtocol
 
 /// One line of the status menu, as data. `MenuBuilder` makes the list, the status item turns it
@@ -30,6 +31,10 @@ struct MenuEntry: Equatable {
         case showPairingRequest(name: String, showing: Bool)
         /// Sill 0.4 Is Available…: the release's page on GitHub, in the browser (UpdateChecker).
         case openUpdate(URL)
+        /// Connect to Another Mac… (MacViewer): the connect window.
+        case connectToMac
+        /// The Mac being viewed: its window forward, or its session ended.
+        case showViewer, disconnectViewer
     }
 
     var kind: Kind
@@ -45,6 +50,13 @@ struct MenuEntry: Equatable {
     var children: [MenuEntry] = []
 
     static let separator = MenuEntry(kind: .separator)
+}
+
+/// The status menu's item for Sill.app as a client (MacViewer): Connect to Another Mac…, or the Mac this
+/// Mac is viewing.
+enum ViewerMenuItem: Equatable {
+    case connect
+    case viewing(String)
 }
 
 /// Launch at login as the menu shows it.
@@ -63,7 +75,8 @@ enum MenuBuilder {
     /// glyph means Sill needs the person before it can work, and an update needs nothing.
     static func entries(presentation p: StatusPresentation, config: HostConfig, login: LoginState,
                         permissions: PermissionState,
-                        update: (offer: UpdatePolicy.Offer, running: SillVersion)? = nil) -> [MenuEntry] {
+                        update: (offer: UpdatePolicy.Offer, running: SillVersion)? = nil,
+                        viewer: ViewerMenuItem = .connect) -> [MenuEntry] {
         var menu: [MenuEntry] = [MenuEntry(kind: .card, title: p.header)]
         for a in p.attention {
             let action: MenuEntry.Action = switch a.action {
@@ -81,6 +94,18 @@ enum MenuBuilder {
         if let update {
             menu.append(MenuEntry(kind: .item, title: UpdatePolicy.menuTitle(update.offer),
                                   subtitle: UpdatePolicy.menuSubtitle(running: update.running), action: .openUpdate(update.offer.url)))
+        }
+        menu.append(.separator)
+
+        // Another Mac running Sill, viewed here (MacViewer; the viewer spec's §5).
+        switch viewer {
+        case .connect:
+            menu.append(MenuEntry(kind: .item, title: "Connect to Another Mac…", action: .connectToMac))
+        case .viewing(let name):
+            menu.append(MenuEntry(kind: .item, title: "Viewing \(name)", children: [
+                MenuEntry(kind: .item, title: "Show", action: .showViewer),
+                MenuEntry(kind: .item, title: "Disconnect", action: .disconnectViewer),
+            ]))
         }
         menu.append(.separator)
 
@@ -164,7 +189,7 @@ enum MenuBuilder {
                                           accessibility: model.permissions.accessibility)
         let update = model.updates.offer.flatMap { offer in model.updates.runningVersion.map { (offer: offer, running: $0) } }
         return entries(presentation: model.presentation, config: model.settings.config, login: login, permissions: permissions,
-                       update: update)
+                       update: update, viewer: model.viewerMenuItem)
     }
 
     /// The menu as text, for the previews: "✓" checked, "⚠" attention, "(off)" disabled.
@@ -315,6 +340,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         case .showPairing: model.pairDevice()
         case .showPairingRequest(let name, let showing): model.showPairingRequest(name: name, showing: showing)
         case .openUpdate(let url): NSWorkspace.shared.open(url)   // the browser; no modal loop
+        case .connectToMac: MacViewer.shared.showConnectWindow()
+        case .showViewer: MacViewer.shared.showViewer()
+        case .disconnectViewer: MacViewer.shared.disconnect()
         case .quit: NSApp.terminate(nil)
         }
     }
