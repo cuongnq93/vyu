@@ -1,0 +1,201 @@
+import AppKit
+import StreamProtocol
+
+/// This Mac's mouse, trackpad and keys on the picture, to the other Mac (kind 8; docs/superpowers/specs/
+/// 2026-11-04-mac-viewer-in-sill-app-design.md §6): a transparent view over the display view, in y-down
+/// coordinates as MacInputMapping reads them.
+/// - The pointer counts only on the picture; a drag, a release and a scroll are held to its edge.
+/// - Keys go through a local monitor while this view has the key window's keyboard, so ⌘Q, ⌘W, ⌘H, ⌘M and the
+///   rest reach the other Mac before Sill's menus see them, and so do their ups, which AppKit never hands a
+///   view while ⌘ is down. A key pressed with ⌃⌥⌘ stays Sill's (KeyForwarding.isSillChord).
+/// - What this Mac's own host posted here for one of its devices (its tag) is never sent on.
+/// - Everything held comes up when the window or Sill loses the keyboard, and when the session ends.
+/// The entry points with plain numbers (`pointer`, `key`, `modifier`, `scroll`) are also the system
+/// shortcuts' tap's (SystemShortcutCapture) and the TEST ONLY input script's. Main thread.
+final class StreamInputView: NSView {
+    weak var client: StreamClient?
+    weak var display: HEVCDisplayView?
+    /// The other Mac's cursor: this Mac's own takes its shape over the picture (kind 14).
+    var cursorShape: StreamClient.CursorShape? {
+        didSet { cursor = cursorShape.map { NSCursor(image: $0.image, hotSpot: $0.hotspot) } }
+    }
+    private var cursor: NSCursor?
+    private var held = HeldInput()
+    private var scroller = ScrollMapper()
+    /// The pointer's last place on the picture, a fraction: where whatever is let go lands.
+    private var last = CGPoint(x: 0.5, y: 0.5)
+    private var keyMonitor: Any?
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    /// The click that brings the window forward is this Mac's, not the other one's.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { false }
+
+    // MARK: The keyboard's comings and goings
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        NotificationCenter.default.removeObserver(self)
+        stopKeys()
+        guard let newWindow else { return }
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(windowBecameKey(_:)), name: NSWindow.didBecomeKeyNotification, object: newWindow)
+        center.addObserver(self, selector: #selector(lostKeyboard(_:)), name: NSWindow.didResignKeyNotification, object: newWindow)
+        center.addObserver(self, selector: #selector(lostKeyboard(_:)), name: NSWindow.willCloseNotification, object: newWindow)
+        center.addObserver(self, selector: #selector(lostKeyboard(_:)), name: NSApplication.didResignActiveNotification, object: nil)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        if window?.isKeyWindow == true { startKeys() }
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        stopKeys()
+        releaseAll()
+        return true
+    }
+
+    @objc private func windowBecameKey(_ notification: Notification) {
+        if window?.firstResponder === self { startKeys() }
+    }
+
+    @objc private func lostKeyboard(_ notification: Notification) {
+        stopKeys()
+        releaseAll()
+    }
+
+    // MARK: Keys
+
+    private func startKeys() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
+            let taken = MainActor.assumeIsolated { self?.take(event) ?? false }
+            return taken ? nil : event
+        }
+    }
+
+    private func stopKeys() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+    }
+
+    /// Whether a key event goes to the other Mac, and AppKit never sees it.
+    private func take(_ event: NSEvent) -> Bool {
+        guard let window, event.window === window, window.isKeyWindow, window.firstResponder === self else { return false }
+        let flags = event.modifierFlags.rawValue
+        if event.type != .flagsChanged, KeyForwarding.isSillChord(flags) { return false }
+        let tagged = isTagged(event)
+        switch event.type {
+        case .keyDown: key(code: event.keyCode, down: true, flags: flags, isRepeat: event.isARepeat, tagged: tagged)
+        case .keyUp: key(code: event.keyCode, down: false, flags: flags, isRepeat: false, tagged: tagged)
+        default: modifier(code: event.keyCode, flags: flags, tagged: tagged)
+        }
+        return true
+    }
+
+    /// A key's down or up (NSEvent.keyCode and the flags' raw value).
+    func key(code: UInt16, down: Bool, flags: UInt, isRepeat: Bool, tagged: Bool) {
+        guard !tagged, let client,
+              let e = KeyForwarding.key(keyCode: code, down: down, flags: flags, isRepeat: isRepeat, hostKeyRepeat: client.hostKeyRepeat)
+        else { return }
+        send(e)
+    }
+
+    /// A modifier key's own press or release.
+    func modifier(code: UInt16, flags: UInt, tagged: Bool) {
+        guard !tagged, let e = KeyForwarding.flagsChanged(keyCode: code, flags: flags) else { return }
+        send(e)
+    }
+
+    // MARK: The pointer
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                       owner: self))
+    }
+
+    override func mouseExited(with event: NSEvent) { NSCursor.arrow.set() }
+    override func mouseMoved(with event: NSEvent) { pointer(.move, event, toPicture: false) }
+    override func mouseDragged(with event: NSEvent) { pointer(.move, event, toPicture: true) }
+    override func rightMouseDragged(with event: NSEvent) { pointer(.move, event, toPicture: true) }
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        pointer(.leftDown, event, toPicture: false)
+    }
+    override func mouseUp(with event: NSEvent) { pointer(.leftUp, event, toPicture: true) }
+    override func rightMouseDown(with event: NSEvent) { pointer(.rightDown, event, toPicture: false) }
+    override func rightMouseUp(with event: NSEvent) { pointer(.rightUp, event, toPicture: true) }
+    /// The wire has no middle button (the spec's §1): nothing goes.
+    override func otherMouseDown(with event: NSEvent) {}
+    override func otherMouseUp(with event: NSEvent) {}
+
+    private func pointer(_ action: PointerAction, _ event: NSEvent, toPicture: Bool) {
+        pointer(action, at: convert(event.locationInWindow, from: nil), toPicture: toPicture, tagged: isTagged(event))
+    }
+
+    /// One pointer event at a point of this view: on the picture, or (`toPicture`: a drag, a release) held to
+    /// its edge.
+    func pointer(_ action: PointerAction, at point: CGPoint, toPicture: Bool, tagged: Bool) {
+        guard !tagged, let video = display?.videoSize else { return }
+        let f = toPicture ? MacInputMapping.clampedFraction(of: point, in: bounds, video: video)
+                          : MacInputMapping.fraction(of: point, in: bounds, video: video)
+        if action == .move, !toPicture { (f != nil ? (cursor ?? .arrow) : .arrow).set() }
+        guard let f else { return }
+        // A release whose press this view never sent (the click that made the window key, a press off the
+        // picture) goes nowhere.
+        if action == .leftUp, !held.left { return }
+        if action == .rightUp, !held.right { return }
+        last = f
+        send(.pointer(action, x: Double(f.x), y: Double(f.y)))
+    }
+
+    // MARK: Scrolling
+
+    override func scrollWheel(with event: NSEvent) {
+        scroll(phase: Self.phase(event.phase), momentum: Self.phase(event.momentumPhase),
+               dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas,
+               at: convert(event.locationInWindow, from: nil), tagged: isTagged(event))
+    }
+
+    /// One scroll event (ScrollMapper), at a point of this view held to the picture, so a gesture that began
+    /// on it ends on it.
+    func scroll(phase: ScrollMapper.Phase, momentum: ScrollMapper.Phase, dx: CGFloat, dy: CGFloat, precise: Bool,
+                at point: CGPoint, tagged: Bool) {
+        guard !tagged, let video = display?.videoSize,
+              let f = MacInputMapping.clampedFraction(of: point, in: bounds, video: video) else { return }
+        let picture = MacInputMapping.pictureRect(in: bounds, video: video).size
+        for e in scroller.events(phase: phase, momentum: momentum, deltaX: dx, deltaY: dy, precise: precise, at: f, picture: picture) {
+            send(e)
+        }
+    }
+
+    static func phase(_ p: NSEvent.Phase) -> ScrollMapper.Phase {
+        if p.contains(.began) { return .began }
+        if p.contains(.changed) { return .changed }
+        if p.contains(.stationary) { return .stationary }
+        if p.contains(.ended) { return .ended }
+        if p.contains(.cancelled) { return .cancelled }
+        if p.contains(.mayBegin) { return .mayBegin }
+        return .none
+    }
+
+    // MARK: Sending
+
+    /// Everything this view holds down on the other Mac comes up, and a scroll still open ends.
+    func releaseAll() {
+        for e in held.releaseAll(at: last) + scroller.close(at: last) { client?.sendInput(e) }
+    }
+
+    private func send(_ e: InputEvent) {
+        held.note(e)
+        client?.sendInput(e)
+    }
+
+    private func isTagged(_ event: NSEvent) -> Bool {
+        MacInputMapping.isOwnHostEvent(userData: event.cgEvent?.getIntegerValueField(.eventSourceUserData) ?? 0,
+                                       tag: ClientHost.facts.postedEventTag)
+    }
+}

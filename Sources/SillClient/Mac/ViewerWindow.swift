@@ -54,6 +54,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
         client.onPointerChange = { [weak content] p in content?.display.setPointer(p) }
         client.onCursorShapeChange = { [weak content] shape in content?.cursorShape = shape }
         content.cursorShape = client.cursorShape
+        content.input.client = client
         // The title follows what streams; a turn later, since @Published says before it sets.
         Publishers.CombineLatest3(client.$macName, client.$active, client.$windows)
             .sink { [weak self] _, _, _ in DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateTitle() } } }
@@ -68,22 +69,28 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
         sendViewport()
     }
 
-    /// The session is gone and a reconnect runs: the line says so over the black picture.
+    /// The session is gone and a reconnect runs: the line says so over the black picture, and the input view
+    /// forgets what it held down, so the next session starts with nothing held.
     func sessionGone(_ status: String) {
+        content.input.releaseAll()
         content.status = status
     }
 
     func show() {
         isOpen = true
         window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(content.input)
     }
 
     /// TEST ONLY (MacViewer.quiet): open, but where no one sees it: off every display, never key or in front
     /// (ViewerHostWindow.orderInOffScreen). Kept apart from `show`, whose body is Sill.app's, so a change there never
-    /// brings a test run's window onto the screen.
+    /// brings a test run's window onto the screen. The input view is its first responder, as in `show`, but the
+    /// window never becomes key, so the input view's key monitor never starts: this Mac's keys never reach a
+    /// test run.
     func showQuietly() {
         isOpen = true
         window.orderInOffScreen()
+        window.makeFirstResponder(content.input)
     }
 
     /// Closed by Sill (the session over for good), not by the person: no Disconnect.
@@ -138,10 +145,11 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
     }
 }
 
-/// The window's content: the display view (layer-hosting, so its siblings go over it, never in it) and the
-/// session's line.
+/// The window's content: the display view (layer-hosting, so its siblings go over it, never in it), the input
+/// view over it, and the session's line.
 final class ViewerContentView: NSView {
     let display: HEVCDisplayView
+    let input = StreamInputView()
     private let label = NSTextField(wrappingLabelWithString: "")
 
     /// The line over the picture; nil hides it.
@@ -153,9 +161,9 @@ final class ViewerContentView: NSView {
         }
     }
 
-    /// The other Mac's cursor: the sprite's shape.
+    /// The other Mac's cursor: the sprite's shape, and this Mac's own cursor's over the picture.
     var cursorShape: StreamClient.CursorShape? {
-        didSet { display.setCursorShape(cursorShape) }
+        didSet { display.setCursorShape(cursorShape); input.cursorShape = cursorShape }
     }
 
     init(display: HEVCDisplayView) {
@@ -164,6 +172,8 @@ final class ViewerContentView: NSView {
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor
         addSubview(display)
+        input.display = display
+        addSubview(input)
         label.textColor = .white
         label.alignment = .center
         label.font = .systemFont(ofSize: 15)
@@ -178,6 +188,7 @@ final class ViewerContentView: NSView {
     override func layout() {
         super.layout()
         display.frame = bounds
+        input.frame = bounds
         let width = max(min(bounds.width - 40, 520), 100)
         label.preferredMaxLayoutWidth = width
         let height = label.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height
