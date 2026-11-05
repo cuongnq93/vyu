@@ -177,5 +177,22 @@ check(ViewerCatalog.windowToShow(openApps[0], active: .window(1)) == 3, "its nex
 check(ViewerCatalog.windowToShow(openApps[0], active: .window(3)) == 1, "round to its first")
 check(ViewerCatalog.windowToShow(openApps[0], active: .window(2)) == 1, "another app's window streaming: its first")
 
+// The Viewer menu's gestures and a swipe on the picture (ViewerGestures), as the other Mac's host maps them.
+check(ViewerGestures.gesture(for: .missionControl) == .swipeUp, "Mission Control: a swipe up")
+check(ViewerGestures.gesture(for: .appExpose) == .swipeDown, "App Exposé: a swipe down")
+check(ViewerGestures.gesture(for: .showDesktop) == .spread, "Show Desktop: a spread")
+check(ViewerGestures.gesture(for: .spaceLeft) == .swipeRight, "the Space on the left: a swipe to the right")
+check(ViewerGestures.gesture(for: .spaceRight) == .swipeLeft, "the Space on the right: a swipe to the left")
+check(Set(ViewerGestures.Item.allCases.map { ViewerGestures.title($0) }).count == 5, "five items, five names")
+check(ViewerGestures.swipe(deltaX: 1, deltaY: 0) == .swipeLeft, "NSEvent's deltaX 1: a swipe to the left")
+check(ViewerGestures.swipe(deltaX: -1, deltaY: 0) == .swipeRight, "deltaX -1: to the right")
+check(ViewerGestures.swipe(deltaX: 0, deltaY: 1) == .swipeUp, "deltaY 1: up")
+check(ViewerGestures.swipe(deltaX: 0, deltaY: -1) == .swipeDown, "deltaY -1: down")
+check(ViewerGestures.swipe(deltaX: 0, deltaY: 0) == nil, "no swipe: nothing")
+check(ViewerGestures.swipe(deltaX: 0.4, deltaY: -1) == .swipeDown, "the larger of the two")
+check(ViewerGestures.available(connected: true, hostGestures: 1), "a Mac that takes them")
+check(!ViewerGestures.available(connected: true, hostGestures: nil), "a Mac from before them")
+check(!ViewerGestures.available(connected: false, hostGestures: 1), "no session")
+
 print("mac-input: \(checks - failures) of \(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

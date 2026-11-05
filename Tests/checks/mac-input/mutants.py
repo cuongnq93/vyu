@@ -51,5 +51,11 @@ M = [
     ("the search minds the case", V, "options: .caseInsensitive", "options: []"),
     ("the search keeps its spaces", V, "let q = query.trimmingCharacters(in: .whitespaces)", "let q = query"),
     ("an open app's next window never", V, "return app.windows[(i + 1) % app.windows.count].id", "return app.windows[i].id"),
+    ("the Spaces the wrong way round", F, "case .spaceLeft: return .swipeRight", "case .spaceLeft: return .swipeLeft"),
+    ("Show Desktop pinches", F, "case .showDesktop: return .spread", "case .showDesktop: return .pinch"),
+    ("a swipe left read as right", F, "return deltaX > 0 ? .swipeLeft : .swipeRight", "return deltaX > 0 ? .swipeRight : .swipeLeft"),
+    ("a swipe up read as down", F, "return deltaY > 0 ? .swipeUp : .swipeDown", "return deltaY > 0 ? .swipeDown : .swipeUp"),
+    ("the smaller axis wins", F, "if abs(deltaX) > abs(deltaY)", "if abs(deltaX) < abs(deltaY)"),
+    ("gestures from a Mac before them", F, "connected && (hostGestures ?? 0) >= TrackpadGesture.generation", "connected"),
 ]
 module.mutate("mac-input", M, sys.argv[1])

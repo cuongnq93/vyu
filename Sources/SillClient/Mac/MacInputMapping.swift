@@ -196,3 +196,51 @@ enum KeyForwarding {
         isRepeat ? pressWent : !sillChord
     }
 }
+
+/// The Viewer menu's gestures and a trackpad's swipe on the picture, as the wire's gestures (kind 28,
+/// TrackpadGestures.Gesture; the viewer spec's §5, §6), sent with three fingers. Natural direction, as on
+/// the iPad: fingers moving left are `swipeLeft`, which brings the Space on the right (the other Mac's
+/// GestureChords: swipe up Mission Control, swipe down App Exposé, spread Show Desktop).
+enum ViewerGestures {
+    enum Item: String, CaseIterable {
+        case missionControl, appExpose, showDesktop, spaceLeft, spaceRight
+    }
+
+    /// The Viewer menu's words.
+    static func title(_ item: Item) -> String {
+        switch item {
+        case .missionControl: return "Mission Control"
+        case .appExpose: return "App Exposé"
+        case .showDesktop: return "Show Desktop"
+        case .spaceLeft: return "Move a Space Left"
+        case .spaceRight: return "Move a Space Right"
+        }
+    }
+
+    /// The gesture that does `item` on the other Mac. The Space on the left is the one a swipe to the
+    /// right brings.
+    static func gesture(for item: Item) -> TrackpadGestures.Gesture {
+        switch item {
+        case .missionControl: return .swipeUp
+        case .appExpose: return .swipeDown
+        case .showDesktop: return .spread
+        case .spaceLeft: return .swipeRight
+        case .spaceRight: return .swipeLeft
+        }
+    }
+
+    /// NSEvent's swipe (`swipe(with:)`, when macOS hands three fingers to the app): deltaX 1 for a swipe
+    /// to the left and -1 to the right, deltaY 1 up and -1 down (NSEvent.h). The larger of the two; nil
+    /// for neither.
+    static func swipe(deltaX: CGFloat, deltaY: CGFloat) -> TrackpadGestures.Gesture? {
+        if abs(deltaX) > abs(deltaY) { return deltaX > 0 ? .swipeLeft : .swipeRight }
+        if deltaY != 0 { return deltaY > 0 ? .swipeUp : .swipeDown }
+        return nil
+    }
+
+    /// Whether they work now: a session, with a Mac whose window list says it takes them
+    /// (`WindowList.gestures`, StreamClient.hostGestures). Otherwise the Viewer menu shows them disabled.
+    static func available(connected: Bool, hostGestures: Int?) -> Bool {
+        connected && (hostGestures ?? 0) >= TrackpadGesture.generation
+    }
+}

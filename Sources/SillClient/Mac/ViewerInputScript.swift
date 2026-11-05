@@ -20,7 +20,9 @@ import StreamProtocol
 ///   for a switch);
 /// - `menu TITLE/TITLE/…`: the Mac's menu item at that path, chosen as a click in the menu bar chooses it,
 ///   each menu on the way read as it opens; only the test app's menus (Scripts/menufixture.swift, a host
-///   with SILL_TEST_MENU_PID): a choice in any other app's menus is made in that app.
+///   with SILL_TEST_MENU_PID): a choice in any other app's menus is made in that app;
+/// - `gesture ITEM`: the Viewer menu's gesture (ViewerGestures.Item: missionControl, appExpose, showDesktop,
+///   spaceLeft, spaceRight); `swipe DX,DY`: a swipe's deltas as NSEvent gives them.
 /// Runs only against a test host on this Mac: a loopback address, and no version in its window list.
 /// Sill.app always sends a version, and would post this input on this Mac. This is the iOS app's
 /// -SillInputScript rule.
@@ -33,6 +35,7 @@ enum ViewerInputScript {
         case aa(Double?)
         case set(String, Double)
         case menu([String])
+        case gesture(ViewerGestures.Item), swipe(CGPoint)
     }
 
     private static var started = false
@@ -103,6 +106,8 @@ enum ViewerInputScript {
                     let kv = arg.split(separator: "=").map(String.init)
                     if kv.count == 2, let v = Double(kv[1]) { step = .set(kv[0], v) }
                 case "menu": step = rest.isEmpty ? nil : .menu(rest.split(separator: "/").map(String.init))
+                case "gesture": step = ViewerGestures.Item(rawValue: arg).map(Step.gesture)
+                case "swipe": step = point().map(Step.swipe)
                 default: step = nil
                 }
             }
@@ -175,6 +180,10 @@ enum ViewerInputScript {
             client.changeSettings(change)
         case .menu(let titles):
             choose(titles, client: client)
+        case .gesture(let item):
+            _ = client.sendGesture(ViewerGestures.gesture(for: item), fingers: 3)
+        case .swipe(let d):
+            v.swipe(deltaX: d.x, deltaY: d.y)
         }
     }
 

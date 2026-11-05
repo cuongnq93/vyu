@@ -128,6 +128,16 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         toolbar.onPress = { [weak self] item, view in self?.toolbarPressed(item, from: view) }
         toolbar.textSizeChoices = { [weak self] in self?.textSizeChoices ?? ([], 1, false) }
         toolbar.onTextScale = { [weak self] scale in self?.setTextScale(scale) }
+        menu.onWindows = { [weak self] in self?.showPopover(.windows) }
+        menu.onApps = { [weak self] in self?.showPopover(.apps) }
+        menu.onDesktop = { [weak self] in self?.client.select(.desktop) }
+        menu.textSizeChoices = { [weak self] in self?.textSizeChoices ?? ([], 1, false) }
+        menu.onTextScale = { [weak self] scale in self?.setTextScale(scale) }
+        menu.gesturesAvailable = { [weak self] in
+            guard let c = self?.client else { return false }
+            return ViewerGestures.available(connected: c.connected, hostGestures: c.hostGestures)
+        }
+        menu.onGesture = { [weak self] item in _ = self?.client.sendGesture(ViewerGestures.gesture(for: item), fingers: 3) }
         menu.onCaptureChange = { [weak self] in self?.captureSwitched() }
         menu.onDisconnect = { [weak self] in self?.closeAsDisconnect() }
     }

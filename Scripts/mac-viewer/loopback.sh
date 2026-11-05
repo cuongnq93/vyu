@@ -160,7 +160,7 @@ sleep 0.5
 kill -TERM "$host" 2>/dev/null; wait "$host" 2>/dev/null || true
 base="$(wc -l < "$out/host.log")"
 env "${test_env[@]}" SILL_TEST_REMOTE_DIR="$T/host" SILL_TEST_INPUT_LOG=1 SILL_TEST_POINTER_PATH="$T/path" \
-    SILL_TEST_ASK_FROM_THIS_MAC=1 SILL_TEST_MENU_PID="$fixture" \
+    SILL_TEST_ASK_FROM_THIS_MAC=1 SILL_TEST_MENU_PID="$fixture" SILL_TEST_HOTKEYS=defaults \
     "$bin/SillHost" --synthetic --pairing >> "$out/host.log" 2>&1 &
 host=$!
 port=""
@@ -172,7 +172,7 @@ done
 [ -n "$port" ] || { echo "loopback: the host did not come back (see $out/host.log)" >&2; exit 1; }
 run_client features 40 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/features.log" \
     -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired \
-    -SillViewerInputScript '1 desktop; 2 aa 1.25; 3 set bitrate=25000000; 4 menu Probe/Set Label A' \
+    -SillViewerInputScript '1 desktop; 2 aa 1.25; 3 set bitrate=25000000; 4 menu Probe/Set Label A; 5 gesture missionControl; 5.5 swipe 1,0' \
     -SillQuitAfter 18
 tail -n +"$((base + 1))" "$out/host.log" > "$out/host.features.log"
 hf="$out/host.features.log"
@@ -188,6 +188,8 @@ expect "$hf" 'Menu from .*: menufixture › Probe › Set Label A' "the menu ite
 expect "$out/fixture.log" "PRESS 'Set Label A' in 'Probe'" "and the test app"
 if [ "$("$T/menufixture" label "$fixture" 2>/dev/null)" = "A" ]; then echo "ok: the test app's label reads A"
 else echo "FAIL: the test app's label is not A (the shell running this needs Accessibility)"; fail=1; fi
+expect "$hf" 'Gesture from .*: swipe up → Mission Control .*\(not posted: a test host\)' "the Viewer menu's Mission Control"
+expect "$hf" 'Gesture from .*: swipe left → ' "a swipe on the picture"
 
 if [ "$fail" = 0 ]; then echo "loopback: all passed"; else echo "loopback: FAILED"; fi
 exit "$fail"

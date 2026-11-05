@@ -1,11 +1,25 @@
 import AppKit
 
 /// The Viewer menu in Sill's menu bar while a viewer window is key (docs/superpowers/specs/
-/// 2026-11-04-mac-viewer-in-sill-app-design.md §5): Capture System Shortcuts and Disconnect for now; plan 3
-/// adds the rest. Its items have no ⌘ key: every ⌘ goes to the other Mac. Main thread.
+/// 2026-11-04-mac-viewer-in-sill-app-design.md §5): Windows… and Apps… (the toolbar's popovers), Desktop, Text
+/// Size; the other Mac's Mission Control, App Exposé, Show Desktop and Spaces (kind 28, ViewerGestures), the
+/// one sure way to them, since macOS keeps three-finger swipes for itself (§13.6); Capture System Shortcuts;
+/// Disconnect. Its items have no key equivalent (plan 3's ruling R4): the key monitor sends every ⌘ to the
+/// other Mac before a menu sees it. Main thread.
 @MainActor
-final class ViewerMenu: NSObject, NSMenuItemValidation {
+final class ViewerMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
     private let item = NSMenuItem(title: "Viewer", action: nil, keyEquivalent: "")
+    private let textSize = NSMenu(title: "Text Size")
+
+    var onWindows: (() -> Void)?
+    var onApps: (() -> Void)?
+    var onDesktop: (() -> Void)?
+    /// Text Size's choices as the submenu opens (ViewerWindowController.textSizeChoices).
+    var textSizeChoices: (() -> (detents: [Double], position: Double, selectable: Bool))?
+    var onTextScale: ((Double?) -> Void)?
+    /// Whether the gestures work now (ViewerGestures.available).
+    var gesturesAvailable: (() -> Bool)?
+    var onGesture: ((ViewerGestures.Item) -> Void)?
     /// The switch changed (SystemShortcutCapture.isOn already holds the new value).
     var onCaptureChange: (() -> Void)?
     var onDisconnect: (() -> Void)?
@@ -13,12 +27,29 @@ final class ViewerMenu: NSObject, NSMenuItemValidation {
     override init() {
         super.init()
         let menu = NSMenu(title: "Viewer")
-        let capture = menu.addItem(withTitle: "Capture System Shortcuts", action: #selector(toggleCapture(_:)), keyEquivalent: "")
-        capture.target = self
+        add("Windows…", #selector(windows(_:)), to: menu)
+        add("Apps…", #selector(apps(_:)), to: menu)
+        add("Desktop", #selector(desktop(_:)), to: menu)
+        let size = menu.addItem(withTitle: "Text Size", action: nil, keyEquivalent: "")
+        textSize.delegate = self
+        size.submenu = textSize
         menu.addItem(.separator())
-        let disconnect = menu.addItem(withTitle: "Disconnect", action: #selector(disconnect(_:)), keyEquivalent: "")
-        disconnect.target = self
+        for g in ViewerGestures.Item.allCases {
+            let item = add(ViewerGestures.title(g), #selector(gesture(_:)), to: menu)
+            item.representedObject = g.rawValue
+        }
+        menu.addItem(.separator())
+        add("Capture System Shortcuts", #selector(toggleCapture(_:)), to: menu)
+        menu.addItem(.separator())
+        add("Disconnect", #selector(disconnect(_:)), to: menu)
         item.submenu = menu
+    }
+
+    @discardableResult
+    private func add(_ title: String, _ action: Selector, to menu: NSMenu) -> NSMenuItem {
+        let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+        item.target = self
+        return item
     }
 
     /// Before Sill's Window menu (at the end without one): the last of that name, since the other Mac's menus
@@ -34,6 +65,15 @@ final class ViewerMenu: NSObject, NSMenuItemValidation {
         main.removeItem(item)
     }
 
+    @objc private func windows(_ sender: NSMenuItem) { onWindows?() }
+    @objc private func apps(_ sender: NSMenuItem) { onApps?() }
+    @objc private func desktop(_ sender: NSMenuItem) { onDesktop?() }
+
+    @objc private func gesture(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let g = ViewerGestures.Item(rawValue: raw) else { return }
+        onGesture?(g)
+    }
+
     @objc private func toggleCapture(_ sender: NSMenuItem) {
         SystemShortcutCapture.isOn.toggle()
         onCaptureChange?()
@@ -43,8 +83,24 @@ final class ViewerMenu: NSObject, NSMenuItemValidation {
         onDisconnect?()
     }
 
+    @objc private func choseTextSize(_ sender: NSMenuItem) {
+        onTextScale?(TextSizeMenu.scale(of: sender))
+    }
+
+    /// Text Size, built afresh as it opens (TextSizeMenu, the toolbar's own).
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        TextSizeMenu.fill(menu, keepingFirst: false, choices: textSizeChoices?(), target: self, action: #selector(choseTextSize(_:)))
+    }
+
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        if menuItem.action == #selector(toggleCapture(_:)) { menuItem.state = SystemShortcutCapture.isOn ? .on : .off }
-        return true
+        switch menuItem.action {
+        case #selector(toggleCapture(_:)):
+            menuItem.state = SystemShortcutCapture.isOn ? .on : .off
+            return true
+        case #selector(gesture(_:)):
+            return gesturesAvailable?() ?? false
+        default:
+            return true
+        }
     }
 }

@@ -202,6 +202,22 @@ final class StreamInputView: NSView {
         (cursor ?? .arrow).set()
     }
 
+    // MARK: Gestures
+
+    /// Three fingers swiped, when macOS hands the swipe to the app (only with Trackpad settings' "Swipe
+    /// between pages" on three fingers; the Viewer menu is the sure way): the matching gesture to the other
+    /// Mac (ViewerGestures.swipe, kind 28).
+    override func swipe(with event: NSEvent) {
+        guard !isTagged(event) else { return }
+        swipe(deltaX: event.deltaX, deltaY: event.deltaY)
+    }
+
+    /// A swipe's deltas as NSEvent gives them (the entry point of `swipe(with:)` and the input script's).
+    func swipe(deltaX: CGFloat, deltaY: CGFloat) {
+        guard let g = ViewerGestures.swipe(deltaX: deltaX, deltaY: deltaY) else { return }
+        _ = client?.sendGesture(g, fingers: 3)
+    }
+
     // MARK: Scrolling
 
     override func scrollWheel(with event: NSEvent) {
