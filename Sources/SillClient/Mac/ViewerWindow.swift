@@ -11,7 +11,7 @@ import StreamProtocol
 /// Made once, with the first session, and kept. Main thread.
 @MainActor
 final class ViewerWindowController: NSObject, NSWindowDelegate {
-    let window: NSWindow
+    let window: ViewerHostWindow
     let content: ViewerContentView
     private let client: StreamClient
     private var watching: [AnyCancellable] = []
@@ -33,8 +33,9 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
     init(client: StreamClient) {
         self.client = client
         content = ViewerContentView(display: client.displayView)
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 600),
-                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window = ViewerHostWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 600),
+                                  styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                                  backing: .buffered, defer: false)
         super.init()
         window.isReleasedWhenClosed = false
         window.collectionBehavior.insert(.fullScreenPrimary)
@@ -59,12 +60,11 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
             .store(in: &watching)
     }
 
-    /// The session is in (its first window list): the window opens if it is not open (a minimized one stays in
-    /// the Dock), with no line over it, and its viewport goes.
+    /// The session is in (its first window list), and the window open (MacViewer opens it first, with `show`,
+    /// or `showQuietly` in a test run; a minimized one stays in the Dock): no line over it, and its viewport goes.
     func sessionStarted() {
         content.status = nil
         updateTitle()
-        if !isOpen { show() }
         sendViewport()
     }
 
@@ -76,6 +76,14 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
     func show() {
         isOpen = true
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// TEST ONLY (MacViewer.quiet): open, but where no one sees it: off every display, never key or in front
+    /// (ViewerHostWindow.orderInOffScreen). Kept apart from `show`, whose body is Sill.app's, so a change there never
+    /// brings a test run's window onto the screen.
+    func showQuietly() {
+        isOpen = true
+        window.orderInOffScreen()
     }
 
     /// Closed by Sill (the session over for good), not by the person: no Disconnect.

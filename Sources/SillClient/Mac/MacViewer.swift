@@ -21,13 +21,16 @@ package final class MacViewer: NSObject, NSWindowDelegate {
     package private(set) var state = State.idle
     /// The one client, from the first Connect to Another Mac… on.
     private(set) var client: StreamClient?
-    private var connectWindow: NSWindow?
+    private var connectWindow: ViewerHostWindow?
     /// The connect window is open: from `showConnectWindow` until it closes or steps aside for the viewer. Not
     /// `isVisible`, which is false while it is minimized or Sill is hidden (⌘H).
     private var connectWindowOpen = false
     private var viewer: ViewerWindowController?
     private var watching: [AnyCancellable] = []
-    /// TEST ONLY: windows the launch arguments open never take this Mac's front (`becomeRegular`).
+    /// TEST ONLY (`startFromLaunchArguments`, the bare binary): a test run never reaches this Mac's screen,
+    /// keyboard or front. Sill stays an accessory app (no Dock icon, no ⌘Tab entry: `becomeRegular`), and its
+    /// windows are ordered in off every display, never key or in front (ViewerHostWindow.orderInOffScreen), still
+    /// visible to AppKit, so the picture decodes and the viewport is the window's size.
     var quiet = false
 
     /// Connect to Another Mac…: the connect window, the client made on its first opening.
@@ -37,14 +40,14 @@ package final class MacViewer: NSObject, NSWindowDelegate {
         connectWindow = window
         connectWindowOpen = true
         becomeRegular()
-        window.makeKeyAndOrderFront(nil)
+        if quiet { window.orderInOffScreen() } else { window.makeKeyAndOrderFront(nil) }
     }
 
     /// Show, from the status menu while a Mac is viewed: its window forward (the connect window when it has none).
     package func showViewer() {
         guard let viewer, viewer.isOpen || client?.connected == true else { showConnectWindow(); return }
         becomeRegular()
-        viewer.show()
+        open(viewer)
     }
 
     /// Disconnect, from the status menu.
@@ -115,6 +118,7 @@ package final class MacViewer: NSObject, NSWindowDelegate {
         connectWindow?.orderOut(nil)
         connectWindowOpen = false
         becomeRegular()
+        if !v.isOpen { open(v) }
         v.sessionStarted()
         state = .viewing(Self.name(of: c))
         ClientHost.log("Viewer: viewing \(Self.name(of: c)).")
@@ -165,9 +169,9 @@ package final class MacViewer: NSObject, NSWindowDelegate {
 
     // MARK: Windows and the activation policy
 
-    private func makeConnectWindow(_ c: StreamClient) -> NSWindow {
+    private func makeConnectWindow(_ c: StreamClient) -> ViewerHostWindow {
         let view = ConnectView(client: c, ownName: { ClientHost.facts.serviceName() })
-        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        let window = ViewerHostWindow(contentViewController: NSHostingController(rootView: view))
         window.title = "Connect to a Mac"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.isReleasedWhenClosed = false
@@ -180,12 +184,19 @@ package final class MacViewer: NSObject, NSWindowDelegate {
     /// A window of the viewer is open, minimized or hidden with Sill included.
     private var anyWindowOpen: Bool { connectWindowOpen || viewer?.isOpen == true }
 
+    /// The viewer's window forward: `show`, or in a test run `showQuietly` (`quiet`).
+    private func open(_ v: ViewerWindowController) {
+        if quiet { v.showQuietly() } else { v.show() }
+    }
+
     /// A window of the viewer opens: Sill becomes a regular app, in front (the spec's §4.5). Only from a
     /// menu item's action, a window's delegate or the session's change: never from a modal loop's Task
-    /// (AppDelegate's modal-loop rule; activation runs none).
+    /// (AppDelegate's modal-loop rule; activation runs none). A test run (`quiet`) stays the accessory app it
+    /// started as.
     private func becomeRegular() {
+        guard !quiet else { return }
         if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
-        if !quiet { NSApp.activate() }
+        NSApp.activate()
     }
 
     /// After a window closed: with none of the viewer's open, the menu bar app again.
@@ -249,5 +260,38 @@ extension StreamClient {
         if listed { return r.rowDials < DiscoveryPolicy.reconnectDials }
         guard let id = r.macID, savedMac(id) != nil else { return true }
         return r.remoteAllowed
+    }
+}
+
+/// The windows MacViewer shows (the connect window and the viewer's): NSWindow itself, but that a test run can
+/// place off every display. AppKit keeps part of a titled window on a screen, both when it orders one in wholly
+/// off the screens and when one is moved there (`constrainFrameRect`; measured, 2026-11-05: the first put it at the
+/// bottom left of the main screen's visible frame, the second kept a 40×110 pt corner on it). `offScreen`, set
+/// only by `orderInOffScreen` (MacViewer.quiet), turns that off; while it is off the window is exactly NSWindow,
+/// so Sill.app's windows are placed as any app's.
+final class ViewerHostWindow: NSWindow {
+    private var offScreen = false
+
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        offScreen ? frameRect : super.constrainFrameRect(frameRect, to: screen)
+    }
+
+    /// Where a test run's windows go: 20,000 points left of and below every display, as the menu gates'
+    /// fixture puts its one window (Scripts/menufixture.swift), measured once from the screens' union so it
+    /// holds whatever the arrangement.
+    private static let offScreenOrigin: NSPoint = {
+        let all = NSScreen.screens.reduce(NSRect.null) { $0.union($1.frame) }
+        let corner = all.isNull ? .zero : all.origin
+        return NSPoint(x: corner.x - 20_000, y: corner.y - 20_000)
+    }()
+
+    /// TEST ONLY (MacViewer.quiet): ordered in at its own size and style off every display, behind every window,
+    /// never key and never taking a click, as the fixture's: AppKit counts it visible, no one sees it, and no key
+    /// reaches it.
+    func orderInOffScreen() {
+        offScreen = true
+        ignoresMouseEvents = true
+        setFrameOrigin(Self.offScreenOrigin)
+        orderBack(nil)
     }
 }
