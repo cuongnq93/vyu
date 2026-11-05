@@ -39,6 +39,9 @@ final class MacBoard {
     /// A named test pasteboard: the bare binary's.
     let isTest: Bool
     private static let queue = DispatchQueue(label: "sill.viewer.clipboard.board", qos: .userInitiated)
+    /// On `queue`: the change count as the viewer last opened (`takeAsSeen`), which no look sends, even one that
+    /// runs before the main thread has taken that count as handled.
+    private var openedAt: Int?
 
     private init() {
         if ClientHost.facts.realPasteboard {
@@ -58,6 +61,16 @@ final class MacBoard {
     /// reads nothing of the clipboard and never brings macOS's alert.
     func access() -> ClipboardPolicy.MacAccess { isTest ? .allowed : ClientHost.facts.pasteboardAccess() }
 
+    /// The viewer opened: the change count now, which no look sends; `then` gets it on the main queue, to take
+    /// it as handled. The count alone is read, which says nothing of what is on the clipboard.
+    func takeAsSeen(then: @escaping (_ changeCount: Int) -> Void) {
+        Self.queue.async {
+            let count = self.board.changeCount
+            self.openedAt = count
+            DispatchQueue.main.async { then(count) }
+        }
+    }
+
     /// What one look found: the board's change count, and ClipboardPolicy's decision with the text it read;
     /// no decision when the count was one already handled, and then nothing of the board was read but the count.
     struct Look {
@@ -65,14 +78,15 @@ final class MacBoard {
         let found: (decision: ClipboardPolicy.HostDecision, text: String?)?
     }
 
-    /// One look on the queue: the change count, then, for a count not `handled`, ClipboardPolicy's decision as
+    /// One look on the queue: the change count, then, for a count not `handled` (nor the one there as the viewer
+    /// opened), ClipboardPolicy's decision as
     /// the host makes it (ClipboardPolicy.hostDecides: the items' types before any data, the marker and the text
     /// only when it needs them). `then` gets it on the main queue.
     func look(handled: Int?, launchID: String, then: @escaping (Look) -> Void) {
         Self.queue.async {
             let count = self.board.changeCount
             var found: (decision: ClipboardPolicy.HostDecision, text: String?)?
-            if count != handled {
+            if count != handled, count != self.openedAt {
                 var text: String?
                 let types = (self.board.pasteboardItems ?? []).flatMap { $0.types.map(\.rawValue) }
                 let own = NSPasteboard.PasteboardType(ClipboardPolicy.ownType)
@@ -125,8 +139,9 @@ final class MacBoard {
 //   move's new connection; `stop` when the switch goes off;
 // - the other Mac's text: written to this Mac's board, marked (MacBoard.write), its change count the one last
 //   handled;
-// - this Mac's text: read only when the viewer's window becomes key (`viewerBecameKey`), only while macOS
-//   allows every read (ClipboardPolicy.hostLooks), only a change count not handled yet, and decided as the host
+// - this Mac's text: read only when the viewer's window becomes key, or a session comes back while it is
+//   (`viewerBecameKey`), only while macOS allows every read (ClipboardPolicy.hostLooks), only a change count
+//   not handled yet (never the one there as the viewer's window opened: `viewerOpened`), and decided as the host
 //   decides (ClipboardPolicy.hostDecides: never this launch's own write, never Universal Clipboard's, judged by
 //   the types before any data is read); a text over the cap says so in one line.
 // The board itself is read and written on MacBoard's own queue; what it finds comes back here, and the handled
@@ -219,8 +234,25 @@ extension StreamClient {
 
     // MARK: This Mac's text
 
-    /// The viewer's window became key (ViewerWindowController): this Mac's newest copy goes to the other Mac,
-    /// once, by ClipboardPolicy's rules. Nothing is read while macOS would ask or refuses (the Settings popover
+    /// The viewer's window opened for a session the person chose (ViewerWindowController.show; a reconnect keeps
+    /// it open, and so keeps what it took): what is on this Mac's clipboard now is never sent, however old, as
+    /// the host never sends what was on the clipboard when its first device subscribed (HostClipboard). Copies
+    /// made after it, while the window is open, go at the next look, a reconnect's return included. Taken whatever
+    /// the switch and the session say, so turning Share Clipboard on later sends nothing from before the opening
+    /// either; but only while macOS allows every read: otherwise nothing is read, not even the count, as on the
+    /// host.
+    func viewerOpened() {
+        let board = MacBoard.shared
+        guard ClipboardPolicy.hostLooks(board.access()) else { return }
+        board.takeAsSeen { [weak self] count in
+            guard let self else { return }
+            self.clipboardHandled = count
+            self.testLine("change \(count) there as the viewer opened; never sent")
+        }
+    }
+
+    /// The viewer's window became key, or a session came back while it is key (ViewerWindowController): this
+    /// Mac's newest copy goes to the other Mac, once, by ClipboardPolicy's rules. Nothing is read while macOS would ask or refuses (the Settings popover
     /// says why), and nothing at all without a session that shares the clipboard, or with the switch off.
     func viewerBecameKey() {
         guard connected, ClipboardPolicy.hostTakes(hostClipboard), Self.clipboardOn else { return }

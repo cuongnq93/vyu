@@ -154,12 +154,15 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     /// The session is in (its first window list), and the window open (MacViewer opens it first, with `show`,
     /// or `showQuietly` in a test run; a minimized one stays in the Dock): no line over it, and its viewport goes.
     /// Capture System Shortcuts comes back if the window is key and the switch on (`sessionGone` stopped it).
+    /// A session back from a reconnect with the window still key brings no key change, so the clipboard is
+    /// looked at here: a copy made while it was gone goes now, not at the window's next key.
     func sessionStarted() {
         content.status = nil
         updateLinkLine()
         updateTitle()
         sendViewport()
         if window.isKeyWindow, SystemShortcutCapture.isOn { capture.resume() }
+        if window.isKeyWindow { client.viewerBecameKey() }
     }
 
     /// The session is gone and a reconnect runs: the line says so over the black picture, the input view
@@ -177,9 +180,16 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         popover = nil
         popoverItem = nil
         menusTracking.removeAll()
+        if !isOpen { opening() }
         isOpen = true
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(content.input)
+    }
+
+    /// The window opens (not shown again while open): what is on this Mac's clipboard now never goes to the
+    /// other Mac (StreamClient.viewerOpened). Before the window becomes key, so the look that follows comes after.
+    private func opening() {
+        client.viewerOpened()
     }
 
     /// TEST ONLY (MacViewer.quiet): open, but where no one sees it: off every display, never key or in front
@@ -188,6 +198,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     /// window never becomes key, so the input view's key monitor never starts: this Mac's keys never reach a
     /// test run.
     func showQuietly() {
+        if !isOpen { opening() }
         isOpen = true
         window.orderInOffScreen()
         window.makeFirstResponder(content.input)

@@ -1603,7 +1603,9 @@ menu's Connect to Another Mac… opens the connect window: no browsing, no socke
   default) also takes ⌘Tab, ⌘Space and the Mission Control keys while the viewer is key and a session runs;
   ⌃⌥⌘ gives them back. It needs Accessibility for Sill.
 - **The clipboard** (Share Clipboard, on unless turned off): text copied on the other Mac is on this Mac's
-  clipboard at once; text copied here goes when the viewer window becomes key. Neither Mac sends back what it
+  clipboard at once; text copied here goes when the viewer window becomes key, or when a session comes back to
+  it after a reconnect. What was already on this Mac's clipboard when the viewer opened never goes, as the host
+  never sends what was there before its first device: copy after connecting. Neither Mac sends back what it
   got. Nothing is read while macOS's paste privacy asks or refuses (macOS 15.4 and later); Settings says so.
 - **Sound** comes when the other Mac's Send Audio is on; Mute silences it on this Mac alone.
 - **Disconnect** (the status menu's, the Viewer menu's, the toolbar's, closing the window, Quit) closes the
@@ -1673,11 +1675,13 @@ both Macs, at home and through Tailscale:
 11. The Viewer menu: Windows…, Apps…, Desktop, Text Size's ticks; Mission Control, App Exposé, Show Desktop and
     the Spaces on the other Mac, disabled against a Sill without gestures; a three-finger swipe where Trackpad
     settings give it to apps.
-12. The clipboard: copy in TextEdit here, click the viewer, ⌘V there; copy there, ⌘V here; Share Clipboard off
-    and on; macOS's paste privacy (`defaults write me.saffer.sill.mac EnablePasteboardPrivacyDeveloperPreview
-    -bool yes`, then delete it): Settings says why, Allow in System Settings… opens Paste from Other Apps;
-    Universal Clipboard: text from the other Mac does not reach the iPhone; two Macs viewing each other echo
-    neither clipboard nor input; known: text an iPad pasted on this Mac does not go on to the other Mac.
+12. The clipboard: copy in TextEdit here, click the viewer, ⌘V there; copy there, ⌘V here; something copied before
+    Connect never reaches the other Mac (⌘V there pastes what it had); a copy made here during a reconnect, with
+    the viewer key, goes when the session comes back; Share Clipboard off and on; macOS's paste privacy (`defaults
+    write me.saffer.sill.mac EnablePasteboardPrivacyDeveloperPreview -bool yes`, then delete it): Settings says
+    why, Allow in System Settings… opens Paste from Other Apps; Universal Clipboard: text from the other Mac does
+    not reach the iPhone; two Macs viewing each other echo neither clipboard nor input; known: text an iPad pasted
+    on this Mac does not go on to the other Mac.
 13. Sound: Send Audio on, the other Mac heard; Mute; headphones in and out; another output device.
 14. Sleep: this Mac sleeps with a session and wakes: the browser is made again and the session comes back by
     itself; a key held as it slept is not stuck there; the other Mac asleep; this Mac put to sleep and the

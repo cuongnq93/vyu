@@ -80,6 +80,8 @@ cleanup() {
     if [ -n "$host" ]; then kill -TERM "$host" 2>/dev/null; wait "$host" 2>/dev/null; fi
     if [ -n "$fixture" ]; then kill -TERM "$fixture" 2>/dev/null; wait "$fixture" 2>/dev/null; fi
     "$T/pasteboard" release "$hostboard" 2>/dev/null; "$T/pasteboard" release "$viewerboard" 2>/dev/null
+    # The board of the runs without -SillViewerPasteboard, whose viewer takes its change count as it opens.
+    "$T/pasteboard" release me.saffer.sill.test.viewer 2>/dev/null
     defaults delete SillMenuBar > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -193,9 +195,11 @@ done
     "$T/pasteboard" write "$hostboard" "from the host"
 ) &
 driver=$!
+# On the viewer's board before it opens: never sent (StreamClient.viewerOpened), at the first look or after.
+"$T/pasteboard" write "$viewerboard" "already here"
 run_client features 40 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/features.log" \
     -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired -SillViewerPasteboard "$viewerboard" -Sill.soundMuted 1 \
-    -SillViewerInputScript '1 desktop; 2 aa 1.25; 3 set bitrate=25000000; 3.5 set sendAudio=1; 4 menu Probe/Set Label A; 5 gesture missionControl; 5.5 swipe 1,0; 6 copy from the viewer; 9 becomekey; 10 hold 0; 10.5 sleepwake' \
+    -SillViewerInputScript '0.5 becomekey; 1 desktop; 2 aa 1.25; 3 set bitrate=25000000; 3.5 set sendAudio=1; 4 menu Probe/Set Label A; 5 gesture missionControl; 5.5 swipe 1,0; 6 copy from the viewer; 9 becomekey; 10 hold 0; 10.5 sleepwake' \
     -SillQuitAfter 18
 kill "$driver" 2>/dev/null; wait "$driver" 2>/dev/null
 tail -n +"$((base + 1))" "$out/host.log" > "$out/host.features.log"
@@ -222,7 +226,9 @@ same "$("$T/pasteboard" read "$viewerboard")" "from the host" "the viewer's boar
 if "$T/pasteboard" types "$viewerboard" | grep -qx 'me.saffer.sill.clipboard'; then echo "ok: marked as this run's own"
 else echo "FAIL: the viewer's board has no me.saffer.sill.clipboard"; fail=1; fi
 count "$hf" 'Test clipboard: [0-9]+ bytes from ' 1 "the viewer never sends back what it wrote"
-expect "$out/features.out" 'Viewer: clipboard: change [0-9]+ already handled; nothing sent\.' "the last becomekey looked and found nothing new"
+expect "$out/features.out" 'Viewer: clipboard: change [0-9]+ there as the viewer opened; never sent\.' "the clipboard as the viewer opened taken as seen"
+absent "$hf" 'Test clipboard: 12 bytes from ' "what was on it then never went"
+count "$out/features.out" 'Viewer: clipboard: change [0-9]+ already handled; nothing sent\.' 2 "the first becomekey and the last looked and found nothing new"
 count "$hf" 'Test clipboard: change [0-9]+ sent to ' 1 "the host sent its copy to the viewer once"
 expect "$hf" 'Audio: a test tone' "the host sends its sound"
 expect "$out/features.out" 'audio: format .*a test tone' "the viewer takes it"
