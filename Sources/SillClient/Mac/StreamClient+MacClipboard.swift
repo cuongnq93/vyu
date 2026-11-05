@@ -31,6 +31,11 @@ final class MacBoard {
     /// A named test pasteboard: the bare binary's.
     let isTest: Bool
 
+    /// Every read of the board, off the main thread (as the host's `Board` is): an app that gives its text only
+    /// when asked and is busy or hung would otherwise hold the main thread, which in Sill.app also runs the host
+    /// and every device's input (docs/clipboard-plan.md, "a slow read never holds up input").
+    static let readQueue = DispatchQueue(label: "sill.viewer.clipboard.board", qos: .userInitiated)
+
     private init() {
         if ClientHost.facts.testHooks {
             let asked = UserDefaults.standard.string(forKey: "SillViewerPasteboard") ?? ""
@@ -182,13 +187,30 @@ extension StreamClient {
             return
         }
         let count = board.changeCount
-        guard count != clipboardHandled else { return }
+        guard count != clipboardHandled else {
+            testLine("change \(count) already handled; nothing sent")
+            return
+        }
         clipboardHandled = count
-        var text: String?
-        let decision = ClipboardPolicy.hostDecides(types: board.types, changeCount: count, ownChangeCount: nil,
-                                                   launchID: ClientHost.facts.launchID ?? "",
-                                                   ownMarker: { board.string(forType: ClipboardPolicy.ownType) },
-                                                   text: { text = board.string(forType: NSPasteboard.PasteboardType.string.rawValue); return text })
+        let launchID = ClientHost.facts.launchID ?? ""
+        let from = connection.map(ObjectIdentifier.init)
+        // The types, the marker and the text are read on the board's own queue, and ClipboardPolicy decides there;
+        // the result comes back to the main thread, which drops it if the session moved on or the switch went off.
+        MacBoard.readQueue.async { [weak self] in
+            var text: String?
+            let decision = ClipboardPolicy.hostDecides(types: board.types, changeCount: count, ownChangeCount: nil,
+                                                       launchID: launchID,
+                                                       ownMarker: { board.string(forType: ClipboardPolicy.ownType) },
+                                                       text: { text = board.string(forType: NSPasteboard.PasteboardType.string.rawValue); return text })
+            DispatchQueue.main.async {
+                guard let self, self.connected, Self.clipboardOn, ClipboardPolicy.hostTakes(self.hostClipboard),
+                      self.connection.map(ObjectIdentifier.init) == from else { return }
+                self.finishLook(decision, text: text, count: count)
+            }
+        }
+    }
+
+    private func finishLook(_ decision: ClipboardPolicy.HostDecision, text: String?, count: Int) {
         switch decision {
         case .send(let payload):
             send(.clipboard, payload: payload)

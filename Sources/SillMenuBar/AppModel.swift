@@ -125,8 +125,6 @@ final class AppModel {
                     if case .advertising(let name)? = c?.status.snapshot.network { return name }
                     return nil
                 }
-                ClientHost.facts.pasteboardAccess = { MacClipboard.access() }
-                ClientHost.facts.allowPasteboard = { [weak self] in self?.permissions.allowClipboard() }
                 // One path from the controls to the host, synchronous: the host's target equals
                 // settings.config at every main-actor turn, so a device's change and a menu click
                 // never undo each other.
@@ -172,6 +170,12 @@ final class AppModel {
         ClientHost.facts.log = { line in print(line) }
         ClientHost.facts.testHooks = !Self.bundled
         ClientHost.facts.viewerOffered = viewerOffered
+        // The clipboard's access and its Settings button need no coordinator, and only Sill.app's own run may
+        // reach this Mac's real clipboard (R7): the bare binary keeps the defaults, and its board is a test board.
+        if Self.bundled {
+            ClientHost.facts.pasteboardAccess = { MacClipboard.access() }
+            ClientHost.facts.allowPasteboard = { [weak self] in self?.permissions.allowClipboard() }
+        }
         let dir = ProcessInfo.processInfo.environment["SILL_TEST_DEVICE_DIR"].flatMap { $0.isEmpty ? nil : $0 }
         let choice = IdentityStorePlan.deviceKey(bundled: Self.bundled, synthetic: synthetic,
                                                  entitledAccessGroup: Self.entitledKeychainAccessGroup(), testDeviceDir: dir)

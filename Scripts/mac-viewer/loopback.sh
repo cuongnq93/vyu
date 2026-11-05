@@ -221,6 +221,8 @@ same "$("$T/pasteboard" read "$viewerboard")" "from the host" "the viewer's boar
 if "$T/pasteboard" types "$viewerboard" | grep -qx 'me.saffer.sill.clipboard'; then echo "ok: marked as this run's own"
 else echo "FAIL: the viewer's board has no me.saffer.sill.clipboard"; fail=1; fi
 count "$hf" 'Test clipboard: [0-9]+ bytes from ' 1 "the viewer never sends back what it wrote"
+expect "$out/features.out" 'Viewer: clipboard: change [0-9]+ already handled; nothing sent\.' "the last becomekey looked and found nothing new"
+count "$hf" 'Test clipboard: change [0-9]+ sent to ' 1 "the host sent its copy to the viewer once"
 
 if [ "$fail" = 0 ]; then echo "loopback: all passed"; else echo "loopback: FAILED"; fi
 exit "$fail"
