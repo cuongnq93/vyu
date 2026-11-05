@@ -37,8 +37,12 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     private var linkLine = LinkLine()
     private var linkLineCheck: DispatchWorkItem?
     /// Aa: the scale the other Mac fits a streamed window to (TextScale); nil is Off, which leaves its window
-    /// alone. Kept for the window's life, as the iPad's stream screen keeps its own (StreamScreen's
-    /// `textScale`), so a reconnect keeps it.
+    /// alone. Kept while the window is open, a reconnect or a move included (`sessionGone`, `sessionStarted`: the
+    /// window stays open through them, its line over the picture), and forgotten when it closes (the person's
+    /// Disconnect, or a session over for good: `windowWillClose`). The controller is made once and kept for every
+    /// session, so without that a scale chosen for one Mac would go to the next one's first viewport; the next
+    /// session starts at Off, as the iPad's does (its stream screen, and the screen's `@State textScale`, exist
+    /// only while connected: iOSClient/ContentView.swift).
     private(set) var textScale: Double?
     /// Open from `show` until it closes, by the person or by Sill. Not `window.isVisible`, which is false
     /// while the window is minimized or Sill is hidden (⌘H): the viewer is still open then.
@@ -244,6 +248,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         linkLineCheck = nil
         linkLine = LinkLine()
         content.linkLine = nil
+        textScale = nil
         capture.stop()
         menu.remove()
         macMenus.remove()
