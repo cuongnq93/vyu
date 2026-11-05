@@ -181,10 +181,17 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     }
 
     func show() {
-        popover = nil
-        popoverItem = nil
-        menusTracking.removeAll()
-        if !isOpen { opening() }
+        if isOpen {
+            // Shown again while open (MacViewer.showViewer, the status menu's Show): a popover still open closes,
+            // and its delegate gives the keyboard back (`popoverWillClose`). The menus that track keep their count.
+            popover?.close()
+        } else {
+            // Opening: nothing lent of an earlier opening is left (windowWillClose resets it too).
+            popover = nil
+            popoverItem = nil
+            menusTracking.removeAll()
+            opening()
+        }
         isOpen = true
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(content.input)
@@ -242,6 +249,9 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     }
 
     func windowWillClose(_ notification: Notification) {
+        // First: what closing sets off below (a popover's close, which gives the keyboard back and looks at the
+        // link's line while the window is open) finds it closed.
+        isOpen = false
         viewportWork?.cancel()
         viewportWork = nil
         linkLineCheck?.cancel()
@@ -256,7 +266,6 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         popover = nil
         popoverItem = nil
         menusTracking.removeAll()
-        isOpen = false
         if !closingQuietly { onClosedByPerson?() }
         onClosed?()
     }
@@ -354,7 +363,20 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         }
     }
 
-    /// The popover went: the input view has the keyboard again (R1).
+    /// The popover begins to close (by a choice in it, a click outside, Esc, its button again, the window shown
+    /// again): the input view has the keyboard again now (R1), not once the close's animation is over
+    /// (`popoverDidClose`, about 0.2 s on), when a key typed meanwhile would have gone to Sill's own menus (⌘W
+    /// closing the viewer, ⌘Q quitting Sill).
+    func popoverWillClose(_ notification: Notification) {
+        guard let closing = notification.object as? NSPopover, closing === popover else { return }
+        popover = nil
+        popoverItem = nil
+        if isOpen { window.makeFirstResponder(content.input) }
+        updateLinkLine()
+    }
+
+    /// The popover is gone. What it lent went back as it began to close (`popoverWillClose`), so this finds
+    /// nothing to do, unless AppKit closed one without saying it would.
     func popoverDidClose(_ notification: Notification) {
         guard let closed = notification.object as? NSPopover, closed === popover else { return }
         popover = nil
@@ -404,8 +426,10 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
 
     /// The link's line (AwayCopy.streamLine, LinkLine): over the picture while the Mac says the link cannot
     /// carry the quality, nothing open over the picture and no session line in its place; 2 s more once it
-    /// clears; spoken once a spell.
+    /// clears; spoken once a spell. Nothing while the window is closed: windowWillClose cleared the line, its
+    /// timer and its state, and the session's publishers and a popover's close still call here after.
     private func updateLinkLine() {
+        guard isOpen else { return }
         let host = client.settings.host
         let report = AwayCopy.streamLine(link: host?.link, away: host?.away, mac: client.macName.isEmpty ? "the Mac" : client.macName)
         let allowed = popover == nil && content.status == nil
