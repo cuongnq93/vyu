@@ -235,6 +235,7 @@ expect "$out/features.out" 'audio: format .*a test tone' "the viewer takes it"
 absent "$out/features.out" 'audio: engine on' "and plays nothing here, muted"
 expect "$out/features.out" 'Viewer input script: asleep: in the foreground: false' "willSleep reached the client"
 expect "$out/features.out" 'Viewer input script: awake: in the foreground: true' "and didWake"
+expect "$out/features.out" 'Viewer: this Mac sleeps; nothing is held down on the other Mac\.' "the viewer let go as this Mac slept"
 count "$hf" 'Test input: key 0 up' 1 "the key held as this Mac slept came up"
 
 if [ "$fail" = 0 ]; then echo "loopback: all passed"; else echo "loopback: FAILED"; fi

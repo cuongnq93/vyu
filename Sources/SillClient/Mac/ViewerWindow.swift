@@ -312,8 +312,10 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     // MARK: Sleep and wake
 
     /// This Mac goes to sleep: what the input view holds down on the other Mac comes up now (no key stays
-    /// down there through the night), and the system shortcuts are this Mac's again.
+    /// down there through the night), and the system shortcuts are this Mac's again. Nothing, and no line, with
+    /// no viewer open: the controller lives on after its window closes, and nothing is held then.
     private func macSleeps() {
+        guard isOpen else { return }
         capture.stop()
         content.input.releaseAll()
         ClientHost.log("Viewer: this Mac sleeps; nothing is held down on the other Mac.")
