@@ -99,7 +99,13 @@ final class SystemShortcutCapture: @unchecked Sendable {
         let code = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
         if KeyForwarding.isSillChord(flags) {
             letGo = true
-            DispatchQueue.main.async { [weak self] in self?.stop() }
+            // Off the tap's own callback; only while the let-go stands: the window can resign and become key
+            // again before this runs (`stop` from windowDidResignKey, a new tap from windowBecameKey, which
+            // clears `letGo`), and that newer tap stays.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.letGo else { return }
+                self.stop()
+            }
             onLetGo?()
             ClientHost.log("Viewer: ⌃⌥⌘: system shortcuts are this Mac’s again until the viewer is key again.")
             return pass

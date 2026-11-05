@@ -48,8 +48,12 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
         window.setFrameAutosaveName("SillViewer")
         window.delegate = self
         content.postsFrameChangedNotifications = true
-        NotificationCenter.default.addObserver(self, selector: #selector(contentResized(_:)),
-                                               name: NSView.frameDidChangeNotification, object: content)
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(contentResized(_:)), name: NSView.frameDidChangeNotification, object: content)
+        // The rate a viewport asks for follows Low Power Mode and the screen's modes (StreamClient.wantedFPS),
+        // as on the iPad (StreamScreen).
+        center.addObserver(self, selector: #selector(rateMayHaveChanged(_:)), name: .NSProcessInfoPowerStateDidChange, object: nil)
+        center.addObserver(self, selector: #selector(rateMayHaveChanged(_:)), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         // A viewport asks for the rate of this window's screen (ClientPlatform.screenMaximumFPS).
         ClientPlatform.pictureScreen = { [weak w = window] in w?.screen }
         // The other Mac's pointer while it moves it, in its cursor's shape (kind 26, kind 14).
@@ -60,6 +64,15 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
         // The title follows what streams; a turn later, since @Published says before it sets.
         Publishers.CombineLatest3(client.$macName, client.$active, client.$windows)
             .sink { [weak self] _, _, _ in DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateTitle() } } }
+            .store(in: &watching)
+        // The viewport again for another source, whoever picked it (the Mac sizes a window as it picks it, from
+        // the last viewport it has: this is for a host that restarted, or a window picked on the Mac), and for
+        // a session that stops or starts being away from home (60 fps away): StreamScreen's onChange rules.
+        client.$active.removeDuplicates().dropFirst()
+            .sink { [weak self] _ in DispatchQueue.main.async { MainActor.assumeIsolated { self?.sendViewport() } } }
+            .store(in: &watching)
+        client.$remoteRoute.removeDuplicates().dropFirst()
+            .sink { [weak self] _ in DispatchQueue.main.async { MainActor.assumeIsolated { self?.sendViewport() } } }
             .store(in: &watching)
         // The system shortcuts' tap hands its keys to the input view, as the key monitor does; what the input
         // view leaves (an up whose down never went) stays this Mac's.
@@ -150,6 +163,11 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
     func windowDidEnterFullScreen(_ notification: Notification) { scheduleViewport() }
     func windowDidExitFullScreen(_ notification: Notification) { scheduleViewport() }
     @objc private func contentResized(_ notification: Notification) { scheduleViewport() }
+    /// Low Power Mode or a screen's mode changed (either can come off the main thread, so this is not
+    /// isolated to it, and hops there).
+    @objc nonisolated private func rateMayHaveChanged(_ notification: Notification) {
+        DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.scheduleViewport() } }
+    }
 
     private func scheduleViewport() {
         viewportWork?.cancel()

@@ -59,7 +59,12 @@ final class HEVCDisplayView: NSView {
     /// The other Mac's cursor (StreamClient.onCursorShapeChange).
     func setCursorShape(_ s: StreamClient.CursorShape?) {
         shape = s
+        // Inside a transaction without actions, as `placeSprite`'s moves are: a layer's new contents otherwise
+        // crossfade over 0.25 s, and the old shape shows through the new one.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         sprite.contents = s?.image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        CATransaction.commit()
         placeSprite()
     }
 
