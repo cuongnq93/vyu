@@ -6,6 +6,8 @@
 # - the host posts nothing (it prints what it would post);
 # - the client is the bare debug SillMenuBar binary: its own defaults domain SillMenuBar (deleted at the
 #   end), its device key in a test folder (never a keychain), and it never browses;
+# - the menus are the test app's (Scripts/menufixture.swift, SILL_TEST_MENU_PID), which never takes the front;
+#   the host reads them over Accessibility, which the shell running this needs (as Scripts/menu-check does);
 # - the sheet run's code sheet shows on a screen, behind every window, for a few seconds (AppKit brings a
 #   window with a sheet onto a screen), never key.
 # Runs:
@@ -24,7 +26,8 @@ out="$root/.build/mac-viewer/loopback"
 T="$out/t"
 rm -rf "$out"; mkdir -p "$T"; chmod 700 "$T"
 cd "$root"
-{ swift build --product SillHost && swift build --product SillMenuBar; } > "$out/build.log" 2>&1 \
+{ swift build --product SillHost && swift build --product SillMenuBar \
+    && swiftc -O Scripts/menufixture.swift -o "$T/menufixture" -framework AppKit; } > "$out/build.log" 2>&1 \
     || { echo "loopback: the build failed (see $out/build.log)" >&2; exit 1; }
 bin="$(swift build --show-bin-path)"
 printf '0 756 474\n' > "$T/path"
@@ -63,17 +66,25 @@ run_client() {
     wait "$pid" 2>/dev/null
     return 0
 }
-host=""
+host=""; fixture=""
 cleanup() {
     if [ -n "$host" ]; then kill -TERM "$host" 2>/dev/null; wait "$host" 2>/dev/null; fi
+    if [ -n "$fixture" ]; then kill -TERM "$fixture" 2>/dev/null; wait "$fixture" 2>/dev/null; fi
     defaults delete SillMenuBar > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
 defaults delete SillMenuBar > /dev/null 2>&1 || true
 
+# The menus' test app: the host's test pattern has its menus. It never takes the front and leaves by itself
+# after 120 s, past the last run.
+"$T/menufixture" serve "$out/fixture.log" 120 &
+fixture=$!
+sleep 0.5
+
 # The host: pairing required at its TLS home door; an ask from this Mac itself is judged as any other.
 env "${test_env[@]}" SILL_TEST_REMOTE_DIR="$T/host" SILL_TEST_INPUT_LOG=1 SILL_TEST_POINTER_PATH="$T/path" \
-    SILL_TEST_ASK_FROM_THIS_MAC=1 "$bin/SillHost" --synthetic --pairing > "$out/host.log" 2>&1 &
+    SILL_TEST_ASK_FROM_THIS_MAC=1 SILL_TEST_MENU_PID="$fixture" \
+    "$bin/SillHost" --synthetic --pairing > "$out/host.log" 2>&1 &
 host=$!
 port=""; code=""
 for _ in $(seq 1 150); do
@@ -150,7 +161,7 @@ expect "$out/sheet.out" "Viewer: Quit: the connect window's sheet ended; the pai
 base="$(wc -l < "$out/host.log")"
 run_client features 40 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/features.log" \
     -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired \
-    -SillViewerInputScript '1 desktop; 2 aa 1.25; 3 set bitrate=25000000' \
+    -SillViewerInputScript '1 desktop; 2 aa 1.25; 3 set bitrate=25000000; 4 menu Probe/Set Label A' \
     -SillQuitAfter 18
 tail -n +"$((base + 1))" "$out/host.log" > "$out/host.features.log"
 hf="$out/host.features.log"
@@ -161,6 +172,11 @@ expect "$out/features.out" 'Viewer: viewport [0-9]+×[0-9]+ pt, scale 1\.25×, [
 absent "$hf" 'Viewport from .* refused' "the host took it"
 expect "$hf" 'Settings from .*: bitrate' "a Settings control reached the host"
 absent "$hf" 'Settings from .* refused' "and was not refused"
+expect "$out/features.out" 'Viewer: menus: menufixture, [0-9]+ menus' "the test app's menus came"
+expect "$hf" 'Menu from .*: menufixture › Probe › Set Label A' "the menu item chosen reached the host"
+expect "$out/fixture.log" "PRESS 'Set Label A' in 'Probe'" "and the test app"
+if [ "$("$T/menufixture" label "$fixture" 2>/dev/null)" = "A" ]; then echo "ok: the test app's label reads A"
+else echo "FAIL: the test app's label is not A (the shell running this needs Accessibility)"; fail=1; fi
 
 if [ "$fail" = 0 ]; then echo "loopback: all passed"; else echo "loopback: FAILED"; fi
 exit "$fail"

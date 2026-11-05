@@ -17,7 +17,10 @@ import StreamProtocol
 /// - `disconnect`: the status menu's Disconnect (MacViewer.disconnect);
 /// - `desktop`: the toolbar's Desktop; `aa SCALE|off`: a Text Size picked;
 /// - `set KEY=VALUE`: a Settings control (bitrate, maxFPS, captureScale, prioritizeSpeed, sendAudio; 0 or 1
-///   for a switch).
+///   for a switch);
+/// - `menu TITLE/TITLE/…`: the Mac's menu item at that path, chosen as a click in the menu bar chooses it,
+///   each menu on the way read as it opens; only the test app's menus (Scripts/menufixture.swift, a host
+///   with SILL_TEST_MENU_PID): a choice in any other app's menus is made in that app.
 /// Runs only against a test host on this Mac: a loopback address, and no version in its window list.
 /// Sill.app always sends a version, and would post this input on this Mac. This is the iOS app's
 /// -SillInputScript rule.
@@ -29,6 +32,7 @@ enum ViewerInputScript {
         case resign, bardrag, disconnect, desktop
         case aa(Double?)
         case set(String, Double)
+        case menu([String])
     }
 
     private static var started = false
@@ -74,6 +78,7 @@ enum ViewerInputScript {
         spec.split(separator: ";").compactMap { raw in
             let words = raw.split(separator: " ").map(String.init)
             let arg = words.count > 2 ? words[2] : ""
+            let rest = words.count > 2 ? words[2...].joined(separator: " ") : ""
             func point() -> CGPoint? {
                 let n = arg.split(separator: ",").compactMap { Double($0) }
                 return n.count == 2 ? CGPoint(x: n[0], y: n[1]) : nil
@@ -97,6 +102,7 @@ enum ViewerInputScript {
                 case "set":
                     let kv = arg.split(separator: "=").map(String.init)
                     if kv.count == 2, let v = Double(kv[1]) { step = .set(kv[0], v) }
+                case "menu": step = rest.isEmpty ? nil : .menu(rest.split(separator: "/").map(String.init))
                 default: step = nil
                 }
             }
@@ -167,7 +173,41 @@ enum ViewerInputScript {
             default: ClientHost.log("Viewer input script: set: no setting \(key)"); return
             }
             client.changeSettings(change)
+        case .menu(let titles):
+            choose(titles, client: client)
         }
+    }
+
+    /// The Mac's menu item at `titles`, each menu on the way read as the menu bar reads it as it opens
+    /// (MacMenusBar's loaders), then chosen (StreamClient.pressMenuItem). Only the test app's.
+    @MainActor
+    private static func choose(_ titles: [String], client: StreamClient) {
+        let path = titles.joined(separator: " › ")
+        guard client.menus.app == "menufixture" else {
+            ClientHost.log("Viewer input script: menu refused: the menus are \(client.menus.app ?? "no app")'s, not the test app's (menufixture)")
+            return
+        }
+        guard let first = titles.first, let version = client.menus.version,
+              let top = client.menus.menus.first(where: { $0.title == first }), let id = top.id else {
+            ClientHost.log("Viewer input script: menu: no menu \(titles.first ?? "")")
+            return
+        }
+        func open(_ content: MacMenuState.Content, _ rest: ArraySlice<String>) {
+            guard let next = rest.first, case .sections(let sections, _) = content,
+                  let row = sections.flatMap({ $0 }).first(where: { $0.title == next }) else {
+                ClientHost.log("Viewer input script: menu: nothing at \(path)")
+                return
+            }
+            if rest.count > 1 {
+                client.fetchMenu(row) { open($0, rest.dropFirst()) }
+            } else if row.kind == .item {
+                client.pressMenuItem(row)
+                ClientHost.log("Viewer input script: menu: chose \(path)")
+            } else {
+                ClientHost.log("Viewer input script: menu: \(path) is not an item")
+            }
+        }
+        client.fetchTopMenu(id: id, title: top.title, builtVersion: version) { open($0, titles.dropFirst()) }
     }
 
     /// A fraction of the picture as a point of the input view.

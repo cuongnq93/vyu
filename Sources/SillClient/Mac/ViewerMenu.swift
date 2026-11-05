@@ -21,10 +21,11 @@ final class ViewerMenu: NSObject, NSMenuItemValidation {
         item.submenu = menu
     }
 
-    /// Before the Window menu (at the end without one).
+    /// Before Sill's Window menu (at the end without one): the last of that name, since the other Mac's menus
+    /// (MacMenusBar) often have one too.
     func install() {
         guard let main = NSApp.mainMenu, main.index(of: item) < 0 else { return }
-        let at = main.items.firstIndex { $0.submenu?.title == "Window" } ?? main.numberOfItems
+        let at = main.items.lastIndex { $0.submenu?.title == "Window" } ?? main.numberOfItems
         main.insertItem(item, at: at)
     }
 

@@ -9,7 +9,7 @@ import StreamProtocol
 ///   bar in full screen; their popovers;
 /// - a line over the picture while the session is gone and a reconnect runs, and the link's line while the
 ///   link cannot carry the quality (AwayCopy's LinkLine);
-/// - while it is key, the Viewer menu in the menu bar (ViewerMenu);
+/// - while it is key, the other Mac's menus and the Viewer menu in the menu bar (MacMenusBar, ViewerMenu);
 /// - its content's size, the text size (Aa) and the rate its screen shows are the viewport the other Mac sizes
 ///   and paces the stream to, sent again whenever one changes, as the iPad's stream screen does;
 /// - closing it is the person's Disconnect.
@@ -26,6 +26,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     private let capture = SystemShortcutCapture()
     private let menu = ViewerMenu()
     private let toolbar = ViewerToolbar()
+    private let macMenus: MacMenusBar
     /// The popover open now, and which toolbar item it hangs from.
     private var popover: NSPopover?
     private var popoverItem: ViewerToolbar.Item?
@@ -57,6 +58,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         window = ViewerHostWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 600),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable],
                                   backing: .buffered, defer: false)
+        macMenus = MacMenusBar(client: client)
         super.init()
         window.isReleasedWhenClosed = false
         window.collectionBehavior.insert(.fullScreenPrimary)
@@ -109,6 +111,8 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         Publishers.MergeMany(linkInputs)
             .sink { [weak self] _ in DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateLinkLine() } } }
             .store(in: &watching)
+        // The other Mac's menus, built again whenever its top level changes (StreamClient's MacMenuHub calls).
+        MacMenuHub.shared.onChange = { [weak self] _ in MainActor.assumeIsolated { self?.macMenus.rebuild() } }
         // The system shortcuts' tap hands its keys to the input view, as the key monitor does, but only while
         // the input view has the keyboard (`takesKeys`: not under a popover or a menu of Sill's). What it
         // leaves (an up whose down never went, a key while the keyboard is elsewhere) stays this Mac's.
@@ -186,12 +190,14 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
+        macMenus.install()
         menu.install()
         capture.windowBecameKey(sessionRuns: client.connected)
     }
 
     func windowDidResignKey(_ notification: Notification) {
         menu.remove()
+        macMenus.remove()
         capture.stop()
     }
 
@@ -208,6 +214,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         content.linkLine = nil
         capture.stop()
         menu.remove()
+        macMenus.remove()
         popover?.close()
         popover = nil
         popoverItem = nil
