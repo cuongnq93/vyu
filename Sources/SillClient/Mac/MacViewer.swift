@@ -91,9 +91,13 @@ package final class MacViewer: NSObject, NSWindowDelegate {
     /// nothing while the connect window showed its code sheet). The pairing is cancelled, as the sheet's
     /// Cancel cancels it, and the sheet ends; then the quit goes on.
     package func endSheetsForQuit() {
-        guard let window = connectWindow, let sheet = window.attachedSheet else { return }
+        guard let window = connectWindow, window.attachedSheet != nil else { return }
         client?.cancelPairing()
-        window.endSheet(sheet)
+        // AppKit's `attachedSheet` is the outermost only: walk down to the deepest and end them from the
+        // innermost out, each on the window it is attached to.
+        var chain: [NSWindow] = [window]
+        while let next = chain.last?.attachedSheet { chain.append(next) }
+        for (parent, sheet) in zip(chain, chain.dropFirst()).reversed() { parent.endSheet(sheet) }
         ClientHost.log("Viewer: Quit: the connect window's sheet ended; the pairing is cancelled.")
     }
 
