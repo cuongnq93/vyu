@@ -4,8 +4,8 @@ import Network
 import StreamProtocol
 
 /// TEST ONLY: `-SillViewerInputScript '<t> <step>; …'`, the bare binary only (ClientHost.facts.testHooks).
-/// Input with no hand on this Mac, t seconds after the session's first picture, through the input view's own
-/// entry points; no event is ever posted to this Mac. Steps:
+/// Input with no hand on this Mac, t seconds after the session's first picture, through the viewer's own entry
+/// points; no event is ever posted to this Mac. Steps:
 /// - `move X,Y`, `click X,Y`, `rclick X,Y`: fractions of the picture;
 /// - `key CODE`: NSEvent key code, down then up;
 /// - `cmd CODE`: ⌘ down, the key, ⌘ up;
@@ -13,8 +13,9 @@ import StreamProtocol
 /// - `wheel LINES`: a wheel's lines;
 /// - `tagged CODE`: a key carrying this Mac's host's mark, of which nothing may go;
 /// - `resign`: a key and the button down, then the keyboard gone; both come up;
+/// - `bardrag`: a press on the black bar left of the picture, a drag into it, the release: none of it goes;
 /// - `disconnect`: the status menu's Disconnect (MacViewer.disconnect);
-/// - `bardrag`: a press on the black bar left of the picture, a drag into it, the release: none of it goes.
+/// - `desktop`: the toolbar's Desktop; `aa SCALE|off`: a Text Size picked.
 /// Runs only against a test host on this Mac: a loopback address, and no version in its window list.
 /// Sill.app always sends a version, and would post this input on this Mac. This is the iOS app's
 /// -SillInputScript rule.
@@ -23,14 +24,15 @@ enum ViewerInputScript {
         case move(CGPoint), click(CGPoint), rclick(CGPoint)
         case key(UInt16), cmd(UInt16), tagged(UInt16)
         case scroll(CGFloat), wheel(CGFloat)
-        case resign, disconnect, bardrag
+        case resign, bardrag, disconnect, desktop
+        case aa(Double?)
     }
 
     private static var started = false
 
     /// The session's first picture (MacViewer.pictureCame): the script's clock starts. Once a run.
     @MainActor
-    static func pictureCame(_ client: StreamClient, input: StreamInputView) {
+    static func pictureCame(_ client: StreamClient, viewer: ViewerWindowController) {
         guard !started, ClientHost.facts.testHooks,
               let spec = UserDefaults.standard.string(forKey: "SillViewerInputScript") else { return }
         started = true
@@ -39,11 +41,11 @@ enum ViewerInputScript {
             return
         }
         for (at, step) in parse(spec) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + at) { [weak input] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) { [weak client, weak viewer] in
                 MainActor.assumeIsolated {
-                    guard let input else { return }
+                    guard let client, let viewer else { return }
                     ClientHost.log("Viewer input script: \(step)")
-                    run(step, on: input)
+                    run(step, client: client, viewer: viewer)
                 }
             }
         }
@@ -85,8 +87,10 @@ enum ViewerInputScript {
                 case "scroll": step = Double(arg).map { .scroll(CGFloat($0)) }
                 case "wheel": step = Double(arg).map { .wheel(CGFloat($0)) }
                 case "resign": step = .resign
-                case "disconnect": step = .disconnect
                 case "bardrag": step = .bardrag
+                case "disconnect": step = .disconnect
+                case "desktop": step = .desktop
+                case "aa": step = arg == "off" ? .aa(nil) : Double(arg).map { .aa($0) }
                 default: step = nil
                 }
             }
@@ -99,7 +103,8 @@ enum ViewerInputScript {
     }
 
     @MainActor
-    private static func run(_ step: Step, on v: StreamInputView) {
+    private static func run(_ step: Step, client: StreamClient, viewer: ViewerWindowController) {
+        let v = viewer.content.input
         // No modifier but the non-coalesced bit NSEvent always sets; ⌘ with the left ⌘'s own bit.
         let plain: UInt = 0x100, command: UInt = 0x10_0108
         let middle = point(CGPoint(x: 0.5, y: 0.5), in: v)
@@ -135,12 +140,16 @@ enum ViewerInputScript {
             v.key(code: 0, down: true, flags: plain, isRepeat: false, tagged: false)
             v.pointer(.leftDown, at: middle, toPicture: false, tagged: false)
             v.releaseAll()
-        case .disconnect:
-            MacViewer.shared.disconnect()
         case .bardrag:
             v.pointer(.leftDown, at: point(CGPoint(x: -0.05, y: 0.5), in: v), toPicture: false, tagged: false)
             v.pointer(.move, at: middle, toPicture: true, tagged: false)
             v.pointer(.leftUp, at: middle, toPicture: true, tagged: false)
+        case .disconnect:
+            MacViewer.shared.disconnect()
+        case .desktop:
+            client.select(.desktop)
+        case .aa(let scale):
+            viewer.setTextScale(scale)
         }
     }
 

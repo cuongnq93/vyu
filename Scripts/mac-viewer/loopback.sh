@@ -13,7 +13,8 @@
 #   2. again: a relaunch connects to the saved Mac with the key from the test folder, with no ask, and the
 #      status menu's Disconnect ends the session;
 #   3. self: the client dials its own host and is refused with "This is this Mac.";
-#   4. sheet: Quit while the code sheet shows ends the run.
+#   4. sheet: Quit while the code sheet shows ends the run;
+#   5. features: the saved Mac again, driven through the viewer's own code by the input script.
 # Every run has a watchdog: a client still running long after its Quit is stopped, and fails.
 #   Scripts/mac-viewer/loopback.sh    exit 0 when every expectation holds; logs in .build/mac-viewer/loopback/
 set -uo pipefail
@@ -38,6 +39,10 @@ absent() {   # file, extended regex, what
 count() {    # file, extended regex, expected count, what
     local n; n="$(grep -cE -- "$2" "$1" || true)"
     if [ "$n" = "$3" ]; then echo "ok: $4 ($n)"; else echo "FAIL: $4: $n, not $3"; fail=1; fi
+}
+atleast() {  # file, extended regex, least count, what
+    local n; n="$(grep -cE -- "$2" "$1" || true)"
+    if [ "$n" -ge "$3" ]; then echo "ok: $4 ($n)"; else echo "FAIL: $4: $n, fewer than $3"; fail=1; fi
 }
 # A client run in the background, its output in $out/NAME.out, stopped (and failed) if it still runs LIMIT
 # seconds after it started: a run that never quits (plan 2's Results: a sheet held Quit, and the script hung
@@ -93,7 +98,7 @@ expect "$out/host.log" 'Client hello: .*\([A-Za-z]+[0-9]+,[0-9]+\)' "a session's
 expect "$out/pair.out" 'Viewer: device key in the test folder' "the device key in the test folder"
 expect "$out/pair.out" 'Viewer: viewing ' "the session"
 expect "$out/pair.out" 'Viewer: picture [0-9]+×[0-9]+ px' "the picture came"
-expect "$out/pair.out" 'Viewer: viewport [0-9]+×[0-9]+ pt, [0-9]+ fps' "a viewport for the window"
+expect "$out/pair.out" 'Viewer: viewport [0-9]+×[0-9]+ pt, scale off, [0-9]+ fps' "a viewport for the window"
 expect "$out/host.log" 'Client left' "Quit ends the session"
 absent "$out/pair.out" 'Viewer input script: refused' "the script ran against the test host"
 count "$out/host.log" 'Test input: left mouse down' 2 "a click and the resign's press"
@@ -139,6 +144,21 @@ if run_client sheet 25 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device-shee
 fi
 count "$out/host.log" 'Pairing: .* asked; code' 2 "the sheet run asked"
 expect "$out/sheet.out" "Viewer: Quit: the connect window's sheet ended; the pairing is cancelled\." "Quit ended the sheet first"
+
+# 5. features: the saved Mac again, driven through the viewer's own code by the input script; the host's lines
+# of this run alone in host.features.log.
+base="$(wc -l < "$out/host.log")"
+run_client features 40 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/features.log" \
+    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired \
+    -SillViewerInputScript '1 desktop; 2 aa 1.25' \
+    -SillQuitAfter 18
+tail -n +"$((base + 1))" "$out/host.log" > "$out/host.features.log"
+hf="$out/host.features.log"
+expect "$out/features.out" 'Viewer: viewing ' "a session for the features"
+expect "$out/features.out" 'Viewer: toolbar: Windows, Apps, Desktop, Text Size, Disconnect\.' "the toolbar"
+atleast "$hf" 'Streaming a synthetic test pattern' 2 "the Desktop picked again"
+expect "$out/features.out" 'Viewer: viewport [0-9]+×[0-9]+ pt, scale 1\.25×, [0-9]+ fps' "Aa 1.25× in the viewport"
+absent "$hf" 'Viewport from .* refused' "the host took it"
 
 if [ "$fail" = 0 ]; then echo "loopback: all passed"; else echo "loopback: FAILED"; fi
 exit "$fail"

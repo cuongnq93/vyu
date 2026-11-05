@@ -24,6 +24,9 @@ final class StreamInputView: NSView {
             cursorChanged()
         }
     }
+    /// Whether the keyboard is lent to something of Sill's over the picture (a popover of the viewer's, a menu
+    /// that tracks; ViewerWindowController): no key is taken then (`takesKeys`).
+    var keyboardLent: () -> Bool = { false }
     private var cursor: NSCursor?
     private var held = HeldInput()
     private var scroller = ScrollMapper()
@@ -85,11 +88,19 @@ final class StreamInputView: NSView {
         keyMonitor = nil
     }
 
+    /// Whether this view has the keyboard now (plan 3's ruling R1): the key window's first responder, with
+    /// no popover of the viewer's open and no menu of Sill's tracking. The key monitor and the system
+    /// shortcuts' tap take keys only then.
+    var takesKeys: Bool {
+        guard let window, window.isKeyWindow, window.firstResponder === self else { return false }
+        return !keyboardLent()
+    }
+
     /// Whether a key event goes to the other Mac, and AppKit never sees it. A press with ⌃⌥⌘ is AppKit's
     /// (Sill's menus), a repeat goes where its press went (KeyForwarding.downGoes), and an up where its
     /// down went (`key`), whatever the flags then.
     private func take(_ event: NSEvent) -> Bool {
-        guard let window, event.window === window, window.isKeyWindow, window.firstResponder === self else { return false }
+        guard event.window === window, takesKeys else { return false }
         let flags = event.modifierFlags.rawValue
         let tagged = isTagged(event)
         switch event.type {

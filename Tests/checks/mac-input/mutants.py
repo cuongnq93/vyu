@@ -5,6 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import module
 F = "Sources/SillClient/Mac/MacInputMapping.swift"
 C = "Sources/SillClient/Mac/ViewerCursor.swift"
+V = "Sources/SillClient/Mac/ViewerCatalog.swift"
 M = [
     ("the cursor at the PNG's pixels", C, "        sized.size = size", ""),
     ("the shape's own image resized", C, "let sized = image.copy() as! NSImage", "let sized = image"),
@@ -44,5 +45,11 @@ M = [
     ("a drag goes without its press", F, "case .move: return !drag || left || right", "case .move: return true"),
     ("a right drag needs the left button", F, "case .move: return !drag || left || right", "case .move: return !drag || left"),
     ("a release goes without its press", F, "case .leftUp: return left", "case .leftUp: return true"),
+    ("open apps grouped wrong", V, "if grouped[w.bundleID] == nil { order.append(w.bundleID) }", "order.append(w.bundleID)"),
+    ("closed apps include open ones", V, "!open.contains($0.bundleID) && ", ""),
+    ("closed apps in plain order", V, "$0.name.localizedStandardCompare($1.name) == .orderedAscending", "$0.name < $1.name"),
+    ("the search minds the case", V, "options: .caseInsensitive", "options: []"),
+    ("the search keeps its spaces", V, "let q = query.trimmingCharacters(in: .whitespaces)", "let q = query"),
+    ("an open app's next window never", V, "return app.windows[(i + 1) % app.windows.count].id", "return app.windows[i].id"),
 ]
 module.mutate("mac-input", M, sys.argv[1])

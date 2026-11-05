@@ -3,3 +3,4 @@ Sources/StreamProtocol/*.swift
 Sources/SillClient/Mac/MacInputMapping.swift
 Sources/SillClient/Mac/MacKeyMap.swift
 Sources/SillClient/Mac/ViewerCursor.swift
+Sources/SillClient/Mac/ViewerCatalog.swift

@@ -1,16 +1,20 @@
 import AppKit
 import Combine
+import SwiftUI
 import StreamProtocol
 
 /// The window a session shows in (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md §5, §7):
 /// - the picture, letterboxed, in a resizable window that can go full screen, titled "‹Mac› — ‹what streams›";
+/// - its toolbar (ViewerToolbar): Windows, Apps, Desktop, Text Size, Disconnect, hidden with the menu bar in
+///   full screen; their popovers;
 /// - a line over the picture while the session is gone and a reconnect runs;
-/// - its content's size, and the rate its screen shows, are the viewport the other Mac sizes and paces the
-///   stream to (Aa is Off until plan 3: scale nil);
+/// - while it is key, the Viewer menu in the menu bar (ViewerMenu);
+/// - its content's size, the text size (Aa) and the rate its screen shows are the viewport the other Mac sizes
+///   and paces the stream to, sent again whenever one changes, as the iPad's stream screen does;
 /// - closing it is the person's Disconnect.
 /// Made once, with the first session, and kept. Main thread.
 @MainActor
-final class ViewerWindowController: NSObject, NSWindowDelegate {
+final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegate {
     let window: ViewerHostWindow
     let content: ViewerContentView
     private let client: StreamClient
@@ -20,10 +24,21 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
     private var closingQuietly = false
     private let capture = SystemShortcutCapture()
     private let menu = ViewerMenu()
+    private let toolbar = ViewerToolbar()
+    /// The popover open now, and which toolbar item it hangs from.
+    private var popover: NSPopover?
+    private var popoverItem: ViewerToolbar.Item?
+    /// Menus of Sill's that track now (the menu bar's, the status item's, a context menu): the keyboard is theirs.
+    private var menusTracking: Set<ObjectIdentifier> = []
+    /// Aa: the scale the other Mac fits a streamed window to (TextScale); nil is Off, which leaves its window
+    /// alone. Kept for the window's life, as the iPad's stream screen keeps its own (StreamScreen's
+    /// `textScale`), so a reconnect keeps it.
+    private(set) var textScale: Double?
     /// Open from `show` until it closes, by the person or by Sill. Not `window.isVisible`, which is false
     /// while the window is minimized or Sill is hidden (⌘H): the viewer is still open then.
     private(set) var isOpen = false
-    /// The person closed it (its close button, ⌘W from Sill's menu, the Viewer menu's Disconnect).
+    /// The person closed it (its close button, ⌘W from Sill's menu, the Viewer menu's or the toolbar's
+    /// Disconnect).
     var onClosedByPerson: (() -> Void)?
     /// It closed, either way.
     var onClosed: (() -> Void)?
@@ -44,9 +59,12 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
         window.contentMinSize = NSSize(width: 320, height: 200)
         window.backgroundColor = .black
         window.contentView = content
+        window.toolbar = toolbar.toolbar
+        window.toolbarStyle = .unified
         window.center()
         window.setFrameAutosaveName("SillViewer")
         window.delegate = self
+        ClientHost.log("Viewer: toolbar: \(ViewerToolbar.titles).")
         content.postsFrameChangedNotifications = true
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(contentResized(_:)), name: NSView.frameDidChangeNotification, object: content)
@@ -54,6 +72,9 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
         // as on the iPad (StreamScreen).
         center.addObserver(self, selector: #selector(rateMayHaveChanged(_:)), name: .NSProcessInfoPowerStateDidChange, object: nil)
         center.addObserver(self, selector: #selector(rateMayHaveChanged(_:)), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        // Sill's menus take the keyboard while they track (plan 3's ruling R1).
+        center.addObserver(self, selector: #selector(menuBegan(_:)), name: NSMenu.didBeginTrackingNotification, object: nil)
+        center.addObserver(self, selector: #selector(menuEnded(_:)), name: NSMenu.didEndTrackingNotification, object: nil)
         // A viewport asks for the rate of this window's screen (ClientPlatform.screenMaximumFPS).
         ClientPlatform.pictureScreen = { [weak w = window] in w?.screen }
         // The other Mac's pointer while it moves it, in its cursor's shape (kind 26, kind 14).
@@ -61,6 +82,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
         client.onCursorShapeChange = { [weak content] shape in content?.cursorShape = shape }
         content.cursorShape = client.cursorShape
         content.input.client = client
+        content.input.keyboardLent = { [weak self] in self?.keyboardLent ?? false }
         // The title follows what streams; a turn later, since @Published says before it sets.
         Publishers.CombineLatest3(client.$macName, client.$active, client.$windows)
             .sink { [weak self] _, _, _ in DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateTitle() } } }
@@ -74,13 +96,21 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
         client.$remoteRoute.removeDuplicates().dropFirst()
             .sink { [weak self] _ in DispatchQueue.main.async { MainActor.assumeIsolated { self?.sendViewport() } } }
             .store(in: &watching)
-        // The system shortcuts' tap hands its keys to the input view, as the key monitor does; what the input
-        // view leaves (an up whose down never went) stays this Mac's.
+        // The system shortcuts' tap hands its keys to the input view, as the key monitor does, but only while
+        // the input view has the keyboard (`takesKeys`: not under a popover or a menu of Sill's). What it
+        // leaves (an up whose down never went, a key while the keyboard is elsewhere) stays this Mac's.
         capture.onKey = { [weak content] code, down, flags, isRepeat in
-            content?.input.key(code: code, down: down, flags: flags, isRepeat: isRepeat, tagged: false) ?? false
+            guard let input = content?.input, input.takesKeys else { return false }
+            return input.key(code: code, down: down, flags: flags, isRepeat: isRepeat, tagged: false)
         }
-        capture.onModifier = { [weak content] code, flags in content?.input.modifier(code: code, flags: flags, tagged: false) ?? false }
+        capture.onModifier = { [weak content] code, flags in
+            guard let input = content?.input, input.takesKeys else { return false }
+            return input.modifier(code: code, flags: flags, tagged: false)
+        }
         capture.onLetGo = { [weak content] in content?.input.releaseAll() }
+        toolbar.onPress = { [weak self] item, view in self?.toolbarPressed(item, from: view) }
+        toolbar.textSizeChoices = { [weak self] in self?.textSizeChoices ?? ([], 1, false) }
+        toolbar.onTextScale = { [weak self] scale in self?.setTextScale(scale) }
         menu.onCaptureChange = { [weak self] in self?.captureSwitched() }
         menu.onDisconnect = { [weak self] in self?.closeAsDisconnect() }
     }
@@ -129,9 +159,9 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
         closingQuietly = false
     }
 
-    /// The person's Disconnect, from wherever they asked (MacViewer's, the Viewer menu's): the window closes as
-    /// its close button closes it, and that ends the session (`onClosedByPerson`). `performClose` would beep
-    /// instead for a minimized window.
+    /// The person's Disconnect, from wherever they asked (MacViewer's, the Viewer menu's, the toolbar's): the
+    /// window closes as its close button closes it, and that ends the session (`onClosedByPerson`).
+    /// `performClose` would beep instead for a minimized window.
     func closeAsDisconnect() {
         guard isOpen else { return }
         window.close()
@@ -152,11 +182,20 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        viewportWork?.cancel()
+        viewportWork = nil
         capture.stop()
         menu.remove()
+        popover?.close()
         isOpen = false
         if !closingQuietly { onClosedByPerson?() }
         onClosed?()
+    }
+
+    /// In full screen the toolbar hides with the menu bar, and both come back at the screen's top edge.
+    func window(_ window: NSWindow, willUseFullScreenPresentationOptions proposedOptions: NSApplication.PresentationOptions = [])
+        -> NSApplication.PresentationOptions {
+        proposedOptions.union([.fullScreen, .autoHideMenuBar, .autoHideToolbar])
     }
 
     func windowDidChangeScreen(_ notification: Notification) { scheduleViewport() }
@@ -169,6 +208,88 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
         DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.scheduleViewport() } }
     }
 
+    // MARK: The keyboard
+
+    /// A popover of the viewer's is open, or a menu of Sill's tracks: the keyboard is theirs, and the input view's
+    /// monitor and the system shortcuts' tap leave every key to AppKit (StreamInputView.takesKeys).
+    private var keyboardLent: Bool { popover != nil || !menusTracking.isEmpty }
+
+    @objc private func menuBegan(_ notification: Notification) {
+        guard let menu = notification.object as? NSMenu else { return }
+        menusTracking.insert(ObjectIdentifier(menu))
+        content.input.releaseAll()
+    }
+
+    @objc private func menuEnded(_ notification: Notification) {
+        guard let menu = notification.object as? NSMenu else { return }
+        menusTracking.remove(ObjectIdentifier(menu))
+    }
+
+    // MARK: The toolbar and its popovers
+
+    private func toolbarPressed(_ item: ViewerToolbar.Item, from view: NSView) {
+        switch item {
+        case .windows, .apps: showPopover(item, from: view)
+        case .desktop: client.select(.desktop)
+        case .disconnect: closeAsDisconnect()
+        case .textSize: break
+        }
+    }
+
+    /// The popover of `item`, hung from its toolbar button, or from the top of the picture while the toolbar is
+    /// hidden (full screen). The same item's popover open already closes instead.
+    private func showPopover(_ item: ViewerToolbar.Item, from view: NSView? = nil) {
+        if let open = popover {
+            let same = popoverItem == item
+            open.close()
+            if same { return }
+        }
+        let rootView: AnyView
+        switch item {
+        case .windows: rootView = AnyView(ViewerWindowsView(client: client, done: { [weak self] in self?.popover?.close() }))
+        case .apps: rootView = AnyView(ViewerAppsView(client: client, done: { [weak self] in self?.popover?.close() }))
+        default: return
+        }
+        let p = NSPopover()
+        p.behavior = .transient
+        p.contentViewController = NSHostingController(rootView: rootView)
+        p.delegate = self
+        content.input.releaseAll()
+        popover = p
+        popoverItem = item
+        if let anchor = view ?? toolbar.view(of: item) {
+            p.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+        } else {
+            p.show(relativeTo: NSRect(x: content.bounds.midX - 1, y: content.bounds.maxY - 2, width: 2, height: 2),
+                   of: content, preferredEdge: .minY)
+        }
+    }
+
+    /// The popover went: the input view has the keyboard again (R1).
+    func popoverDidClose(_ notification: Notification) {
+        guard let closed = notification.object as? NSPopover, closed === popover else { return }
+        popover = nil
+        popoverItem = nil
+        window.makeFirstResponder(content.input)
+    }
+
+    // MARK: Text Size
+
+    /// Text Size's menus as they open: Off where TextScale offers it (not for a window on the other Mac's
+    /// virtual display), the scale in use, and whether Aa works now (only while a window streams).
+    var textSizeChoices: (detents: [Double], position: Double, selectable: Bool) {
+        let offered = client.textScaleOffersOff
+        return (TextScale.detents(offered: offered), TextScale.position(of: textScale, offered: offered), client.textScaleSelectable)
+    }
+
+    /// A Text Size picked (the toolbar's, the Viewer menu's): the viewport carries it now.
+    func setTextScale(_ scale: Double?) {
+        textScale = scale
+        sendViewport()
+    }
+
+    // MARK: The viewport
+
     private func scheduleViewport() {
         viewportWork?.cancel()
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.sendViewport() } }
@@ -176,17 +297,17 @@ final class ViewerWindowController: NSObject, NSWindowDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.viewportSettle, execute: work)
     }
 
-    /// The content's size in points, no text scale (Off: the other Mac's window is left as it is), and the
-    /// rate this window's screen shows, 60 away from home (StreamClient.wantedFPS).
+    /// The content's size in points, Aa's scale (nil: Off), and the rate this window's screen shows, 60 away
+    /// from home or in Low Power Mode (StreamClient.wantedFPS).
     private func sendViewport() {
         viewportWork?.cancel()
         viewportWork = nil
-        guard client.connected else { return }
+        guard isOpen, client.connected else { return }
         let size = content.bounds.size
         guard size.width > 0, size.height > 0 else { return }
         let fps = StreamClient.wantedFPS(remote: client.awayCapsFrameRate)
-        client.sendViewport(Viewport(width: Double(size.width), height: Double(size.height), scale: nil, fps: fps))
-        ClientHost.log("Viewer: viewport \(Int(size.width))×\(Int(size.height)) pt, \(fps) fps.")
+        client.sendViewport(Viewport(width: Double(size.width), height: Double(size.height), scale: textScale, fps: fps))
+        ClientHost.log("Viewer: viewport \(Int(size.width))×\(Int(size.height)) pt, scale \(textScale.map { TextScale.title(at: $0) } ?? "off"), \(fps) fps.")
     }
 
     /// "Mac mini — Safari", "Mac mini — Desktop", or the Mac's name alone while nothing streams.

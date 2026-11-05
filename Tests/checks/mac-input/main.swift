@@ -158,5 +158,24 @@ check(KeyForwarding.downGoes(isRepeat: true, sillChord: false, pressWent: true),
 check(KeyForwarding.downGoes(isRepeat: true, sillChord: true, pressWent: true), "⌃⌥⌘ pressed mid-hold takes no repeat from the other Mac")
 check(!KeyForwarding.downGoes(isRepeat: true, sillChord: false, pressWent: false), "a repeat of Sill's press stays Sill's")
 
+// The Windows and Apps popovers' lists (ViewerCatalog), as the iPad's Apps drawer has them.
+let catalogWindows = [WindowInfo(id: 1, title: "a", appName: "Safari", bundleID: "s", width: 800, height: 600),
+                      WindowInfo(id: 2, title: "b", appName: "Notes", bundleID: "n", width: 800, height: 600),
+                      WindowInfo(id: 3, title: "c", appName: "Safari", bundleID: "s", width: 800, height: 600)]
+let openApps = ViewerCatalog.openApps(catalogWindows, query: "")
+check(openApps.map(\.bundleID) == ["s", "n"], "open apps in the window list's order: \(openApps.map(\.bundleID))")
+check(openApps.first?.windows.map(\.id) == [1, 3], "each with its windows")
+check(ViewerCatalog.openApps(catalogWindows, query: " saf ").map(\.bundleID) == ["s"], "a search, its case and spaces aside")
+let installed = [AppInfo(name: "Notes", bundleID: "n"), AppInfo(name: "zed", bundleID: "z"), AppInfo(name: "Mail", bundleID: "m"),
+                 AppInfo(name: "App 10", bundleID: "a10"), AppInfo(name: "App 9", bundleID: "a9")]
+let closedApps = ViewerCatalog.closedApps(installed, windows: catalogWindows, query: "")
+check(closedApps.map(\.bundleID) == ["a9", "a10", "m", "z"], "installed and not open, as Finder sorts them: \(closedApps.map(\.bundleID))")
+check(ViewerCatalog.closedApps(installed, windows: catalogWindows, query: "MA").map(\.bundleID) == ["m"], "a search among them")
+check(ViewerCatalog.matches("Safari", query: ""), "no search keeps everything")
+check(ViewerCatalog.windowToShow(openApps[0], active: .desktop) == 1, "an open app's first window")
+check(ViewerCatalog.windowToShow(openApps[0], active: .window(1)) == 3, "its next while one of its windows streams")
+check(ViewerCatalog.windowToShow(openApps[0], active: .window(3)) == 1, "round to its first")
+check(ViewerCatalog.windowToShow(openApps[0], active: .window(2)) == 1, "another app's window streaming: its first")
+
 print("mac-input: \(checks - failures) of \(checks) checks passed")
 exit(failures == 0 ? 0 : 1)
