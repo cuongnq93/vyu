@@ -151,6 +151,9 @@ package final class MacViewer: NSObject, NSWindowDelegate {
 
     private func pictureCame(_ size: CGSize) {
         ClientHost.log("Viewer: picture \(Int(size.width))×\(Int(size.height)) px.")
+        #if DEBUG
+        if let client, let input = viewer?.content.input { ViewerInputScript.pictureCame(client, input: input) }
+        #endif
     }
 
     private func makeViewer(_ c: StreamClient) -> ViewerWindowController {

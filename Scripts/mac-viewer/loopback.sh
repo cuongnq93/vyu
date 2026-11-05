@@ -59,6 +59,7 @@ echo "host on 127.0.0.1:$port"
 # 1. pair
 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/pair.log" \
     -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired -SillHomeCode "$code" \
+    -SillViewerInputScript '1 move 0.5,0.5; 1.5 click 0.25,0.25; 2 rclick 0.75,0.75; 2.5 key 0; 3 cmd 13; 3.5 scroll 40; 4.5 wheel 3; 5 tagged 11; 5.5 resign' \
     -SillQuitAfter 20 > "$out/pair.out" 2>&1
 expect "$out/host.log" 'Pairing: .* asked' "the client asked to pair"
 expect "$out/pair.out" 'harness: typing the code into the home card' "the client typed the host's code"
@@ -68,6 +69,15 @@ expect "$out/pair.out" 'Viewer: viewing ' "the session"
 expect "$out/pair.out" 'Viewer: picture [0-9]+×[0-9]+ px' "the picture came"
 expect "$out/pair.out" 'Viewer: viewport [0-9]+×[0-9]+ pt, [0-9]+ fps' "a viewport for the window"
 expect "$out/host.log" 'Client left' "Quit ends the session"
+absent "$out/pair.out" 'Viewer input script: refused' "the script ran against the test host"
+count "$out/host.log" 'Test input: left mouse down' 2 "a click and the resign's press"
+count "$out/host.log" 'Test input: left mouse up' 2 "both let go"
+count "$out/host.log" 'Test input: right mouse down' 1 "a right click"
+count "$out/host.log" 'Test input: key 0 down' 2 "A, twice"
+count "$out/host.log" 'Test input: key 0 up' 2 "A up twice, the second by the keyboard going"
+expect "$out/host.log" 'Test input: key 13 down \(command\)' "⌘W reaches the other Mac"
+expect "$out/host.log" 'Test input: scroll' "the scrolls"
+absent "$out/host.log" 'Test input: key 11 ' "a tagged key never goes"
 if [ "$(stat -f %Lp "$T/device/device-key" 2>/dev/null)" = 600 ]; then echo "ok: the key file is 0600"
 else echo "FAIL: the key file is missing or not 0600"; fail=1; fi
 
