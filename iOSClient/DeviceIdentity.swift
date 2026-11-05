@@ -38,6 +38,12 @@ enum DeviceIdentity {
     static func existing() -> RemoteIdentity? {
         lock.lock(); defer { lock.unlock() }
         if let cached { return cached }
+        #if !canImport(UIKit)
+        if let file = ClientPlatform.deviceKeyFile {
+            cached = file.existing().flatMap { RemoteIdentity(privateKey: $0) }
+            return cached
+        }
+        #endif
         guard case (let key?, .found) = read(currentTag) else { return nil }
         cached = RemoteIdentity(privateKey: key)
         return cached
@@ -51,6 +57,15 @@ enum DeviceIdentity {
     static func loadOrCreate() throws -> RemoteIdentity {
         lock.lock(); defer { lock.unlock() }
         if let cached { return cached }
+        #if !canImport(UIKit)
+        if let file = ClientPlatform.deviceKeyFile {
+            guard let id = RemoteIdentity(privateKey: try file.loadOrCreate()) else {
+                throw IdentityError("the key couldn’t make a certificate")
+            }
+            cached = id
+            return id
+        }
+        #endif
         let (stored, answer) = read(currentTag)
         let key: SecKey
         switch DeviceKeyPolicy.load(answer) {
@@ -80,6 +95,12 @@ enum DeviceIdentity {
     /// clearing the saved Macs on it would lose pairings the key still serves
     /// (DeviceKeyPolicy.clearsSavedMacs).
     static func knownMissing() -> Bool {
+        #if !canImport(UIKit)
+        if let file = ClientPlatform.deviceKeyFile {
+            lock.lock(); defer { lock.unlock() }
+            return file.existing() == nil
+        }
+        #endif
         var tags = [tag]
         #if DEBUG
         tags.append(secureEnclaveTag)
@@ -91,7 +112,13 @@ enum DeviceIdentity {
     static func forget() {
         lock.lock(); defer { lock.unlock() }
         cached = nil
+        #if canImport(UIKit)
         let query: [String: Any] = [kSecClass as String: kSecClassKey, kSecAttrApplicationTag as String: currentTag]
+        #else
+        if let file = ClientPlatform.deviceKeyFile { file.forget(); return }
+        let query = ([kSecClass as String: kSecClassKey, kSecAttrApplicationTag as String: currentTag] as [String: Any])
+            .merging(ClientPlatform.keychainAttributes) { _, mac in mac }
+        #endif
         SecItemDelete(query as CFDictionary)
     }
 
@@ -101,13 +128,18 @@ enum DeviceIdentity {
     }
 
     private static func keyQuery(_ tag: Data) -> [String: Any] {
-        [
+        let query: [String: Any] = [
             kSecClass as String: kSecClassKey,
             kSecAttrApplicationTag as String: tag,
             kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
             kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
+        #if canImport(UIKit)
+        return query
+        #else
+        return query.merging(ClientPlatform.keychainAttributes) { _, mac in mac }
+        #endif
     }
 
     /// A Keychain status as DeviceKeyPolicy reads it.
@@ -154,6 +186,10 @@ enum DeviceIdentity {
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
             kSecValueRef as String: key,
         ]
+        #if !canImport(UIKit)
+        attributes[kSecAttrAccessible as String] = ClientPlatform.deviceKeyAccessible
+        attributes.merge(ClientPlatform.keychainAttributes) { _, mac in mac }
+        #endif
         #if DEBUG
         if usesSecureEnclave { attributes.removeValue(forKey: kSecAttrAccessible as String) }   // its token holds its access control
         #endif
@@ -169,6 +205,12 @@ enum DeviceIdentity {
             kSecAttrApplicationTag as String: currentTag,
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
         ]
+        #if !canImport(UIKit)
+        // SecKeyCreateRandomKey reads the data-protection flag, the group and the accessibility from the
+        // private key's attributes (as the host's KeychainIdentityStore does).
+        privateAttributes[kSecAttrAccessible as String] = ClientPlatform.deviceKeyAccessible
+        privateAttributes.merge(ClientPlatform.keychainAttributes) { _, mac in mac }
+        #endif
         var attributes: [String: Any] = [
             kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
             kSecAttrKeySizeInBits as String: 256,

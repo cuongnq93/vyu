@@ -22,6 +22,20 @@ MUTANTS = [
      "return .legacy\n    }", "return .dataProtection(accessGroup: entitledAccessGroup ?? \"\")\n    }"),
     ("a test host uses the legacy keychain",
      "return .memory\n        }", "return .legacy\n        }"),
+    ("Sill.app --synthetic keeps its device key in the keychain",
+     "guard bundled, !synthetic else {", "guard bundled else {"),
+    ("a non-synthetic bare binary takes the device folder",
+     "guard synthetic, !bundled, let dir = testDeviceDir", "guard let dir = testDeviceDir"),
+    ("an entitled app's device key goes to the login keychain",
+     "{ return .keychain(accessGroup: group) }", "{ _ = group; return .keychain(accessGroup: nil) }"),
+    ("an empty entitlement counts for the device key",
+     "if let group = entitledAccessGroup, !group.isEmpty { return .keychain(accessGroup: group) }",
+     "if let group = entitledAccessGroup { return .keychain(accessGroup: group) }"),
+    ("an empty device folder counts",
+     ", !dir.isEmpty else { return .memory }", " else { return .memory }"),
+    ("a test's device key in the keychain",
+     "else { return .memory }\n            return .testDirectory(dir)",
+     "else { return .keychain(accessGroup: nil) }\n            return .testDirectory(dir)"),
 ]
 caught = 0
 for name, old, new in MUTANTS:

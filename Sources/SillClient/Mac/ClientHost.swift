@@ -1,25 +1,43 @@
 import Foundation
 import StreamProtocol
 
-/// What Sill.app's client knows of this Mac's own host (docs/superpowers/specs/
-/// 2026-11-04-mac-viewer-in-sill-app-design.md §4.6). SillMenuBar fills it in from the host it runs
-/// (plan 2), once that host has started; this target never imports SillHostCore. Main thread.
-struct ClientHostFacts {
+/// What Sill.app's client knows of this Mac's own host and of the app it runs in (docs/superpowers/specs/
+/// 2026-11-04-mac-viewer-in-sill-app-design.md §4.6). SillMenuBar fills it in (AppModel): the device key's
+/// store, the log and the test hooks before any client exists, the rest once the host has started. This
+/// target never imports SillHostCore. Main thread.
+package struct ClientHostFacts {
     /// The mark on every event this Mac's host posts (PostedEvents.tag): such an event is a device's
     /// input landing here, never this Mac's person, and is not sent on.
-    var postedEventTag: Int64?
+    package var postedEventTag: Int64?
     /// The host's launch ID (StreamCoordinator.launchID): a session whose window list carries it reached
-    /// this very Mac. Also the clipboard's marker (ClipboardPolicy.ownType): the client writes the other
-    /// Mac's text with it, so this host passes none of it to its own devices.
-    var launchID: String?
-    /// The name this host is listed under on the network (HostStatus's `.advertising`): its row is not
-    /// offered.
-    var serviceName: String?
+    /// this very Mac (ClientPlatform.refusal). Also the clipboard's marker (ClipboardPolicy.ownType).
+    package var launchID: String?
+    /// The name this host is listed under on the network now (HostStatus's `.advertising`), read each time
+    /// the rows are drawn: a rename, or Bonjour's "(2)", can come while Sill runs. Its row is not offered.
+    package var serviceName: @MainActor () -> String? = { nil }
     /// Whether macOS lets Sill read the pasteboard without asking (MacClipboard.access).
-    var pasteboardAccess: () -> ClipboardPolicy.MacAccess = { .notAsked }
+    package var pasteboardAccess: () -> ClipboardPolicy.MacAccess = { .notAsked }
+    /// Where the device key lives (IdentityStorePlan.deviceKey). Memory until SillMenuBar says: by
+    /// default nothing reaches a keychain.
+    package var deviceKeyStore = DeviceKeyStore.memory
+    /// The bare SillMenuBar binary: the viewer's own TEST ONLY hooks run (MacViewer.startFromLaunchArguments,
+    /// ViewerInputScript), never in Sill.app.
+    package var testHooks = false
+    /// One line in Sill's log (Sill.log and the Log window, through SillMenuBar's print).
+    package var log: (String) -> Void = { print($0) }
+
+    package init() {}
 }
 
-enum ClientHost {
-    /// Nothing known until SillMenuBar fills it in.
-    static var facts = ClientHostFacts()
+package enum ClientHost {
+    package static var facts = ClientHostFacts() {
+        didSet {
+            if facts.deviceKeyStore != oldValue.deviceKeyStore { keyFile = DeviceKeyFile(store: facts.deviceKeyStore) }
+        }
+    }
+
+    /// The key's holder while `facts.deviceKeyStore` keeps it off every keychain; nil for a keychain.
+    private(set) static var keyFile = DeviceKeyFile(store: .memory)
+
+    static func log(_ line: String) { facts.log(line) }
 }

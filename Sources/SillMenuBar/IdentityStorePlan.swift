@@ -51,3 +51,29 @@ enum IdentityStorePlan {
         return .legacy
     }
 }
+
+/// Where Sill.app's client keeps this Mac's device key, its key for pairing with other Macs
+/// (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md §4.6), by the host's own rule
+/// (`choose`): a real Sill.app in the keychain its identity uses, a test never in one. AppModel hands the
+/// choice to the client as ClientHost.facts.deviceKeyStore.
+enum DeviceKeyChoice: Equatable {
+    /// Sill.app: the data-protection keychain under the group (an entitled build), or the login keychain (nil).
+    case keychain(accessGroup: String?)
+    /// A test (the bare binary, or any `--synthetic` run): the key lives as long as the process.
+    case memory
+    /// TEST ONLY (SILL_TEST_DEVICE_DIR): the bare `--synthetic` binary keeps it in that folder, so a test
+    /// pairs once and connects again after a relaunch.
+    case testDirectory(String)
+}
+
+extension IdentityStorePlan {
+    /// The device key's store for this launch, from the same facts as `choose` and SILL_TEST_DEVICE_DIR.
+    static func deviceKey(bundled: Bool, synthetic: Bool, entitledAccessGroup: String?, testDeviceDir: String?) -> DeviceKeyChoice {
+        guard bundled, !synthetic else {
+            guard synthetic, !bundled, let dir = testDeviceDir, !dir.isEmpty else { return .memory }
+            return .testDirectory(dir)
+        }
+        if let group = entitledAccessGroup, !group.isEmpty { return .keychain(accessGroup: group) }
+        return .keychain(accessGroup: nil)
+    }
+}

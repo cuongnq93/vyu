@@ -325,4 +325,25 @@ enum ClientPlatform {
         return "This is this Mac."
         #endif
     }
+
+    #if !canImport(UIKit)
+    // MARK: The device key (DeviceIdentity)
+
+    /// The key's holder while this run keeps it off every keychain (the bare test binary), else nil.
+    static var deviceKeyFile: DeviceKeyFile? { ClientHost.keyFile }
+
+    /// What every query and add of the device key carries: the data-protection keychain and its group in
+    /// an entitled Sill.app; nothing for the login keychain.
+    static var keychainAttributes: [String: Any] {
+        guard case .keychain(let group?) = ClientHost.facts.deviceKeyStore else { return [:] }
+        return [kSecUseDataProtectionKeychain as String: true, kSecAttrAccessGroup as String: group]
+    }
+
+    /// The key's accessibility: iOS's in the data-protection keychain; none in the login keychain, which
+    /// keeps no such class (the host's own items there set none either, KeychainIdentityStore).
+    static var deviceKeyAccessible: CFString? {
+        guard case .keychain(_?) = ClientHost.facts.deviceKeyStore else { return nil }
+        return kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    }
+    #endif
 }

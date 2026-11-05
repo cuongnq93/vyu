@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import Security
+import SillClient
 import SillHostCore
 import StreamProtocol
 
@@ -94,6 +95,7 @@ final class AppModel {
     /// Starts the host: the same coordinator as the CLI, under the AppKit loop that is already
     /// running, asking for no permission at launch. Never exits on an error.
     func start() {
+        configureViewer()
         // Sill.app's code in a folder that is not a .app (a renamed copy, a link to its executable):
         // one line on why it takes no test hook. Nothing for Sill.app where it belongs, or the bare binary.
         if let note = AppIdentity.note(Self.launchIdentity) { print(note) }
@@ -145,6 +147,28 @@ final class AppModel {
             }
             // Never before the host is up, and also when it could not start: a newer Sill may be the fix.
             startUpdates()
+        }
+    }
+
+    // MARK: The viewer
+
+    /// What Sill.app's client needs before its first use (ClientHostFacts, the viewer spec's §4.6), set
+    /// before the host starts so no client can exist without it: where its device key lives
+    /// (IdentityStorePlan.deviceKey: the keychain the host's identity uses, a test's never a keychain), its
+    /// log (Sill.log), and whether its TEST ONLY hooks run (the bare binary).
+    private func configureViewer() {
+        ClientHost.facts.log = { line in print(line) }
+        ClientHost.facts.testHooks = !Self.bundled
+        let dir = ProcessInfo.processInfo.environment["SILL_TEST_DEVICE_DIR"].flatMap { $0.isEmpty ? nil : $0 }
+        let choice = IdentityStorePlan.deviceKey(bundled: Self.bundled, synthetic: synthetic,
+                                                 entitledAccessGroup: Self.entitledKeychainAccessGroup(), testDeviceDir: dir)
+        switch choice {
+        case .keychain(let group): ClientHost.facts.deviceKeyStore = .keychain(accessGroup: group)
+        case .memory: ClientHost.facts.deviceKeyStore = .memory
+        case .testDirectory(let path): ClientHost.facts.deviceKeyStore = .directory(path)
+        }
+        if let dir, choice != .testDirectory(dir) {
+            print("SILL_TEST_DEVICE_DIR ignored: only the bare binary with --synthetic takes it.")
         }
     }
 

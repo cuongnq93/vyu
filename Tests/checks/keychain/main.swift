@@ -61,6 +61,47 @@ check("bare --synthetic without a test dir → memory",
       IdentityStorePlan.choose(bundled: false, synthetic: true, entitledAccessGroup: nil, testRemoteDir: nil),
       .memory)
 
+// Where Sill.app's client keeps this Mac's device key (IdentityStorePlan.deviceKey): the keychain the
+// host's identity uses for a real Sill.app, never a keychain for a test.
+func checkKey(_ desc: String, _ got: DeviceKeyChoice, _ want: DeviceKeyChoice) {
+    if got == want { return }
+    failures += 1
+    print("FAIL: \(desc): got \(got), want \(want)")
+}
+checkKey("Sill.app → the login keychain",
+         IdentityStorePlan.deviceKey(bundled: true, synthetic: false, entitledAccessGroup: nil, testDeviceDir: nil),
+         .keychain(accessGroup: nil))
+checkKey("entitled Sill.app → the data-protection keychain under its group",
+         IdentityStorePlan.deviceKey(bundled: true, synthetic: false, entitledAccessGroup: group, testDeviceDir: nil),
+         .keychain(accessGroup: group))
+checkKey("an empty entitlement is none",
+         IdentityStorePlan.deviceKey(bundled: true, synthetic: false, entitledAccessGroup: "", testDeviceDir: nil),
+         .keychain(accessGroup: nil))
+checkKey("Sill.app ignores a test folder",
+         IdentityStorePlan.deviceKey(bundled: true, synthetic: false, entitledAccessGroup: nil, testDeviceDir: "/tmp/d"),
+         .keychain(accessGroup: nil))
+checkKey("Sill.app --synthetic → memory",
+         IdentityStorePlan.deviceKey(bundled: true, synthetic: true, entitledAccessGroup: group, testDeviceDir: nil),
+         .memory)
+checkKey("Sill.app --synthetic ignores a test folder",
+         IdentityStorePlan.deviceKey(bundled: true, synthetic: true, entitledAccessGroup: nil, testDeviceDir: "/tmp/d"),
+         .memory)
+checkKey("the bare binary → memory",
+         IdentityStorePlan.deviceKey(bundled: false, synthetic: false, entitledAccessGroup: nil, testDeviceDir: nil),
+         .memory)
+checkKey("the bare binary, not synthetic, ignores a test folder",
+         IdentityStorePlan.deviceKey(bundled: false, synthetic: false, entitledAccessGroup: nil, testDeviceDir: "/tmp/d"),
+         .memory)
+checkKey("bare --synthetic with a test folder → the folder",
+         IdentityStorePlan.deviceKey(bundled: false, synthetic: true, entitledAccessGroup: nil, testDeviceDir: "/tmp/d"),
+         .testDirectory("/tmp/d"))
+checkKey("bare --synthetic with an empty folder → memory",
+         IdentityStorePlan.deviceKey(bundled: false, synthetic: true, entitledAccessGroup: nil, testDeviceDir: ""),
+         .memory)
+checkKey("the bare binary with an entitlement → still memory",
+         IdentityStorePlan.deviceKey(bundled: false, synthetic: false, entitledAccessGroup: group, testDeviceDir: nil),
+         .memory)
+
 if failures == 0 {
     print("keychain: every case passed (IdentityStorePlan.choose)")
     exit(0)
