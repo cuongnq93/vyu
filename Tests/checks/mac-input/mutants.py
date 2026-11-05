@@ -38,5 +38,11 @@ M = [
      "return .key(hidUsage: side.usage, down: side.down, modifiers: MacKeyMap.modifiers(flags))",
      "return .key(hidUsage: side.usage, down: side.down, modifiers: 0)"),
     ("the chord without ⌃", F, "== control | option | command", "== option | command"),
+    ("a repeat follows its flags", F, "isRepeat ? pressWent : !sillChord", "!sillChord"),
+    ("a repeat always goes", F, "isRepeat ? pressWent : !sillChord", "isRepeat ? true : !sillChord"),
+    ("a press with the chord goes", F, "isRepeat ? pressWent : !sillChord", "isRepeat ? pressWent : true"),
+    ("a drag goes without its press", F, "case .move: return !drag || left || right", "case .move: return true"),
+    ("a right drag needs the left button", F, "case .move: return !drag || left || right", "case .move: return !drag || left"),
+    ("a release goes without its press", F, "case .leftUp: return left", "case .leftUp: return true"),
 ]
 module.mutate("mac-input", M, sys.argv[1])

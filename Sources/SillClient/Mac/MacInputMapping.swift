@@ -40,6 +40,20 @@ enum MacInputMapping {
     /// Whether an event came from this Mac's own host: its `eventSourceUserData` is the host's mark
     /// (ClientHostFacts.postedEventTag). It is a device's input landing here, never sent on.
     static func isOwnHostEvent(userData: Int64, tag: Int64?) -> Bool { tag != nil && userData == tag }
+
+    /// Whether a pointer event goes, by what the input view holds down on the other Mac (HeldInput): a
+    /// release only for a button whose press went; a drag (`drag`: a move while a button is down here) only
+    /// while such a press holds a button there; a plain move and a press always (the caller leaves out
+    /// what is off the picture). So a press on the black bar, which is never sent, sends neither its drag,
+    /// which went held to the picture's edge before (plan 2's Results), nor its release.
+    static func pointerGoes(_ action: PointerAction, drag: Bool, left: Bool, right: Bool) -> Bool {
+        switch action {
+        case .leftUp: return left
+        case .rightUp: return right
+        case .move: return !drag || left || right
+        case .leftDown, .rightDown: return true
+        }
+    }
 }
 
 /// One scroll's events from NSEvent's two phases (the fingers' and the momentum's), so the Mac on the
@@ -170,5 +184,15 @@ enum KeyForwarding {
     /// Mac's (Sill's menus); held while the system shortcuts are captured, it lets go of them.
     static func isSillChord(_ flags: UInt) -> Bool {
         flags & (control | option | command) == control | option | command
+    }
+
+    /// Whether a key's down goes to the other Mac: a press unless Sill's chord is held with it
+    /// (`sillChord`), which leaves it to Sill's menus; a repeat where its press went (`pressWent`: the key
+    /// is down on the other Mac, HeldInput), whatever the flags now. So ⌃⌥⌘ pressed while a key repeats
+    /// takes none of its repeats from the other Mac, and a key of Sill's whose chord is let go mid-hold
+    /// sends no stray press there (plan 2's Results). A key the host has no usage for counts as gone: its
+    /// press was swallowed, not handed to AppKit (StreamInputView).
+    static func downGoes(isRepeat: Bool, sillChord: Bool, pressWent: Bool) -> Bool {
+        isRepeat ? pressWent : !sillChord
     }
 }

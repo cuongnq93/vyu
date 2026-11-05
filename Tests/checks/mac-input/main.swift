@@ -139,5 +139,24 @@ check(arrowPNG.size == CGSize(width: 56, height: 80), "the shape's image left as
 let unsized = ViewerCursor.make(image: arrowPNG, hotspot: .zero, size: .zero)
 check(unsized.image.size == CGSize(width: 56, height: 80), "no size sent: the PNG's, never nothing: \(unsized.image.size)")
 
+// A pointer event goes by what the view holds down on the other Mac (MacInputMapping.pointerGoes): a press on
+// the black bar is never sent, and so neither is its drag nor its release.
+check(MacInputMapping.pointerGoes(.move, drag: false, left: false, right: false), "a plain move goes")
+check(MacInputMapping.pointerGoes(.leftDown, drag: false, left: false, right: false), "a press goes")
+check(!MacInputMapping.pointerGoes(.move, drag: true, left: false, right: false), "a drag whose press never went: nothing")
+check(MacInputMapping.pointerGoes(.move, drag: true, left: true, right: false), "a drag of a press that went")
+check(MacInputMapping.pointerGoes(.move, drag: true, left: false, right: true), "a right drag of a press that went")
+check(!MacInputMapping.pointerGoes(.leftUp, drag: true, left: false, right: true), "a left release with the right button down alone")
+check(MacInputMapping.pointerGoes(.leftUp, drag: true, left: true, right: false), "the release of a press that went")
+check(!MacInputMapping.pointerGoes(.rightUp, drag: true, left: true, right: false), "a right release whose press never went")
+check(MacInputMapping.pointerGoes(.rightUp, drag: true, left: false, right: true), "the right release of a press that went")
+
+// A key's down (KeyForwarding.downGoes): a press by Sill's chord, a repeat by where its press went.
+check(KeyForwarding.downGoes(isRepeat: false, sillChord: false, pressWent: false), "a press goes")
+check(!KeyForwarding.downGoes(isRepeat: false, sillChord: true, pressWent: false), "a press with ⌃⌥⌘ stays Sill's")
+check(KeyForwarding.downGoes(isRepeat: true, sillChord: false, pressWent: true), "a repeat of a press that went")
+check(KeyForwarding.downGoes(isRepeat: true, sillChord: true, pressWent: true), "⌃⌥⌘ pressed mid-hold takes no repeat from the other Mac")
+check(!KeyForwarding.downGoes(isRepeat: true, sillChord: false, pressWent: false), "a repeat of Sill's press stays Sill's")
+
 print("mac-input: \(checks - failures) of \(checks) checks passed")
 exit(failures == 0 ? 0 : 1)
