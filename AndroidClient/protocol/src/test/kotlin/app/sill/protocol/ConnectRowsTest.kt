@@ -1,0 +1,91 @@
+package app.sill.protocol
+
+import app.sill.protocol.pairing.Base64Url
+import app.sill.protocol.pairing.RecognitionTag
+import app.sill.protocol.policy.ConnectRows
+import app.sill.protocol.policy.FoundRow
+import app.sill.protocol.policy.RowLabel
+import app.sill.protocol.saved.SavedMac
+import app.sill.protocol.saved.SavedMacs
+import app.sill.protocol.saved.hostPort
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ConnectRowsTest {
+    private fun mac(id: String, key: Int, pairedAt: Double, lastConnectedAt: Double? = null, lastWorked: String? = "192.168.1.20:7455") = SavedMac(
+        macID = id, fingerprint = Base64Url.encode(ByteArray(32) { key.toByte() }), name = "Mac $id",
+        recognitionKey = Base64Url.encode(ByteArray(32) { key.toByte() }), pairedAt = pairedAt,
+        lastConnectedAt = lastConnectedAt, lastWorked = lastWorked,
+    )
+
+    private fun tagOf(mac: SavedMac) = RecognitionTag.make(mac.recognitionKeyBytes, ByteArray(6) { 7 })
+
+    private val studio = mac("S", 3, pairedAt = 10.0)
+    private val air = mac("A", 4, pairedAt = 5.0, lastConnectedAt = 30.0)
+    private val mini = mac("M", 5, pairedAt = 40.0)
+
+    @Test fun networkRowsComeFirstInTheBrowsersOrderWithTheirLabels() {
+        val found = listOf(FoundRow("Mini", mapOf("p" to "1")), FoundRow("Studio", mapOf("p" to "1", "r" to tagOf(studio))))
+        assertEquals(
+            listOf(ConnectRows.Row.Lan(found[0], RowLabel.NotPaired(null)), ConnectRows.Row.Lan(found[1], RowLabel.Paired(studio))),
+            ConnectRows.rows(found, SavedMacs(listOf(studio)), browsingForMs = 60_000),
+        )
+    }
+
+    @Test fun aSavedMacTheNetworkDoesNotListIsASavedRowAfterThreeSeconds() {
+        val saved = SavedMacs(listOf(studio))
+        assertEquals(emptyList<ConnectRows.Row>(), ConnectRows.rows(emptyList(), saved, browsingForMs = 0))
+        assertEquals(emptyList<ConnectRows.Row>(), ConnectRows.rows(emptyList(), saved, browsingForMs = 2_999))
+        assertEquals(listOf(ConnectRows.Row.Saved(studio)), ConnectRows.rows(emptyList(), saved, browsingForMs = 3_000))
+    }
+
+    @Test fun onlyTheMacsOwnTagHidesItsSavedRow() {
+        // Its name, or another Mac's tag, proves nothing: the saved row stays.
+        val found = listOf(FoundRow("Mac S", mapOf("p" to "1")), FoundRow("Other", mapOf("p" to "1", "r" to tagOf(air))))
+        assertEquals(
+            listOf(ConnectRows.Row.Lan(found[0], RowLabel.NotPaired(null)), ConnectRows.Row.Lan(found[1], RowLabel.NotPaired(null)), ConnectRows.Row.Saved(studio)),
+            ConnectRows.rows(found, SavedMacs(listOf(studio)), browsingForMs = 3_000),
+        )
+    }
+
+    @Test fun aMacNeverReachedOrThatRemovedThisDeviceHasNoSavedRow() {
+        val saved = SavedMacs(listOf(studio.copy(lastWorked = null), air.copy(revoked = true)))
+        assertEquals(emptyList<ConnectRows.Row>(), ConnectRows.rows(emptyList(), saved, browsingForMs = 3_000))
+    }
+
+    @Test fun savedRowsAreTheMostRecentlyConnectedFirst() =
+        // studio: paired at 10, never connected since; air: connected at 30; mini: paired at 40.
+        assertEquals(
+            listOf(ConnectRows.Row.Saved(mini), ConnectRows.Row.Saved(air), ConnectRows.Row.Saved(studio)),
+            ConnectRows.rows(emptyList(), SavedMacs(listOf(studio, air, mini)), browsingForMs = 3_000),
+        )
+
+    @Test fun aSavedRowDialsEveryAddressThatWorkedNewestFirst() {
+        // Paired at home (192.168.1.20:7455), then reached on a scoped link-local address, then through Tailscale's name.
+        val m = studio.reachedAt(hostPort("fe80::1%wlan0", 51711)).reachedAt("mac.example.ts.net:7455")
+        assertEquals(
+            listOf("mac.example.ts.net" to 7455, "fe80::1%wlan0" to 51711, "192.168.1.20" to 7455),
+            ConnectRows.dialList(m),
+        )
+        assertEquals(listOf("::1" to 7455, "100.101.102.103" to 7455), ConnectRows.dialList(studio.copy(worked = listOf("[::1]:7455", "100.101.102.103:7455"))))
+    }
+
+    @Test fun aRecordFromBeforeTheListDialsWhereItLastWorked() {
+        assertEquals(listOf("192.168.1.20" to 7455), ConnectRows.dialList(studio))
+        assertEquals(listOf("::1" to 7455), ConnectRows.dialList(studio.copy(lastWorked = "[::1]:7455")))
+    }
+
+    @Test fun anAddressThatDoesNotReadIsSkippedAndARepeatIsDialedOnce() {
+        val m = studio.copy(worked = listOf("host:x", "10.0.0.2:7455", "[::1]", "[::1]:7455", "10.0.0.2:7455", "mac.local:7455"))
+        assertEquals(listOf("10.0.0.2" to 7455, "::1" to 7455, "mac.local" to 7455), ConnectRows.dialList(m))
+        for (bad in listOf("", "192.168.1.20", "[::1]", "fe80::1:7455", "host:0", "host:65536", "host:x", ":7455", "[]:7455", "host:123456")) {
+            assertEquals("worked $bad", emptyList<Pair<String, Int>>(), ConnectRows.dialList(studio.copy(lastWorked = bad, worked = listOf(bad))))
+        }
+    }
+
+    @Test fun aMacNeverReachedHasNothingToDial() {
+        assertEquals(emptyList<Pair<String, Int>>(), ConnectRows.dialList(studio.copy(lastWorked = null)))
+        assertEquals(emptyList<Pair<String, Int>>(), ConnectRows.dialList(studio.copy(lastWorked = null, worked = emptyList())))
+    }
+}

@@ -17,8 +17,8 @@
 # Why a script: SwiftPM builds executables, not app bundles, and everything the host needs from
 # macOS belongs to an app bundle. Screen Recording, Accessibility, Local Network and Login Items
 # are granted to the CFBundleIdentifier plus the code's designated requirement. So: swift build,
-# wrap the SillMenuBar executable with Packaging/Info.plist and an icon compiled from
-# design/AppIcon.svg, sign the whole bundle last, verify.
+# wrap the SillMenuBar executable with Packaging/Info.plist and the icon Scripts/make-icon.sh
+# builds, sign the whole bundle last, verify.
 #
 # Grants survive rebuilds only with a real identity: its designated requirement names the bundle ID
 # and the certificate, not this binary. Ad hoc ("-") is a hash of this exact build, so every
@@ -104,41 +104,13 @@ build_number="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$stage/Contents/Info.plist"
 printf 'APPL????' > "$stage/Contents/PkgInfo"
 
-# The icon. design/AppIcon.svg is the iOS art, a full-bleed square. macOS 26+ masks and lights a
-# full-bleed icon itself when it comes from an asset catalog, but shows a legacy .icns shrunk
-# inside a grey tile (seen on macOS 27). So Quick Look renders the SVG (design/README.md's own
-# tool), the render becomes the one layer of an Icon Composer document, and actool, the compiler
-# Xcode uses, turns that into Assets.car (macOS 26+) plus an AppIcon.icns masked for macOS 14–15.
-# A layered Packaging/AppIcon.icon made in Icon Composer (the SVG's four groups) wins when it
-# exists. Cached in .build/icon until the SVG, that document or this script changes.
-icon_out="$PWD/.build/icon"   # absolute: actool resolves relative paths in its helper's directory, not ours
-if [ ! -f "$icon_out/compiled/Assets.car" ] || [ design/AppIcon.svg -nt "$icon_out/compiled/Assets.car" ] \
-   || [ "$0" -nt "$icon_out/compiled/Assets.car" ] \
-   || { [ -d Packaging/AppIcon.icon ] && [ -n "$(find Packaging/AppIcon.icon -newer "$icon_out/compiled/Assets.car" 2>/dev/null)" ]; }; then
-    rm -rf "$icon_out"; mkdir -p "$icon_out/compiled"
-    if [ -d Packaging/AppIcon.icon ]; then
-        doc="$PWD/Packaging/AppIcon.icon"
-    else
-        doc="$icon_out/AppIcon.icon"
-        mkdir -p "$doc/Assets"
-        qlmanage -t -s 1024 -o "$icon_out" "$PWD/design/AppIcon.svg" >/dev/null 2>&1 || true
-        mv "$icon_out/AppIcon.svg.png" "$doc/Assets/Sill.png" 2>/dev/null || true
-        cat > "$doc/icon.json" <<'JSON'
-{
-  "fill" : { "solid" : "srgb:0.00000,0.00000,0.00000,1.00000" },
-  "groups" : [ { "layers" : [ { "image-name" : "Sill.png", "name" : "Sill" } ] } ],
-  "supported-platforms" : { "squares" : [ "macOS" ] }
-}
-JSON
-    fi
-    if [ -f "$doc/icon.json" ] && { [ "$doc" = "$PWD/Packaging/AppIcon.icon" ] || [ -f "$doc/Assets/Sill.png" ]; }; then
-        xcrun actool --compile "$icon_out/compiled" --platform macosx --minimum-deployment-target 14.0 \
-            --app-icon AppIcon --output-partial-info-plist "$icon_out/partial.plist" "$doc" >/dev/null \
-            || echo "warning: actool could not compile the icon; Sill.app gets the generic icon" >&2
-    else
-        echo "warning: Quick Look did not render design/AppIcon.svg; Sill.app gets the generic icon" >&2
-    fi
-fi
+# The icon: Scripts/make-icon.sh (Packaging/AppIcon.icon, compiled by actool into Assets.car for
+# macOS 26 and later; design/icons/mac's pre-masked art in AppIcon.icns for macOS 14–15). A plain
+# .icns alone shows on macOS 27 as a shrunken icon inside a grey tile, so Assets.car is what macOS
+# 26+ reads (CFBundleIconName). Cached in .build/icon.
+icon_out="$PWD/.build/icon"
+"$PWD/Scripts/make-icon.sh" "$icon_out" \
+    || echo "warning: Scripts/make-icon.sh could not build the icon; Sill.app gets the generic icon" >&2
 cp "$icon_out"/compiled/* "$stage/Contents/Resources/" 2>/dev/null || true
 
 # SILL_SIGN_IDENTITY (a name, part of one, or a SHA-1 hash), else the first Apple Development

@@ -1,0 +1,201 @@
+package app.sill.android.discovery
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.SystemClock
+import android.util.Log
+import app.sill.android.TAG
+import app.sill.protocol.discovery.DnsMessage
+import app.sill.protocol.discovery.DnsQuery
+import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.SocketTimeoutException
+import kotlin.random.Random
+
+/**
+ * The Macs on this network when the network keeps multicast from this device (spec §6). While
+ * started, every [QUERY_EVERY_MS] one DNS-SD question for the service type's PTR records goes to the
+ * mDNS group from a port of this socket's own, which makes it a "legacy unicast" query (RFC 6762 §6.7):
+ * a Mac answers it straight back to that port, so the answer arrives where multicast does not.
+ * Measured on the Nokia 5.4 (2026-10-26): a multicast socket there heard only its own packets and
+ * NsdManager listed nothing, while this query got the Mac's 240-byte reply (PTR, SRV, TXT, A, AAAA).
+ * Nothing here joins the group: no MulticastLock, no permission beyond INTERNET.
+ *
+ * One daemon thread, "sill-mdns", owns the socket and what it heard; [onChange] runs on it, never
+ * after [stop] has returned. An instance not heard for [FORGET_AFTER_MS] is gone. A reply is a hint,
+ * as a Bonjour row is: a session to the Mac still pins its key.
+ */
+class UnicastDnsSd(
+    private val context: Context,
+    private val serviceType: () -> String,
+    private val onChange: (List<NsdBrowser.Found>) -> Unit,
+) {
+    private val lock = Any()
+    private var worker: Worker? = null // guarded by lock
+
+    /** Starts the queries; while they run, a second start does nothing. */
+    fun start() {
+        synchronized(lock) {
+            if (worker != null) return
+            worker = Worker().also { it.start() }
+        }
+    }
+
+    /** Stops the queries: the socket closes, its thread ends, and what it heard is forgotten. */
+    fun stop() {
+        val w = synchronized(lock) { worker.also { worker = null } } ?: return
+        w.close()
+    }
+
+    private class Heard(val found: NsdBrowser.Found, val at: Long)
+
+    private inner class Worker : Thread("sill-mdns") {
+        @Volatile private var closed = false
+        @Volatile private var socket: DatagramSocket? = null
+
+        init {
+            isDaemon = true
+        }
+
+        fun close() {
+            // Under the lock: an onChange under way finishes first, and none starts after this.
+            synchronized(lock) { closed = true }
+            socket?.close()
+        }
+
+        override fun run() {
+            val s = try {
+                DatagramSocket().also { bindToWifi(it) }
+            } catch (e: IOException) {
+                Log.w(TAG, "mdns: no socket (${e.message})")
+                return
+            }
+            socket = s
+            if (closed) return s.close()
+            try {
+                loop(s)
+            } finally {
+                s.close()
+            }
+        }
+
+        /**
+         * The default network can be cellular while the Wi-Fi has no internet, and the query would go
+         * out the wrong interface: bind to the Wi-Fi network (the active one if it is Wi-Fi, else the
+         * first), or leave the socket as it is when there is none or binding fails.
+         */
+        @Suppress("DEPRECATION") // allNetworks has no replacement for "any Wi-Fi network"
+        private fun bindToWifi(s: DatagramSocket) {
+            try {
+                val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+                fun isWifi(n: Network) = cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+                val wifi = cm.activeNetwork?.takeIf { isWifi(it) } ?: cm.allNetworks.firstOrNull { isWifi(it) } ?: return
+                wifi.bindSocket(s)
+            } catch (e: Exception) {
+                Log.i(TAG, "mdns: could not bind to the Wi-Fi network (${e.message}); using the default network")
+            }
+        }
+
+        private fun loop(s: DatagramSocket) {
+            s.soTimeout = RECEIVE_TIMEOUT_MS
+            val id = Random.nextInt(0x10000)
+            val buffer = ByteArray(MAX_PACKET)
+            val heard = LinkedHashMap<String, Heard>()
+            var type = serviceType()
+            var nextQueryAt = 0L
+            var sendFailed = false
+            var receiveFailed = false
+            while (!closed) {
+                if (SystemClock.elapsedRealtime() >= nextQueryAt) {
+                    nextQueryAt = SystemClock.elapsedRealtime() + QUERY_EVERY_MS
+                    type = serviceType()
+                    val failure = try {
+                        val query = DnsQuery.ptr(type, id)
+                        s.send(DatagramPacket(query, query.size, GROUP))
+                        null
+                    } catch (e: IOException) {
+                        e.message
+                    } catch (e: IllegalArgumentException) {
+                        e.message
+                    }
+                    if (closed) break
+                    // Once a start (no Wi-Fi: every query fails the same way), not every 3 s.
+                    if (failure != null && !sendFailed) Log.i(TAG, "mdns: could not send a query ($failure); trying again every ${QUERY_EVERY_MS / 1000} s")
+                    if (failure != null) sendFailed = true
+                }
+                val packet = DatagramPacket(buffer, buffer.size)
+                try {
+                    s.receive(packet)
+                    // The reply repeats the query's ID (RFC 6762 §6.7): anything else on this port is not an answer.
+                    if (packet.length >= 2 && (((buffer[0].toInt() and 0xFF) shl 8) or (buffer[1].toInt() and 0xFF)) == id) {
+                        heardFrom(DnsMessage.instances(buffer.copyOf(packet.length), type), heard)
+                    }
+                } catch (e: SocketTimeoutException) {
+                    // Every RECEIVE_TIMEOUT_MS: time to query again or to forget.
+                } catch (e: IOException) {
+                    if (closed) break
+                    // Once a start, like the send failure.
+                    if (!receiveFailed) Log.i(TAG, "mdns: receive failed (${e.message}); trying again")
+                    receiveFailed = true
+                    Thread.sleep(RECEIVE_TIMEOUT_MS.toLong())
+                }
+                forget(heard)
+            }
+        }
+
+        private fun heardFrom(instances: List<DnsMessage.Instance>, heard: LinkedHashMap<String, Heard>) {
+            val now = SystemClock.elapsedRealtime()
+            var changed = false
+            for (i in instances) {
+                if (i.ttlSeconds <= 0) continue // a goodbye, not a sighting
+                val host = dialable(i.addresses) ?: continue
+                val f = NsdBrowser.Found(i.name, host, i.port, i.txt)
+                val before = heard.put(i.name, Heard(f, now))
+                if (before == null) Log.i(TAG, "mdns: found ${f.name} at ${host.hostAddress}:${f.port} (unicast reply)")
+                if (before?.found != f) changed = true
+            }
+            if (changed) publish(heard)
+        }
+
+        private fun forget(heard: LinkedHashMap<String, Heard>) {
+            val now = SystemClock.elapsedRealtime()
+            val gone = heard.values.filter { now - it.at > FORGET_AFTER_MS }
+            if (gone.isEmpty()) return
+            for (h in gone) {
+                heard.remove(h.found.name)
+                Log.i(TAG, "mdns: lost ${h.found.name}")
+            }
+            publish(heard)
+        }
+
+        private fun publish(heard: Map<String, Heard>) {
+            val list = heard.values.map { it.found }
+            synchronized(lock) { if (!closed) onChange(list) }
+        }
+    }
+
+    private companion object {
+        const val QUERY_EVERY_MS = 3_000L
+        const val FORGET_AFTER_MS = 10_000L
+        const val RECEIVE_TIMEOUT_MS = 500
+
+        /** RFC 6762 §17: no mDNS packet is larger. */
+        const val MAX_PACKET = 9_000
+
+        /** The mDNS group, 224.0.0.251:5353, from its bytes: no lookup. */
+        val GROUP = InetSocketAddress(InetAddress.getByAddress(byteArrayOf(224.toByte(), 0, 0, 251.toByte())), 5353)
+
+        /**
+         * The address to dial: the first IPv4 one, else the first IPv6 one that is not link-local (a
+         * reply carries no scope, and a link-local address dials nowhere without one).
+         */
+        fun dialable(addresses: List<InetAddress>): InetAddress? =
+            addresses.firstOrNull { it is Inet4Address } ?: addresses.firstOrNull { !it.isLinkLocalAddress }
+    }
+}

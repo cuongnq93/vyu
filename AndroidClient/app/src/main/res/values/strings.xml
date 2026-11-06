@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- values-vi has every string here but those marked translatable="false": names (Sill, Wi‑Fi,
+         Retina), symbols and units, and every key's label and spoken name, which stay English like a
+         real keyboard's (design/android/README.md, "Câu chữ"). A key's state is translated. -->
+    <string name="app_title" translatable="false">Sill</string>
+    <string name="connect_intro">Stream your Mac’s windows to this device.</string>
+    <string name="connect_by_address">Connect by address</string>
+    <string name="address_label">Address</string>
+    <string name="address_placeholder" translatable="false">192.168.1.20:7455</string>
+    <string name="connect">Connect</string>
+    <string name="cancel">Cancel</string>
+    <string name="pair">Pair</string>
+    <string name="desktop">Desktop</string>
+    <string name="disconnect">Disconnect</string>
+
+    <string name="status_bad_address">That doesn’t look like an address. Try 192.168.1.20:7455.</string>
+    <string name="status_no_such_host">Couldn’t find %1$s.</string>
+    <string name="status_connecting">Connecting to %1$s…</string>
+    <string name="status_unreachable">Couldn’t reach %1$s.</string>
+    <string name="status_no_answer">%1$s didn’t answer.</string>
+    <string name="status_not_that_mac">This isn’t the %1$s this device paired with.</string>
+    <string name="status_may_not_know">%1$s may no longer know this device. Connect again to pair it.</string>
+    <string name="status_disconnected">Disconnected from %1$s.</string>
+
+    <string name="pair_title">Pair with %1$s</string>
+    <string name="pair_scan">Scan QR code</string>
+    <string name="pair_code_field">Pairing code</string>
+    <string name="pair_code_none">empty</string>
+    <plurals name="pair_code_a11y">
+        <item quantity="one">Pairing code: %1$s. %2$d digit remaining.</item>
+        <item quantity="other">Pairing code: %1$s. %2$d digits remaining.</item>
+    </plurals>
+    <string name="pair_checking">Checking…</string>
+    <string name="numpad_delete">Delete</string>
+    <string name="numpad_submit">Pair</string>
+    <string name="pair_asking">Asking %1$s to show its code…</string>
+    <string name="pair_enter_code">Enter the 12-digit code %1$s shows.</string>
+    <string name="pair_code_length">The code has 12 digits.</string>
+    <string name="pair_code_typo">That code has a typo. Check it against your Mac.</string>
+    <string name="pair_wrong_code">Wrong code. Check it against your Mac.</string>
+    <plurals name="pair_wrong_code_tries">
+        <item quantity="one">Wrong code. %d try left.</item>
+        <item quantity="other">Wrong code. %d tries left.</item>
+    </plurals>
+    <string name="pair_open_on_mac">%1$s didn’t show a code. On the Mac, choose Pair iPhone or iPad… from the Sill menu, then try again.</string>
+    <string name="pair_locked">Unlock %1$s, then try again.</string>
+    <string name="pair_expired">The code from %1$s expired. Connect again for a new one.</string>
+    <string name="pair_stopped">%1$s stopped pairing. Connect again to start over.</string>
+    <string name="pair_closed">%1$s isn’t pairing now. Connect again to start over.</string>
+    <string name="pair_busy">%1$s is pairing with another device. Try again in a moment.</string>
+    <string name="pair_incomplete">Pairing didn’t complete. Try again.</string>
+
+    <string name="end_disconnected">%1$s disconnected. Sill will reconnect when it can reach it.</string>
+    <string name="end_quit">%1$s quit Sill. This device reconnects when it’s back.</string>
+    <string name="end_removed">%1$s removed this device. To use it again, pair it again.</string>
+    <string name="end_remote_off">%1$s turned off Remote Access.</string>
+    <string name="end_internet_off">%1$s stopped accepting connections from the internet. Connect through your VPN.</string>
+    <string name="end_busy">%1$s is already serving 8 devices.</string>
+    <string name="end_pairing_required">%1$s now asks devices to pair. Connect again to pair this device.</string>
+    <string name="end_update">Update Sill on this device to keep using %1$s.</string>
+    <string name="end_update_version">Update Sill on this device to keep using %1$s. It needs version %2$s or later.</string>
+    <string name="end_closed_reconnect">%1$s closed the connection. Sill will reconnect when it can.</string>
+    <string name="end_closed">%1$s closed the connection. Connect again to try.</string>
+    <string name="keyboard">Keyboard</string>
+    <string name="rows_title">Macs on this network</string>
+    <string name="rows_looking">Looking for Macs on this network…</string>
+    <string name="row_paired">Paired</string>
+    <string name="row_not_paired">Not paired</string>
+    <string name="row_open">Open</string>
+    <string name="row_needs_update">Update Sill on the Mac</string>
+    <string name="row_saved">Saved</string>
+    <string name="rows_empty_title">No Mac found yet</string>
+    <string name="rows_empty_body">Install Sill on your Mac and open it. This device finds it on the same network.</string>
+    <string name="get_sill">Get Sill for Mac</string>
+    <string name="address_field_description">Address, typed on the deck</string>
+    <string name="status_needs_update">Update Sill on %1$s to connect from this device.</string>
+    <string name="link_cant_keep_up">The link can’t keep up with %1$s. Lower it in Settings.</string>
+    <string name="link_too_slow">The link to %1$s can’t keep up.</string>
+    <string name="reconnect_line">Reconnecting to %1$s…</string>
+    <string name="reconnect_quiet">%1$s isn’t answering. It may be asleep. Sill keeps trying.</string>
+    <string name="reconnect_stopped">Stopped trying to reach %1$s. Connect again to try.</string>
+    <string name="route_wifi" translatable="false">Wi‑Fi</string>
+    <string name="settings_kept">%1$s kept its setting.</string>
+    <string name="settings_no_answer">%1$s didn’t answer. Try again.</string>
+    <string name="settings">Settings</string>
+    <string name="done">Done</string>
+    <string name="settings_not_streaming">Not streaming</string>
+    <string name="settings_size" translatable="false">%1$d×%2$d</string>
+    <string name="settings_fps" translatable="false">%1$d fps</string>
+    <string name="settings_mbps" translatable="false">%1$s Mbps</string>
+    <string name="settings_virtual_display">On the virtual display</string>
+    <string name="settings_connected">Connected</string>
+    <string name="settings_rtt" translatable="false">%1$d ms</string>
+    <string name="settings_quality">Quality</string>
+    <string name="settings_custom">Custom</string>
+    <string name="settings_resolution">Resolution</string>
+    <string name="settings_retina" translatable="false">Retina</string>
+    <string name="settings_retina_detail" translatable="false">2×</string>
+    <string name="settings_standard">Standard</string>
+    <string name="settings_standard_detail" translatable="false">1×</string>
+    <string name="settings_frame_rate">Frame Rate</string>
+    <string name="settings_quality_footer">Quality is per 60 fps; a 120 fps stream gets twice as much. Ultra and Extreme need the USB cable or very fast Wi‑Fi; if the picture lags, step down.</string>
+    <string name="settings_shows_up_to">This device shows up to %1$d fps.</string>
+    <string name="settings_applies">Applies to every device streaming from %1$s. The stream restarts for a moment.</string>
+    <string name="settings_not_persistent">SillHost keeps these until it quits.</string>
+    <string name="settings_software_encoder">%1$s’s hardware encoder is busy or not responding, so for now streams run at up to 60 fps at Standard.</string>
+    <string name="settings_update_mac">Update Sill on %1$s to change these from here.</string>
+    <string name="settings_loading">Loading settings…</string>
+    <string name="check_mark" translatable="false">✓</string>
+    <string name="settings_this_device">This device</string>
+    <string name="settings_touch_picture">Touch the picture</string>
+    <string name="settings_touch_picture_note">In the laptop posture, touching the picture clicks on the Mac.</string>
+    <string name="settings_haptics_typing">Haptics when typing</string>
+    <string name="settings_pointer_speed">Pointer speed</string>
+    <string name="settings_slow">Slow</string>
+    <string name="settings_fast">Fast</string>
+    <string name="settings_speed_step">Step %1$d of %2$d</string>
+    <string name="decoder_cannot_show">This device can’t show a %1$d×%2$d picture.</string>
+    <string name="decoder_use_standard">Use Standard</string>
+    <string name="decoder_pick_smaller">Pick a smaller window.</string>
+    <string name="decoder_pick_smaller_or_standard">Pick a smaller window or choose Standard in Settings.</string>
+    <string name="apps">Apps</string>
+    <string name="apps_search">Search apps on %1$s</string>
+    <string name="apps_search_description">Search apps on this Mac</string>
+    <string name="apps_open_now">Open now</string>
+    <string name="apps_all">All apps</string>
+    <string name="apps_return" translatable="false">return</string>
+    <string name="apps_return_hint">Return opens this</string>
+    <plurals name="apps_windows">
+        <item quantity="one">%d window</item>
+        <item quantity="other">%d windows</item>
+    </plurals>
+    <string name="window_actions">Window actions</string>
+    <string name="thumb_viewing">viewing</string>
+    <string name="thumb_description" translatable="false">%1$s — %2$s</string>
+    <string name="bar_esc" translatable="false">esc</string>
+    <string name="bar_esc_description" translatable="false">Escape</string>
+    <string name="bar_function_key" translatable="false">F%1$d</string>
+    <string name="bar_function_description" translatable="false">Function key F%1$d</string>
+    <string name="light_close">Close window</string>
+    <string name="light_minimize">Minimize window</string>
+    <string name="light_full_screen">Full Screen window</string>
+    <string name="text_scale">Text size</string>
+    <string name="key_state_latched">latched</string>
+    <string name="key_state_locked">locked</string>
+    <string name="key_state_on">on</string>
+    <string name="key_state_off">off</string>
+    <string name="key_esc" translatable="false">esc</string>
+    <string name="key_tab" translatable="false">tab</string>
+    <string name="key_ctrl" translatable="false">ctrl</string>
+    <string name="key_opt" translatable="false">opt</string>
+    <string name="key_cmd" translatable="false">cmd</string>
+    <string name="key_shift" translatable="false">shift</string>
+    <string name="key_escape_label" translatable="false">Escape</string>
+    <string name="key_tab_label" translatable="false">Tab</string>
+    <string name="key_control_label" translatable="false">Control</string>
+    <string name="key_option_label" translatable="false">Option</string>
+    <string name="key_command_label" translatable="false">Command</string>
+    <string name="key_shift_label" translatable="false">Shift</string>
+    <string name="key_latched">%1$s, held. Tap to release.</string>
+    <string name="key_locked">%1$s, locked. Tap to release.</string>
+    <string name="key_latch">%1$s, hold for the next key</string>
+    <string name="key_keyboard_show">Show the keyboard</string>
+    <string name="key_keyboard_hide">Hide the keyboard</string>
+    <string name="trackpad">Trackpad</string>
+    <string name="book_hint">Fold it like a laptop for a keyboard and trackpad</string>
+    <string name="trackpad_hint">One finger to move · Tap to click · Two fingers to scroll</string>
+</resources>

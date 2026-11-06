@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vietnamese (design/android/README.md, "Câu chữ"): spoken, short, the next step in every error;
+     "Sill" and "Mac" untranslated; key names, the Mac's quality presets (they come from the protocol)
+     and units stay as they are. Strings marked translatable="false" in values/ have no entry here.
+     Vietnamese plurals have only "other"; each also carries "one", the same words, so no device
+     reaches for the English "one". A no-break space (\u00A0) keeps a number with its unit. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedQuantity">
+    <string name="connect_intro">Truyền các cửa sổ của Mac sang thiết bị này.</string>
+    <string name="connect_by_address">Kết nối bằng địa chỉ</string>
+    <string name="address_label">Địa chỉ</string>
+    <string name="connect">Kết nối</string>
+    <string name="cancel">Hủy</string>
+    <string name="pair">Ghép đôi</string>
+    <string name="desktop">Màn hình nền</string>
+    <string name="disconnect">Ngắt kết nối</string>
+
+    <string name="status_bad_address">Địa chỉ chưa đúng định dạng. Hãy nhập như 192.168.1.20:7455.</string>
+    <string name="status_no_such_host">Không tìm thấy %1$s.</string>
+    <string name="status_connecting">Đang kết nối với %1$s…</string>
+    <string name="status_unreachable">Không kết nối được với %1$s.</string>
+    <string name="status_no_answer">%1$s không phản hồi.</string>
+    <string name="status_not_that_mac">Đây không phải là %1$s mà thiết bị này đã ghép đôi.</string>
+    <string name="status_may_not_know">%1$s có thể không còn nhận ra thiết bị này. Kết nối lại để ghép đôi.</string>
+    <string name="status_disconnected">Đã ngắt kết nối với %1$s.</string>
+
+    <string name="pair_title">Ghép đôi với %1$s</string>
+    <string name="pair_scan">Quét mã QR</string>
+    <string name="pair_code_field">Mã ghép đôi</string>
+    <string name="pair_code_none">trống</string>
+    <plurals name="pair_code_a11y">
+        <item quantity="one">Mã ghép đôi: %1$s. Còn thiếu %2$d chữ số.</item>
+        <item quantity="other">Mã ghép đôi: %1$s. Còn thiếu %2$d chữ số.</item>
+    </plurals>
+    <string name="pair_checking">Đang kiểm tra…</string>
+    <string name="numpad_delete">Xóa</string>
+    <string name="numpad_submit">Ghép đôi</string>
+    <string name="pair_asking">Đang yêu cầu %1$s hiện mã…</string>
+    <string name="pair_enter_code">Nhập mã 12 chữ số đang hiện trên %1$s.</string>
+    <string name="pair_code_length">Mã có 12 chữ số.</string>
+    <string name="pair_code_typo">Mã có chỗ gõ nhầm. So lại với mã trên Mac.</string>
+    <string name="pair_wrong_code">Mã chưa đúng. So lại với mã trên Mac.</string>
+    <plurals name="pair_wrong_code_tries">
+        <item quantity="one">Mã chưa đúng. Còn %d lần thử.</item>
+        <item quantity="other">Mã chưa đúng. Còn %d lần thử.</item>
+    </plurals>
+    <string name="pair_open_on_mac">%1$s chưa hiện mã. Trên Mac, chọn “Pair iPhone or iPad…” trong menu Sill, rồi thử lại.</string>
+    <string name="pair_locked">Mở khóa %1$s rồi thử lại.</string>
+    <string name="pair_expired">Mã của %1$s đã hết hạn. Kết nối lại để nhận mã mới.</string>
+    <string name="pair_stopped">%1$s đã dừng ghép đôi. Kết nối lại để ghép đôi từ đầu.</string>
+    <string name="pair_closed">%1$s hiện không nhận ghép đôi. Kết nối lại để ghép đôi từ đầu.</string>
+    <string name="pair_busy">%1$s đang ghép đôi với thiết bị khác. Thử lại sau giây lát.</string>
+    <string name="pair_incomplete">Ghép đôi chưa hoàn tất. Hãy thử lại.</string>
+
+    <string name="end_disconnected">%1$s đã ngắt kết nối. Sill sẽ tự kết nối lại khi liên lạc được.</string>
+    <string name="end_quit">%1$s đã thoát Sill. Thiết bị này sẽ tự kết nối lại khi Sill được mở lại.</string>
+    <string name="end_removed">%1$s đã gỡ thiết bị này. Để dùng tiếp, hãy ghép đôi lại.</string>
+    <string name="end_remote_off">%1$s đã tắt truy cập từ xa.</string>
+    <string name="end_internet_off">%1$s đã ngừng nhận kết nối từ internet. Hãy kết nối qua VPN.</string>
+    <string name="end_busy">%1$s đã có 8 thiết bị kết nối, mức tối đa.</string>
+    <string name="end_pairing_required">%1$s giờ yêu cầu thiết bị phải ghép đôi. Kết nối lại để ghép đôi thiết bị này.</string>
+    <string name="end_update">Cập nhật Sill trên thiết bị này để tiếp tục dùng %1$s.</string>
+    <string name="end_update_version">Cập nhật Sill trên thiết bị này để tiếp tục dùng %1$s. Cần phiên bản %2$s trở lên.</string>
+    <string name="end_closed_reconnect">%1$s đã đóng kết nối. Sill sẽ kết nối lại khi có thể.</string>
+    <string name="end_closed">%1$s đã đóng kết nối. Hãy thử kết nối lại.</string>
+    <string name="keyboard">Bàn phím</string>
+    <string name="rows_title">Máy Mac trong mạng này</string>
+    <string name="rows_looking">Đang tìm máy Mac trong mạng này…</string>
+    <string name="row_paired">Đã ghép đôi</string>
+    <string name="row_not_paired">Chưa ghép đôi</string>
+    <string name="row_open">Không cần ghép đôi</string>
+    <string name="row_needs_update">Cập nhật Sill trên Mac</string>
+    <string name="row_saved">Đã lưu</string>
+    <string name="rows_empty_title">Chưa tìm thấy máy Mac nào</string>
+    <string name="rows_empty_body">Cài Sill trên Mac rồi mở ứng dụng. Thiết bị này sẽ tìm thấy Mac khi hai máy dùng chung một mạng.</string>
+    <string name="get_sill">Tải Sill cho Mac</string>
+    <string name="address_field_description">Địa chỉ, gõ trên bàn phím bên dưới</string>
+    <string name="status_needs_update">Cập nhật Sill trên %1$s để kết nối từ thiết bị này.</string>
+    <string name="link_cant_keep_up">Đường truyền không theo kịp mức %1$s. Hãy giảm chất lượng trong Cài đặt.</string>
+    <string name="link_too_slow">Đường truyền tới %1$s không theo kịp.</string>
+    <string name="reconnect_line">Đang kết nối lại với %1$s…</string>
+    <string name="reconnect_quiet">%1$s không phản hồi. Có thể máy đang ngủ. Sill vẫn tiếp tục thử.</string>
+    <string name="reconnect_stopped">Đã ngừng thử kết nối với %1$s. Hãy thử kết nối lại.</string>
+    <string name="settings_kept">%1$s vẫn giữ cài đặt cũ.</string>
+    <string name="settings_no_answer">%1$s không phản hồi. Hãy thử lại.</string>
+    <string name="settings">Cài đặt</string>
+    <string name="done">Xong</string>
+    <string name="settings_not_streaming">Chưa có hình</string>
+    <string name="settings_virtual_display">Trên màn hình ảo</string>
+    <string name="settings_connected">Đã kết nối</string>
+    <string name="settings_quality">Chất lượng</string>
+    <string name="settings_custom">Tùy chỉnh</string>
+    <string name="settings_resolution">Độ phân giải</string>
+    <string name="settings_standard">Tiêu chuẩn</string>
+    <string name="settings_frame_rate">Tốc độ khung hình</string>
+    <string name="settings_quality_footer">Mức chất lượng tính theo 60\u00A0fps; khi truyền ở 120\u00A0fps, số Mbps được nhân đôi. Ultra và Extreme cần cáp USB hoặc Wi‑Fi rất nhanh; nếu hình bị trễ, hãy hạ một mức.</string>
+    <string name="settings_shows_up_to">Thiết bị này hiển thị tối đa %1$d\u00A0fps.</string>
+    <string name="settings_applies">Áp dụng cho mọi thiết bị đang truyền từ %1$s. Hình sẽ tạm ngắt trong giây lát.</string>
+    <string name="settings_not_persistent">SillHost giữ các cài đặt này cho tới khi thoát.</string>
+    <string name="settings_software_encoder">Bộ mã hóa phần cứng của %1$s đang bận hoặc không phản hồi, nên tạm thời chỉ truyền tối đa 60\u00A0fps ở độ phân giải Tiêu chuẩn.</string>
+    <string name="settings_update_mac">Cập nhật Sill trên %1$s để đổi các cài đặt này từ đây.</string>
+    <string name="settings_loading">Đang tải cài đặt…</string>
+    <string name="settings_this_device">Thiết bị này</string>
+    <string name="settings_touch_picture">Chạm lên hình</string>
+    <string name="settings_touch_picture_note">Khi gập máy như laptop, chạm lên hình sẽ nhấp chuột trên Mac.</string>
+    <string name="settings_haptics_typing">Rung khi gõ</string>
+    <string name="settings_pointer_speed">Tốc độ con trỏ</string>
+    <string name="settings_slow">Chậm</string>
+    <string name="settings_fast">Nhanh</string>
+    <string name="settings_speed_step">Mức %1$d trên %2$d</string>
+    <string name="decoder_cannot_show">Thiết bị này không hiển thị được hình %1$d×%2$d.</string>
+    <string name="decoder_use_standard">Chuyển sang Tiêu chuẩn</string>
+    <string name="decoder_pick_smaller">Hãy chọn một cửa sổ nhỏ hơn.</string>
+    <string name="decoder_pick_smaller_or_standard">Hãy chọn một cửa sổ nhỏ hơn, hoặc chọn Tiêu chuẩn trong Cài đặt.</string>
+    <string name="apps">Ứng dụng</string>
+    <string name="apps_search">Tìm ứng dụng trên %1$s</string>
+    <string name="apps_search_description">Tìm ứng dụng trên Mac này</string>
+    <string name="apps_open_now">Đang mở</string>
+    <string name="apps_all">Tất cả ứng dụng</string>
+    <string name="apps_return_hint">Nhấn return để mở</string>
+    <plurals name="apps_windows">
+        <item quantity="one">%d cửa sổ</item>
+        <item quantity="other">%d cửa sổ</item>
+    </plurals>
+    <string name="window_actions">Thao tác cửa sổ</string>
+    <string name="thumb_viewing">đang xem</string>
+    <string name="light_close">Đóng cửa sổ</string>
+    <string name="light_minimize">Thu nhỏ cửa sổ</string>
+    <string name="light_full_screen">Toàn màn hình</string>
+    <string name="text_scale">Cỡ chữ</string>
+    <string name="key_state_latched">đã chốt</string>
+    <string name="key_state_locked">đã khóa</string>
+    <string name="key_state_on">bật</string>
+    <string name="key_state_off">tắt</string>
+    <string name="key_latched">%1$s, đang giữ. Chạm để nhả.</string>
+    <string name="key_locked">%1$s, đang khóa. Chạm để nhả.</string>
+    <string name="key_latch">%1$s, chạm để giữ cho phím kế tiếp</string>
+    <string name="key_keyboard_show">Hiện bàn phím</string>
+    <string name="key_keyboard_hide">Ẩn bàn phím</string>
+    <string name="trackpad">Bàn di chuột</string>
+    <string name="book_hint">Gập máy như laptop để có bàn phím và bàn di chuột</string>
+    <string name="trackpad_hint">Một ngón để di chuột\nChạm để nhấp\nHai ngón để cuộn</string>
+</resources>

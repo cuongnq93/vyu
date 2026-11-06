@@ -1,0 +1,66 @@
+package app.sill.android.session
+
+import androidx.compose.ui.graphics.ImageBitmap
+import app.sill.protocol.model.AppInfo
+import app.sill.protocol.model.HostSettingsState
+import app.sill.protocol.model.StreamSettings
+import app.sill.protocol.model.StreamSource
+import app.sill.protocol.model.WindowInfo
+import app.sill.protocol.policy.RowStatus
+import app.sill.protocol.policy.SettingsField
+import app.sill.protocol.policy.StatusAction
+
+/** Everything the screens show, from StreamClient. A non-null [stream] means the stream screen. */
+data class UiState(
+    /** The connect screen's status line. */
+    val status: String? = null,
+    /** A button beside [status] ("Pair"); cleared by the next tap on a row or connection. */
+    val statusAction: StatusAction? = null,
+    /** The Macs on this network, then the saved Macs it does not list (ConnectRows). */
+    val rows: List<RowUi> = emptyList(),
+    val pairing: PairingUi? = null,
+    val stream: StreamUi? = null,
+)
+
+data class PairingUi(val macName: String, val step: Step, val error: String? = null) {
+    enum class Step { ASKING, CODE, CHECKING }
+}
+
+data class StreamUi(
+    val macName: String,
+    val windows: List<WindowInfo> = emptyList(),
+    val active: StreamSource = StreamSource.None,
+    val thumbnails: Map<Long, ImageBitmap> = emptyMap(),
+    /** Over the picture while the session is being made again (Task 10). */
+    val reconnectLine: String? = null,
+    val settings: SettingsUi = SettingsUi(),
+    /** "Wi‑Fi" when this device's network was Wi‑Fi as the session connected, else null. */
+    val routeWord: String? = null,
+    /** The worst round trip of the last second that measured one, in ms; null until the session has one. */
+    val rttMs: Int? = null,
+    /** The Mac's installed apps (kind 5), in its order: the Apps drawer's "All apps". */
+    val apps: List<AppInfo> = emptyList(),
+    /** App icons (kind 4) by bundle ID. */
+    val icons: Map<String, ImageBitmap> = emptyMap(),
+    /** Aa (kind 9's scale): null until the first pick, which leaves the Mac window alone. Kept across a reconnect. */
+    val scale: Double? = null,
+)
+
+/** The Settings panel's data (HostSettingsController). */
+data class SettingsUi(
+    /** The Mac's last kind 16 on this session, `answering` stripped; null before one. */
+    val host: HostSettingsState? = null,
+    /** `host.settings` with this device's unanswered picks laid over it. */
+    val displayed: StreamSettings? = null,
+    /** Fields with a pick waiting for its answer. */
+    val pending: Set<SettingsField> = emptySet(),
+    /** No kind 16 within 2 s of the first window list: the Mac's Sill is too old to be changed from here. */
+    val unsupported: Boolean = false,
+    /** A pick that went back: "‹Mac› kept its setting." or "‹Mac› didn’t answer. Try again." Cleared by the next pick. */
+    val notice: String? = null,
+)
+
+/** [kind]: a row of the Macs on this network, or a saved Mac this network does not list. */
+data class RowUi(val key: String, val name: String, val word: String, val status: RowStatus, val kind: Kind = Kind.LAN) {
+    enum class Kind { LAN, SAVED }
+}

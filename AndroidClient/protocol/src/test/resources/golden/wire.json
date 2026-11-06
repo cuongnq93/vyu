@@ -1,0 +1,276 @@
+{
+  "cursor" : {
+    "encodedHex" : "40600000408000004188000041b8000089504e4701",
+    "height" : 23,
+    "hotspotX" : 3.5,
+    "hotspotY" : 4,
+    "pngHex" : "89504e4701",
+    "width" : 17
+  },
+  "headers" : [
+    {
+      "bytesHex" : "0041da39de000000000100000000",
+      "isKeyframe" : true,
+      "kind" : 0,
+      "name" : "parameterSets",
+      "payloadHex" : "",
+      "timestampBits" : "41da39de00000000"
+    },
+    {
+      "bytesHex" : "0141da39de00080000000000000101",
+      "isKeyframe" : false,
+      "kind" : 1,
+      "name" : "frame",
+      "payloadHex" : "01",
+      "timestampBits" : "41da39de00080000"
+    },
+    {
+      "bytesHex" : "0241da39de0010000000000000020203",
+      "isKeyframe" : false,
+      "kind" : 2,
+      "name" : "windowList",
+      "payloadHex" : "0203",
+      "timestampBits" : "41da39de00100000"
+    },
+    {
+      "bytesHex" : "0341da39de001800000100000003030405",
+      "isKeyframe" : true,
+      "kind" : 3,
+      "name" : "thumbnail",
+      "payloadHex" : "030405",
+      "timestampBits" : "41da39de00180000"
+    },
+    {
+      "bytesHex" : "0441da39de00200000000000000404050607",
+      "isKeyframe" : false,
+      "kind" : 4,
+      "name" : "appIcon",
+      "payloadHex" : "04050607",
+      "timestampBits" : "41da39de00200000"
+    },
+    {
+      "bytesHex" : "0541da39de002800000000000000",
+      "isKeyframe" : false,
+      "kind" : 5,
+      "name" : "appList",
+      "payloadHex" : "",
+      "timestampBits" : "41da39de00280000"
+    },
+    {
+      "bytesHex" : "0641da39de00300000010000000106",
+      "isKeyframe" : true,
+      "kind" : 6,
+      "name" : "selectSource",
+      "payloadHex" : "06",
+      "timestampBits" : "41da39de00300000"
+    },
+    {
+      "bytesHex" : "0741da39de0038000000000000020708",
+      "isKeyframe" : false,
+      "kind" : 7,
+      "name" : "launchApp",
+      "payloadHex" : "0708",
+      "timestampBits" : "41da39de00380000"
+    },
+    {
+      "bytesHex" : "0841da39de00400000000000000308090a",
+      "isKeyframe" : false,
+      "kind" : 8,
+      "name" : "input",
+      "payloadHex" : "08090a",
+      "timestampBits" : "41da39de00400000"
+    },
+    {
+      "bytesHex" : "0941da39de004800000100000004090a0b0c",
+      "isKeyframe" : true,
+      "kind" : 9,
+      "name" : "viewport",
+      "payloadHex" : "090a0b0c",
+      "timestampBits" : "41da39de00480000"
+    },
+    {
+      "bytesHex" : "0a41da39de005000000000000000",
+      "isKeyframe" : false,
+      "kind" : 10,
+      "name" : "ping",
+      "payloadHex" : "",
+      "timestampBits" : "41da39de00500000"
+    },
+    {
+      "bytesHex" : "0b41da39de0058000000000000010b",
+      "isKeyframe" : false,
+      "kind" : 11,
+      "name" : "pong",
+      "payloadHex" : "0b",
+      "timestampBits" : "41da39de00580000"
+    },
+    {
+      "bytesHex" : "0c41da39de0060000001000000020c0d",
+      "isKeyframe" : true,
+      "kind" : 12,
+      "name" : "clientStats",
+      "payloadHex" : "0c0d",
+      "timestampBits" : "41da39de00600000"
+    },
+    {
+      "bytesHex" : "0d41da39de0068000000000000030d0e0f",
+      "isKeyframe" : false,
+      "kind" : 13,
+      "name" : "tick",
+      "payloadHex" : "0d0e0f",
+      "timestampBits" : "41da39de00680000"
+    },
+    {
+      "bytesHex" : "0e41da39de0070000000000000040e0f1011",
+      "isKeyframe" : false,
+      "kind" : 14,
+      "name" : "cursorShape",
+      "payloadHex" : "0e0f1011",
+      "timestampBits" : "41da39de00700000"
+    },
+    {
+      "bytesHex" : "0f41da39de007800000100000000",
+      "isKeyframe" : true,
+      "kind" : 15,
+      "name" : "windowCommand",
+      "payloadHex" : "",
+      "timestampBits" : "41da39de00780000"
+    },
+    {
+      "bytesHex" : "1041da39de00800000000000000110",
+      "isKeyframe" : false,
+      "kind" : 16,
+      "name" : "hostSettings",
+      "payloadHex" : "10",
+      "timestampBits" : "41da39de00800000"
+    },
+    {
+      "bytesHex" : "1141da39de0088000000000000021112",
+      "isKeyframe" : false,
+      "kind" : 17,
+      "name" : "changeSettings",
+      "payloadHex" : "1112",
+      "timestampBits" : "41da39de00880000"
+    },
+    {
+      "bytesHex" : "1241da39de009000000100000003121314",
+      "isKeyframe" : true,
+      "kind" : 18,
+      "name" : "macInfo",
+      "payloadHex" : "121314",
+      "timestampBits" : "41da39de00900000"
+    },
+    {
+      "bytesHex" : "1341da39de00980000000000000413141516",
+      "isKeyframe" : false,
+      "kind" : 19,
+      "name" : "pairRequest",
+      "payloadHex" : "13141516",
+      "timestampBits" : "41da39de00980000"
+    },
+    {
+      "bytesHex" : "1441da39de00a000000000000000",
+      "isKeyframe" : false,
+      "kind" : 20,
+      "name" : "pairResult",
+      "payloadHex" : "",
+      "timestampBits" : "41da39de00a00000"
+    },
+    {
+      "bytesHex" : "1541da39de00a80000010000000115",
+      "isKeyframe" : true,
+      "kind" : 21,
+      "name" : "pairingWanted",
+      "payloadHex" : "15",
+      "timestampBits" : "41da39de00a80000"
+    },
+    {
+      "bytesHex" : "1641da39de00b0000000000000021617",
+      "isKeyframe" : false,
+      "kind" : 22,
+      "name" : "goodbye",
+      "payloadHex" : "1617",
+      "timestampBits" : "41da39de00b00000"
+    },
+    {
+      "bytesHex" : "1741da39de00b800000000000003171819",
+      "isKeyframe" : false,
+      "kind" : 23,
+      "name" : "hello",
+      "payloadHex" : "171819",
+      "timestampBits" : "41da39de00b80000"
+    },
+    {
+      "bytesHex" : "1841da39de00c00000010000000418191a1b",
+      "isKeyframe" : true,
+      "kind" : 24,
+      "name" : "macMenu",
+      "payloadHex" : "18191a1b",
+      "timestampBits" : "41da39de00c00000"
+    },
+    {
+      "bytesHex" : "1941da39de00c800000000000000",
+      "isKeyframe" : false,
+      "kind" : 25,
+      "name" : "pressMenuItem",
+      "payloadHex" : "",
+      "timestampBits" : "41da39de00c80000"
+    },
+    {
+      "bytesHex" : "1a41da39de00d0000000000000011a",
+      "isKeyframe" : false,
+      "kind" : 26,
+      "name" : "macPointer",
+      "payloadHex" : "1a",
+      "timestampBits" : "41da39de00d00000"
+    },
+    {
+      "bytesHex" : "1b41da39de00d8000001000000021b1c",
+      "isKeyframe" : true,
+      "kind" : 27,
+      "name" : "fetchMenu",
+      "payloadHex" : "1b1c",
+      "timestampBits" : "41da39de00d80000"
+    },
+    {
+      "bytesHex" : "1c41da39de00e0000000000000031c1d1e",
+      "isKeyframe" : false,
+      "kind" : 28,
+      "name" : "gesture",
+      "payloadHex" : "1c1d1e",
+      "timestampBits" : "41da39de00e00000"
+    },
+    {
+      "bytesHex" : "2041da39de00e8000000000000041d1e1f20",
+      "isKeyframe" : false,
+      "kind" : 32,
+      "name" : "clipboard",
+      "payloadHex" : "1d1e1f20",
+      "timestampBits" : "41da39de00e80000"
+    }
+  ],
+  "icon" : {
+    "bundleID" : "com.apple.TextEdit",
+    "encodedHex" : "0012636f6d2e6170706c652e546578744564697489504e4709",
+    "pngHex" : "89504e4709"
+  },
+  "parameterSets" : {
+    "encodedHex" : "04030018404142434445464748494a4b4c4d4e4f5051525354555657002842434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364656667686900074445464748494a",
+    "nalLength" : 4,
+    "setsHex" : [
+      "404142434445464748494a4b4c4d4e4f5051525354555657",
+      "42434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60616263646566676869",
+      "4445464748494a"
+    ]
+  },
+  "thumbnail" : {
+    "encodedHex" : "ee6b2800ffd8ffe00102",
+    "jpegHex" : "ffd8ffe00102",
+    "windowID" : 4000000000
+  },
+  "unknownHeader" : {
+    "bytesHex" : "c83ff80000000000000000000003",
+    "kindIsUnknown" : true,
+    "payloadLength" : 3
+  }
+}

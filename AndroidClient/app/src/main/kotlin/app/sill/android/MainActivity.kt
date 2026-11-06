@@ -1,0 +1,83 @@
+package app.sill.android
+
+import android.content.pm.ActivityInfo
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.sill.android.session.PairingUi
+import app.sill.android.session.StreamClient
+import app.sill.android.ui.ConnectScreen
+import app.sill.android.ui.Gallery
+import app.sill.android.ui.PairingCard
+import app.sill.android.ui.StreamScreen
+import app.sill.android.ui.theme.Haptic
+import app.sill.android.ui.theme.SillTheme
+import app.sill.android.ui.theme.haptic
+
+class MainActivity : ComponentActivity() {
+    private val graph get() = (application as SillApplication).graph
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val hooks = TestHooks.from(intent)
+        // TEST ONLY (sillOrient): the photographs of each arrangement hold the phone one way. The
+        // activity is not recreated (configChanges), so this only turns the window.
+        when (hooks.orient) {
+            "portrait" -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            "landscape" -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        }
+        val client = graph.client
+        if (hooks.serviceType != null || hooks.dialLoopback || hooks.tapRow != null || hooks.holdCommands) {
+            client.useTestHooks(hooks.serviceType, hooks.dialLoopback, hooks.tapRow, hooks.holdCommands)
+        }
+        // TEST ONLY: null in every build but Sill check, and then only with the extra.
+        graph.decoder.testMaxWidth = hooks.decoderMaxWidth
+        setContent {
+            SillTheme(dark = when (hooks.theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }) {
+                val state by client.state.collectAsStateWithLifecycle()
+                val stream = state.stream
+                if (stream != null) StreamScreen(stream, client, graph.decoder, graph.prefs, hooks) else if (BuildConfig.TEST_HOOKS && hooks.gallery) Gallery() else ConnectScreen(state, client, graph.prefs)
+                state.pairing?.let { PairingCard(it, client, graph.prefs) }
+                TestCode(hooks, state.pairing, client)
+                val view = LocalView.current
+                LaunchedEffect(client) { client.paired.collect { view.haptic(Haptic.CONFIRM) } }
+            }
+        }
+        if (savedInstanceState == null) hooks.connect?.let(client::connectAddress)
+    }
+
+    // Folding, unfolding and turning do not recreate the activity (configChanges), so these are the app leaving and coming back.
+    override fun onStart() {
+        super.onStart()
+        graph.client.onForeground()
+    }
+
+    override fun onStop() {
+        graph.client.onBackground()
+        super.onStop()
+    }
+}
+
+/** TEST ONLY: types the hook's code once, the first time the card asks for one. */
+@Composable
+private fun TestCode(hooks: TestHooks, pairing: PairingUi?, client: StreamClient) {
+    val code = hooks.code ?: return
+    var typed by remember { mutableStateOf(false) }
+    LaunchedEffect(pairing?.step) {
+        if (!typed && pairing?.step == PairingUi.Step.CODE) {
+            typed = true
+            client.submitCode(code)
+        }
+    }
+}

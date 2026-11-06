@@ -1,0 +1,286 @@
+[
+  {
+    "input" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455",
+    "ok" : {
+      "addresses" : [
+        "mac-mini.tail1234.ts.net",
+        "100.101.102.103",
+        "[fd7a:115c:a1e0::1234]:17455"
+      ],
+      "fingerprintHex" : "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "macID" : "40GJ48S44MK2EA19",
+      "name" : "Tom & Jerry’s Mac",
+      "port" : 7455,
+      "secretHex" : "909192939495969798999a9b9c9d9e9f",
+      "url" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455"
+    }
+  },
+  {
+    "input" : "  sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455\n",
+    "ok" : {
+      "addresses" : [
+        "mac-mini.tail1234.ts.net",
+        "100.101.102.103",
+        "[fd7a:115c:a1e0::1234]:17455"
+      ],
+      "fingerprintHex" : "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "macID" : "40GJ48S44MK2EA19",
+      "name" : "Tom & Jerry’s Mac",
+      "port" : 7455,
+      "secretHex" : "909192939495969798999a9b9c9d9e9f",
+      "url" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455"
+    }
+  },
+  {
+    "input" : "SILL://PAIR?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455",
+    "ok" : {
+      "addresses" : [
+        "mac-mini.tail1234.ts.net",
+        "100.101.102.103",
+        "[fd7a:115c:a1e0::1234]:17455"
+      ],
+      "fingerprintHex" : "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "macID" : "40GJ48S44MK2EA19",
+      "name" : "Tom & Jerry’s Mac",
+      "port" : 7455,
+      "secretHex" : "909192939495969798999a9b9c9d9e9f",
+      "url" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455"
+    }
+  },
+  {
+    "input" : "sill://pair/?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455",
+    "ok" : {
+      "addresses" : [
+        "mac-mini.tail1234.ts.net",
+        "100.101.102.103",
+        "[fd7a:115c:a1e0::1234]:17455"
+      ],
+      "fingerprintHex" : "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "macID" : "40GJ48S44MK2EA19",
+      "name" : "Tom & Jerry’s Mac",
+      "port" : 7455,
+      "secretHex" : "909192939495969798999a9b9c9d9e9f",
+      "url" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455"
+    }
+  },
+  {
+    "failure" : "notALink",
+    "input" : "sill://pair/x?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455"
+  },
+  {
+    "input" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455#frag",
+    "ok" : {
+      "addresses" : [
+        "mac-mini.tail1234.ts.net",
+        "100.101.102.103",
+        "[fd7a:115c:a1e0::1234]:17455"
+      ],
+      "fingerprintHex" : "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "macID" : "40GJ48S44MK2EA19",
+      "name" : "Tom & Jerry’s Mac",
+      "port" : 7455,
+      "secretHex" : "909192939495969798999a9b9c9d9e9f",
+      "url" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455"
+    }
+  },
+  {
+    "input" : "sill://user@pair:80?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455",
+    "ok" : {
+      "addresses" : [
+        "mac-mini.tail1234.ts.net",
+        "100.101.102.103",
+        "[fd7a:115c:a1e0::1234]:17455"
+      ],
+      "fingerprintHex" : "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "macID" : "40GJ48S44MK2EA19",
+      "name" : "Tom & Jerry’s Mac",
+      "port" : 7455,
+      "secretHex" : "909192939495969798999a9b9c9d9e9f",
+      "url" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455"
+    }
+  },
+  {
+    "failure" : "notALink",
+    "input" : "https://example.com/?v=1"
+  },
+  {
+    "failure" : "notALink",
+    "input" : "sill://pair"
+  },
+  {
+    "failure" : "version",
+    "input" : "sill://pair?"
+  },
+  {
+    "failure" : "notALink",
+    "input" : "sill:pair?v=1"
+  },
+  {
+    "failure" : "version",
+    "input" : "sill://pair?m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455&v=2"
+  },
+  {
+    "failure" : "version",
+    "input" : "sill://pair?m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455"
+  },
+  {
+    "failure" : "field:m",
+    "input" : "sill://pair?v=1&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455"
+  },
+  {
+    "failure" : "field:m",
+    "input" : "sill://pair?v=1&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455&m=short"
+  },
+  {
+    "failure" : "macIDMismatch",
+    "input" : "sill://pair?v=1&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455&m=44H269154RKJGA9A"
+  },
+  {
+    "failure" : "field:k",
+    "input" : "sill://pair?v=1&m=40GJ48S44MK2EA19&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455&k=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHg"
+  },
+  {
+    "failure" : "field:s",
+    "input" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455&s=AAECAwQFBgcICQoLDA0O"
+  },
+  {
+    "failure" : "field:p",
+    "input" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455&p=0"
+  },
+  {
+    "failure" : "field:p",
+    "input" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455&p=70000"
+  },
+  {
+    "failure" : "field:p",
+    "input" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455&p=abc"
+  },
+  {
+    "failure" : "field:p",
+    "input" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455&p=007455"
+  },
+  {
+    "failure" : "field:m",
+    "input" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455&m=40GJ48S44MK2EA19"
+  },
+  {
+    "failure" : "address:1.2.3",
+    "input" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455&a=1.2.3"
+  },
+  {
+    "input" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455",
+    "ok" : {
+      "addresses" : [
+        "mac-mini.tail1234.ts.net",
+        "100.101.102.103",
+        "[fd7a:115c:a1e0::1234]:17455"
+      ],
+      "fingerprintHex" : "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "macID" : "40GJ48S44MK2EA19",
+      "name" : "Mac",
+      "port" : 7455,
+      "secretHex" : "909192939495969798999a9b9c9d9e9f",
+      "url" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455"
+    }
+  },
+  {
+    "input" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455&n=Line%0Abreak%E2%80%AEMac",
+    "ok" : {
+      "addresses" : [
+        "mac-mini.tail1234.ts.net",
+        "100.101.102.103",
+        "[fd7a:115c:a1e0::1234]:17455"
+      ],
+      "fingerprintHex" : "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "macID" : "40GJ48S44MK2EA19",
+      "name" : "Line breakMac",
+      "port" : 7455,
+      "secretHex" : "909192939495969798999a9b9c9d9e9f",
+      "url" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Line%20breakMac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455"
+    }
+  },
+  {
+    "input" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455&a=a.example&a=b.example&a=c.example",
+    "ok" : {
+      "addresses" : [
+        "mac-mini.tail1234.ts.net",
+        "100.101.102.103",
+        "[fd7a:115c:a1e0::1234]:17455",
+        "a.example",
+        "b.example"
+      ],
+      "fingerprintHex" : "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "macID" : "40GJ48S44MK2EA19",
+      "name" : "Tom & Jerry’s Mac",
+      "port" : 7455,
+      "secretHex" : "909192939495969798999a9b9c9d9e9f",
+      "url" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455&a=a.example&a=b.example"
+    }
+  },
+  {
+    "input" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455&x=ignored",
+    "ok" : {
+      "addresses" : [
+        "mac-mini.tail1234.ts.net",
+        "100.101.102.103",
+        "[fd7a:115c:a1e0::1234]:17455"
+      ],
+      "fingerprintHex" : "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "macID" : "40GJ48S44MK2EA19",
+      "name" : "Tom & Jerry’s Mac",
+      "port" : 7455,
+      "secretHex" : "909192939495969798999a9b9c9d9e9f",
+      "url" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455"
+    }
+  },
+  {
+    "input" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455&n=a%2Bb%20c",
+    "ok" : {
+      "addresses" : [
+        "mac-mini.tail1234.ts.net",
+        "100.101.102.103",
+        "[fd7a:115c:a1e0::1234]:17455"
+      ],
+      "fingerprintHex" : "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "macID" : "40GJ48S44MK2EA19",
+      "name" : "a+b c",
+      "port" : 7455,
+      "secretHex" : "909192939495969798999a9b9c9d9e9f",
+      "url" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=a%2Bb%20c&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455"
+    }
+  },
+  {
+    "input" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455&n=second",
+    "ok" : {
+      "addresses" : [
+        "mac-mini.tail1234.ts.net",
+        "100.101.102.103",
+        "[fd7a:115c:a1e0::1234]:17455"
+      ],
+      "fingerprintHex" : "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "macID" : "40GJ48S44MK2EA19",
+      "name" : "Tom & Jerry’s Mac",
+      "port" : 7455,
+      "secretHex" : "909192939495969798999a9b9c9d9e9f",
+      "url" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=Tom%20%26%20Jerry%E2%80%99s%20Mac&p=7455&a=mac-mini.tail1234.ts.net&a=100.101.102.103&a=%5Bfd7a:115c:a1e0::1234%5D:17455"
+    }
+  },
+  {
+    "input" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&p=7455&n=a%ZZ b",
+    "ok" : {
+      "addresses" : [
+
+      ],
+      "fingerprintHex" : "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "macID" : "40GJ48S44MK2EA19",
+      "name" : "a%ZZ b",
+      "port" : 7455,
+      "secretHex" : "909192939495969798999a9b9c9d9e9f",
+      "url" : "sill://pair?v=1&m=40GJ48S44MK2EA19&k=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8&s=kJGSk5SVlpeYmZqbnJ2enw&n=a%25ZZ%20b&p=7455"
+    }
+  },
+  {
+    "failure" : "version",
+    "input" : "sill://pair?v&m=40GJ48S44MK2EA19"
+  }
+]

@@ -1,0 +1,17 @@
+{
+  "fill" : {
+    "linear-gradient" : [
+      "srgb:0.20392,0.21569,0.23529,1.00000",
+      "srgb:0.06667,0.07059,0.07843,1.00000"
+    ],
+    "orientation" : {
+      "start" : { "x" : 0.5, "y" : 0 },
+      "stop" : { "x" : 0.5, "y" : 1 }
+    }
+  },
+  "groups" : [
+    { "layers" : [ { "image-name" : "pane.svg", "name" : "pane" } ] },
+    { "layers" : [ { "image-name" : "sill.svg", "name" : "sill" } ] }
+  ],
+  "supported-platforms" : { "squares" : [ "macOS" ] }
+}
