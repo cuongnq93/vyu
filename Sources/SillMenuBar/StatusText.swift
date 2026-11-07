@@ -106,7 +106,7 @@ enum StatusText {
         if let password = s.remote?.password, let until = password.pausedUntil, until > now {
             attention.append(.init(title: "Password Pairing Paused",
                                    subtitle: "\(password.pausedAfter) wrong passwords from \(password.pausedFrom ?? "a device"); again at \(until.formatted(date: .omitted, time: .shortened))",
-                                   action: .showDevices))
+                                   action: .none))   // dimmed (spec §5.7): news, nothing to click
         }
         let homeDoorClosed = homeDoorUnavailable(s.remote)
         if homeDoorClosed {
