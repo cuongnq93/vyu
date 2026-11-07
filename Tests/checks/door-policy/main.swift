@@ -57,7 +57,7 @@ func allTrusts() -> [T] {
 func trustOracle(_ door: D.Door, _ alpn: String?, _ t: T) -> Bool {
     guard t.hasKey else { return false }
     if alpn == "sill/1" { return door == .home ? (t.paired || !t.requirePairing) : t.paired }
-    if alpn == "sill-pair/1" { return door == .home ? true : t.remotePairingOpen || t.passwordOpen }
+    if alpn == "sill-pair/1" { return door == .home ? true : t.remotePairingOpen || (t.passwordOpen && t.remoteAccess) }
     return false
 }
 var vb = 0, vbOK = 0
@@ -94,7 +94,7 @@ func readyOracle(_ door: D.Door, _ alpn: String?, _ t: T, _ n: Int) -> D.AtReady
         if !t.remoteAccess { return .goodbye("remoteOff") }
         if n >= 8 { return .goodbye("busy") }
         return .session
-    case (.remote, "sill-pair/1"?): return t.remotePairingOpen || t.passwordOpen ? .pairing : .refuse("unpaired")
+    case (.remote, "sill-pair/1"?): return t.remotePairingOpen || (t.passwordOpen && t.remoteAccess) ? .pairing : .refuse("unpaired")
     default: return .refuse("unpaired")
     }
 }
@@ -273,7 +273,20 @@ check("a password's generation is 2, as its requests say", PairRequest.passwordV
       && PairRequest(method: PairRequest.password, proof: "", name: "iPad", model: nil).v == 2
       && PairRequest(method: PairRequest.oneTime, proof: "", name: "iPad", model: nil).v == 2)
 check("the remote door takes sill-pair/1 while a password can be judged",
-      D.trusts(.remote, alpn: pairing, T(passwordOpen: true)) && !D.trusts(.remote, alpn: pairing, T(passwordOpen: false)))
+      D.trusts(.remote, alpn: pairing, T(remoteAccess: true, passwordOpen: true)) && !D.trusts(.remote, alpn: pairing, T(remoteAccess: true, passwordOpen: false)))
+// The final review: a window the Mac's user opened keeps the remote door listening with Remote Access off; a
+// password typed through it must not be judged (a guest cut off at once, the one-time password drawn again).
+check("the remote door judges no password while Remote Access is off, even with its listener up for a window",
+      !D.trusts(.remote, alpn: pairing, T(remoteAccess: false, passwordOpen: true))
+      && D.atReady(.remote, alpn: pairing, T(remoteAccess: false, passwordOpen: true), remoteSessions: 0) == .refuse("unpaired")
+      && D.trusts(.remote, alpn: pairing, T(remoteAccess: false, remotePairingOpen: true, passwordOpen: true))
+      && D.atReady(.remote, alpn: pairing, T(remoteAccess: false, remotePairingOpen: true, passwordOpen: true), remoteSessions: 0) == .pairing)
+check("a password request is judged at home whatever Remote Access says, at the remote door only with it on",
+      D.judgesPassword(.home, remoteAccess: false) && D.judgesPassword(.home, remoteAccess: true)
+      && !D.judgesPassword(.remote, remoteAccess: false) && D.judgesPassword(.remote, remoteAccess: true))
+check("the home door takes a password whatever Remote Access says",
+      D.trusts(.home, alpn: pairing, T(remoteAccess: false, passwordOpen: true))
+      && D.atReady(.home, alpn: pairing, T(remoteAccess: false, passwordOpen: true), remoteSessions: 0) == .pairing)
 check("a password never opens sill/1, at either door", !D.trusts(.remote, alpn: session, T(paired: false, remoteAccess: true, passwordOpen: true))
       && !D.trusts(.home, alpn: session, T(paired: false, requirePairing: true, passwordOpen: true)))
 check("at .ready: remote pairing for a password",

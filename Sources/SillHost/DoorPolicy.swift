@@ -35,7 +35,7 @@ enum DoorPolicy {
         /// never one a device opened by asking (§4.6).
         var remotePairingOpen = false
         /// A password can be judged now (an unattended password is set, or the one-time password is on):
-        /// the remote door takes `sill-pair/1` for it as for a window
+        /// the remote door takes `sill-pair/1` for it as for a window, but only while Remote Access is on
         /// (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §5.6).
         var passwordOpen = false
     }
@@ -69,18 +69,32 @@ enum DoorPolicy {
     /// The TLS handshake's verify block: trust is the key and the application protocol, nothing
     /// else. `sill/1` for a paired key, and at home for any key while Require pairing is off;
     /// `sill-pair/1` always at home (an ask needs no window), and at the remote door only while a
-    /// window it takes proofs for is open or a password can be judged; anything else never.
+    /// window it takes proofs for is open, or a password can be judged with Remote Access on
+    /// (`remotePasswords`); anything else never.
     static func trusts(_ door: Door, alpn: String?, _ t: Trust) -> Bool {
         guard t.hasKey else { return false }
         switch alpn {
         case RemoteTLS.sessionALPN?:
             return door == .home ? t.paired || !t.requirePairing : t.paired
         case RemoteTLS.pairingALPN?:
-            return door == .home ? true : t.remotePairingOpen || t.passwordOpen
+            return door == .home ? true : t.remotePairingOpen || remotePasswords(t)
         default:
             return false
         }
     }
+
+    /// The remote door judges passwords only while Remote Access is on (the final review): a window the
+    /// Mac's user opened keeps its listener up with Remote Access off (RemoteAccess.updateDoor), and a
+    /// one-time password typed through it then would admit a guest the door cuts off at once (`remoteOff`)
+    /// and draw a new one-time password for nothing. This rule is the verify block's and `.ready`'s, for a
+    /// connection no window lets in; `judgesPassword` is the same rule for a request on one a window let in.
+    static func remotePasswords(_ t: Trust) -> Bool { t.passwordOpen && t.remoteAccess }
+
+    /// Whether a password request (kind 19's second generation) is judged at this door now: at home
+    /// always, at the remote door only while Remote Access is on. A connection the remote door read for a
+    /// window the Mac's user opened (Remote Access off) is answered `closed` for one, as a Mac from before
+    /// passwords answers.
+    static func judgesPassword(_ door: Door, remoteAccess: Bool) -> Bool { door == .home || remoteAccess }
 
     // MARK: At `.ready`
 
@@ -100,8 +114,8 @@ enum DoorPolicy {
     /// switches as they are now. Home: `sill/1` is the session while its key is still trusted,
     /// `sill-pair/1` is read. Remote, as before: an unpaired key is refused, a paired one gets
     /// goodbye `remoteOff` while Remote Access is off and `busy` at `maxRemoteSessions`, and
-    /// `sill-pair/1` is read only while a window the remote door takes proofs for is open or a
-    /// password can be judged.
+    /// `sill-pair/1` is read only while a window the remote door takes proofs for is open, or a
+    /// password can be judged with Remote Access on.
     static func atReady(_ door: Door, alpn: String?, _ t: Trust, remoteSessions: Int) -> AtReady {
         guard t.hasKey else { return .refuse("unpaired") }
         switch (door, alpn) {
@@ -115,7 +129,7 @@ enum DoorPolicy {
             guard remoteSessions < maxRemoteSessions else { return .goodbye(Goodbye.busy) }
             return .session
         case (.remote, RemoteTLS.pairingALPN?):
-            return t.remotePairingOpen || t.passwordOpen ? .pairing : .refuse("unpaired")
+            return t.remotePairingOpen || remotePasswords(t) ? .pairing : .refuse("unpaired")
         default:
             return .refuse("unpaired")
         }

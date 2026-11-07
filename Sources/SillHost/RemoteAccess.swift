@@ -670,7 +670,12 @@ package final class RemoteAccess {
     /// remote door counts only for a window that door runs for.
     private func judge(_ attempt: Door.PairAttempt) -> PairResult {
         guard let identity else { return PairResult(ok: false, reason: PairResult.closed) }
-        if attempt.request.v == PairRequest.passwordVersion { return judgePassword(attempt, identity) }
+        if attempt.request.v == PairRequest.passwordVersion {
+            // The remote door, up for a window the Mac's user opened with Remote Access off, judges no
+            // password (DoorPolicy.judgesPassword, the final review).
+            guard DoorPolicy.judgesPassword(attempt.door, remoteAccess: remoteAccess) else { return PairResult(ok: false, reason: PairResult.closed) }
+            return judgePassword(attempt, identity)
+        }
         if attempt.request.method == PairRequest.ask {
             guard attempt.door == .home else { return PairResult(ok: false, reason: PairResult.closed) }
             return ask(attempt, identity)
@@ -735,7 +740,7 @@ package final class RemoteAccess {
     /// §5.6): PasswordAccess decides; a right unattended password pairs the device for good here, as a code
     /// does (method "password"), and a right one-time password lets it in as a guest, which the snapshot
     /// then names. At either door: the remote door reads `sill-pair/1` for it only while a password can be
-    /// judged (DoorPolicy.Trust.passwordOpen).
+    /// judged and Remote Access is on (DoorPolicy.remotePasswords, DoorPolicy.judgesPassword).
     private func judgePassword(_ a: Door.PairAttempt, _ identity: HostIdentity) -> PairResult {
         switch passwords.judge(a.request, deviceFingerprint: a.deviceFingerprint, alreadyPaired: isPaired(a.deviceFingerprint),
                                source: a.display, identity: identity, macName: macName) {
