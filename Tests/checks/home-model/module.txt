@@ -6,3 +6,4 @@ Sources/SillHost/PairingWindow.swift
 Sources/SillHost/OriginPolicy.swift
 Sources/SillHost/DoorPolicy.swift
 iOSClient/GoodbyePolicy.swift
+iOSClient/PasswordCopy.swift

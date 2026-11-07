@@ -875,13 +875,18 @@ enum DiscoveryPolicy {
     enum HomeDoor: Hashable { case plain, pairingRequired, open }
 
     /// A Bonjour result's TXT record as its row reads it (§7.3): the recognition tag (`r`, nil for
-    /// none) and the home door (`p`). StreamClient.record(of:) reads it from the result's metadata,
-    /// and a result whose metadata is not `.bonjour`, or whose record holds no entry, carries none
-    /// (nil). A Sill with an identity always advertises `r` (HostIdentity.txtRecord), so its own
-    /// record is never empty; a plain door without one (an older Sill.app, the CLI) registers none.
+    /// none), the home door (`p`) and whether the Mac takes a password (`w`, PasswordTXT: docs/superpowers/
+    /// specs/2026-11-06-password-access-and-connect-window-design.md §4.6). StreamClient.record(of:)
+    /// reads it from the result's metadata, and a result whose metadata is not `.bonjour`, or whose
+    /// record holds no entry, carries none (nil). A Sill with an identity always advertises `r`
+    /// (HostIdentity.txtRecord), so its own record is never empty; a plain door without one (an older
+    /// Sill.app, the CLI) registers none.
     struct RowRecord: Hashable {
         var tag: String?
         var door: HomeDoor
+        /// `w=1`: this Mac's Sill takes kind 19's second generation, a password. False without it (an
+        /// older Sill, which answers a password `closed`).
+        var takesPassword = false
     }
 
     /// What a kept record belongs to (`rowRecords`): one browser's result for one service.

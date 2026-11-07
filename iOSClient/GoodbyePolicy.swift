@@ -4,16 +4,19 @@ import StreamProtocol
 /// What the connect screen says, and whether this device reconnects, when a session ends: with the
 /// Mac's goodbye (kind 22), or without one (the connection just ended). One rule for every route,
 /// whether or not a window list came (docs/update-notice-plan.md §7.3). Pure: Foundation and
-/// StreamProtocol, checked on its own with swiftc.
+/// StreamProtocol, with PasswordCopy for a guest's words, checked on its own with swiftc.
 ///
 /// The five reasons hosts have sent since remote access keep their words and their reconnects, and
 /// so does "pairingRequired" (pairing at home: Require pairing turned on while this unpaired device
-/// was connected; StreamClient+Home ends such a session at home with these words). "update" (a Mac
-/// whose device floor is above this device's version, DeviceGate) and any other
-/// reason are notices: the host's own words (its `message`, cleaned), shown as the status line, and
-/// a reconnect only when the Mac asks for one (`"reconnect":true`); "update" also offers the App
-/// Store. Before this rule a reason the device did not know showed "‹Mac› disconnected…" and
-/// reconnected at once, so a Mac that refused the device was dialled again and again.
+/// was connected; StreamClient+Home ends such a session at home with these words), and so does
+/// "guestEnded" (password access, docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md
+/// §4.5: the Mac's user ended this guest's one-time session; the Mac's words, never a reconnect, and
+/// StreamClient forgets the guest's Mac). "update" (a Mac whose device floor is above this device's
+/// version, DeviceGate) and any other reason are notices: the host's own words (its `message`,
+/// cleaned), shown as the status line, and a reconnect only when the Mac asks for one
+/// (`"reconnect":true`); "update" also offers the App Store. Before this rule a reason the device
+/// did not know showed "‹Mac› disconnected…" and reconnected at once, so a Mac that refused the
+/// device was dialled again and again.
 enum GoodbyePolicy {
     struct Outcome: Equatable {
         /// The connect screen's status line.
@@ -35,7 +38,7 @@ enum GoodbyePolicy {
     /// The reasons whose words and reconnects are this build's own; "update" and any other reason
     /// are notices.
     static let knownReasons: Set<String> = [Goodbye.quit, Goodbye.removed, Goodbye.remoteOff, Goodbye.internetOff, Goodbye.busy,
-                                            Goodbye.pairingRequired]
+                                            Goodbye.pairingRequired, Goodbye.guestEnded]
 
     /// A goodbye this build shows by the Mac's words: "update", or a reason it does not know (a
     /// kind 22 that did not decode reads as reason "").
@@ -70,6 +73,11 @@ enum GoodbyePolicy {
             // Only at a home door over TLS, to an unpaired device: a tap on its row asks to pair.
             return Outcome(text: "\(mac) now asks devices to pair. Tap it to pair this \(device).",
                            reconnect: false, remoteAllowed: false, isNotice: false)
+        case Goodbye.guestEnded:
+            // The Mac's user ended this guest's session: its words ("‹Mac› ended your guest session."), else
+            // ours, and never a reconnect, whatever the host adds.
+            return Outcome(text: message(goodbye) ?? PasswordCopy.guestEnded(mac: mac), reconnect: false, remoteAllowed: false,
+                           isNotice: false)
         case Goodbye.update:
             // The host always sends its message; these words are for one that does not.
             var own = "Update Sill on this \(device) to keep using \(mac)."

@@ -183,6 +183,15 @@ check("refresh: a list with something in it replaces the saved one (Remote Acces
 var typedOnly = savedMac(1); typedOnly.addresses = []; typedOnly.infoIssuedAt = 0
 check("refresh: a typed pairing takes the session's kind 18 list", SavedMacs.refreshed(typedOnly, info: info, fingerprint: key(1), allowLoopback: false)?.allAddresses.map(\.host)
       == ["mac.tail1.ts.net", "192.168.1.5", "home.example.net"])
+// Password access (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §4.7): the kind
+// of Mac a kind 18 names, for the connect window's symbol; kept when a later kind 18 names none (an older Mac).
+let formed = SavedMacs.refreshed(m1, info: { var i = info; i.form = "studio"; return i }(), fingerprint: key(1), allowLoopback: false)
+check("refresh: the kind of Mac its kind 18 names", r1?.form == nil && formed?.form == "studio")
+check("refresh: a kind 18 that names none keeps the kind already taken",
+      formed.flatMap { SavedMacs.refreshed($0, info: { var i = info; i.issuedAt = 61; return i }(), fingerprint: key(1), allowLoopback: false) }?.form == "studio")
+check("a record from before `form` decodes, without one, and one with it keeps it",
+      SavedMacs.decode(SavedMacs.encode([m1])).first?.form == nil && !SavedMacs.encode([m1]).contains("\"form\"")
+      && formed.map { SavedMacs.decode(SavedMacs.encode([$0])).first?.form == "studio" } == true)
 
 // MARK: The scanner's gate (RemoteDialPolicy.scanStartsPairing)
 let s1 = Data([1, 2, 3]), s2 = Data([4, 5, 6])
