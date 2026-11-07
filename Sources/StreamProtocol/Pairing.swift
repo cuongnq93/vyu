@@ -79,14 +79,22 @@ public enum PairingCode {
 /// - proof_M = HMAC-SHA256(key, "sill-pair-v1 mac" ‖ 0x00 ‖ fp_mac ‖ fp_device)
 public enum PairingProof {
     public static let rounds: UInt32 = 600_000
-    static let label = "sill-pair-v1"
+    /// The first generation's label: the typed code's salt and both proofs' messages. Public because
+    /// it is the proofs' default `generation`.
+    public static let label = "sill-pair-v1"
 
     /// The typed path's key. Nil for a code that is not 12 digits or if CommonCrypto fails.
     public static func codeKey(code: String, macFingerprint: Data) -> SymmetricKey? {
         guard code.count == PairingCode.length, code.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
         var salt = Data(label.utf8)
         salt.append(macFingerprint)
-        let password = Array(code.utf8)
+        return pbkdf2(Array(code.utf8), salt: salt)
+    }
+
+    /// PBKDF2-HMAC-SHA256, `rounds` rounds, 32 bytes: the typed code's key, and both password keys
+    /// (PasswordPairing.key). Nil for an empty password or if CommonCrypto fails.
+    static func pbkdf2(_ password: [UInt8], salt: Data) -> SymmetricKey? {
+        guard !password.isEmpty else { return nil }
         var out = [UInt8](repeating: 0, count: 32)
         let status = password.withUnsafeBufferPointer { pw in
             salt.withUnsafeBytes { s in
@@ -103,35 +111,48 @@ public enum PairingProof {
     /// The QR path's key: the link's secret.
     public static func qrKey(secret: Data) -> SymmetricKey { SymmetricKey(data: secret) }
 
-    static func deviceMessage(deviceFingerprint: Data, macFingerprint: Data) -> Data {
-        var m = Data("\(label) device".utf8); m.append(0); m.append(deviceFingerprint); m.append(macFingerprint)
+    /// The label a method's proofs are made under: the second generation's (`PasswordPairing.generation`)
+    /// for `password` and `oneTime`, the first's (`label`) for every other method, whose proofs stay
+    /// byte for byte what they were. A proof of one generation never passes as the other's.
+    public static func generation(forMethod method: String) -> String {
+        PairRequest.version(for: method) == PairRequest.passwordVersion ? PasswordPairing.generation : label
+    }
+
+    static func deviceMessage(deviceFingerprint: Data, macFingerprint: Data, generation: String = label) -> Data {
+        var m = Data("\(generation) device".utf8); m.append(0); m.append(deviceFingerprint); m.append(macFingerprint)
         return m
     }
 
-    static func macMessage(macFingerprint: Data, deviceFingerprint: Data) -> Data {
-        var m = Data("\(label) mac".utf8); m.append(0); m.append(macFingerprint); m.append(deviceFingerprint)
+    static func macMessage(macFingerprint: Data, deviceFingerprint: Data, generation: String = label) -> Data {
+        var m = Data("\(generation) mac".utf8); m.append(0); m.append(macFingerprint); m.append(deviceFingerprint)
         return m
     }
 
     /// proof_D, which the device sends in kind 19. `macFingerprint` is the Mac's key as this device
-    /// saw it in the TLS session.
-    public static func deviceProof(key: SymmetricKey, deviceFingerprint: Data, macFingerprint: Data) -> Data {
-        Data(HMAC<SHA256>.authenticationCode(for: deviceMessage(deviceFingerprint: deviceFingerprint, macFingerprint: macFingerprint), using: key))
+    /// saw it in the TLS session. `generation`: `generation(forMethod:)` of the request's method.
+    public static func deviceProof(key: SymmetricKey, deviceFingerprint: Data, macFingerprint: Data, generation: String = label) -> Data {
+        Data(HMAC<SHA256>.authenticationCode(for: deviceMessage(deviceFingerprint: deviceFingerprint, macFingerprint: macFingerprint,
+                                                                generation: generation), using: key))
     }
 
     /// proof_M, which the Mac sends in kind 20.
-    public static func macProof(key: SymmetricKey, macFingerprint: Data, deviceFingerprint: Data) -> Data {
-        Data(HMAC<SHA256>.authenticationCode(for: macMessage(macFingerprint: macFingerprint, deviceFingerprint: deviceFingerprint), using: key))
+    public static func macProof(key: SymmetricKey, macFingerprint: Data, deviceFingerprint: Data, generation: String = label) -> Data {
+        Data(HMAC<SHA256>.authenticationCode(for: macMessage(macFingerprint: macFingerprint, deviceFingerprint: deviceFingerprint,
+                                                             generation: generation), using: key))
     }
 
     /// The Mac's check of proof_D, in constant time.
-    public static func isValidDeviceProof(_ proof: Data, key: SymmetricKey, deviceFingerprint: Data, macFingerprint: Data) -> Bool {
-        HMAC<SHA256>.isValidAuthenticationCode(proof, authenticating: deviceMessage(deviceFingerprint: deviceFingerprint, macFingerprint: macFingerprint), using: key)
+    public static func isValidDeviceProof(_ proof: Data, key: SymmetricKey, deviceFingerprint: Data, macFingerprint: Data,
+                                          generation: String = label) -> Bool {
+        HMAC<SHA256>.isValidAuthenticationCode(proof, authenticating: deviceMessage(deviceFingerprint: deviceFingerprint, macFingerprint: macFingerprint,
+                                                                                    generation: generation), using: key)
     }
 
     /// The device's check of proof_M, in constant time.
-    public static func isValidMacProof(_ proof: Data, key: SymmetricKey, macFingerprint: Data, deviceFingerprint: Data) -> Bool {
-        HMAC<SHA256>.isValidAuthenticationCode(proof, authenticating: macMessage(macFingerprint: macFingerprint, deviceFingerprint: deviceFingerprint), using: key)
+    public static func isValidMacProof(_ proof: Data, key: SymmetricKey, macFingerprint: Data, deviceFingerprint: Data,
+                                       generation: String = label) -> Bool {
+        HMAC<SHA256>.isValidAuthenticationCode(proof, authenticating: macMessage(macFingerprint: macFingerprint, deviceFingerprint: deviceFingerprint,
+                                                                                 generation: generation), using: key)
     }
 }
 
@@ -303,5 +324,94 @@ public struct PairLink: Hashable, Sendable {
         }
         let names = items.filter { $0.name == "n" }
         return .success(PairLink(fingerprint: fp, secret: secret, name: names.first?.value ?? "", port: port, addresses: addresses))
+    }
+}
+
+/// Pairing with a password (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §4):
+/// kind 19's second generation (`PairRequest.passwordVersion`), whose methods are `password` (the Mac's
+/// unattended password: a device that knows it pairs for good) and `oneTime` (the one-time password its
+/// menu shows: one guest session). One field takes both: what was typed says which (`classify`). The keys
+/// and proofs are the typed code's, under labels of their own, so no proof of one passes as another's.
+public enum PasswordPairing {
+    /// The one-time password's characters: no 0, 1, I, L or O, which read alike. 31 of them, so 8
+    /// characters are about 39.6 bits.
+    public static let oneTimeAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+    public static let oneTimeLength = 8
+    /// The second generation's label, in both proofs' messages (PairingProof.generation(forMethod:)).
+    public static let generation = "sill-pair-v2"
+    /// What the hyphen-like characters a person may type between the groups are.
+    static let dashes: Set<Character> = ["-", "\u{2010}", "\u{2011}", "\u{2012}", "\u{2013}", "\u{2014}", "\u{2212}"]
+
+    public enum Typed: Equatable, Sendable {
+        /// Nothing, or only spaces: nothing is sent.
+        case empty
+        /// The unattended password, as typed (case, spaces and all), in Unicode NFC.
+        case password(String)
+        /// The one-time password, folded: its 8 characters, upper case, without spaces or dashes.
+        case oneTime(String)
+
+        /// Kind 19's method for it; nil for `empty`.
+        public var method: String? {
+            switch self {
+            case .empty: return nil
+            case .password: return PairRequest.password
+            case .oneTime: return PairRequest.oneTime
+            }
+        }
+    }
+
+    /// `typed` without white space (U+00A0 included) or hyphen-like characters, its ASCII letters in
+    /// upper case: "k7m2-x9pq" and "K7M2 X9PQ" both fold to "K7M2X9PQ".
+    public static func fold(_ typed: String) -> String {
+        String(typed.compactMap { c -> Character? in
+            if c.isWhitespace || dashes.contains(c) { return nil }
+            return c.isASCII ? Character(c.uppercased()) : c
+        })
+    }
+
+    /// Which password `typed` is. Folded, exactly `oneTimeLength` characters of `oneTimeAlphabet`: the
+    /// one-time password. Anything else is the unattended password, which can never have that shape
+    /// (PasswordPolicy refuses it), so one field serves both.
+    public static func classify(_ typed: String) -> Typed {
+        if typed.allSatisfy(\.isWhitespace) { return .empty }
+        let folded = fold(typed)
+        if folded.count == oneTimeLength, folded.allSatisfy({ oneTimeAlphabet.contains($0) }) { return .oneTime(folded) }
+        return .password(typed.precomposedStringWithCanonicalMapping)
+    }
+
+    /// K for `typed` at the Mac whose key is `macFingerprint`: PBKDF2-HMAC-SHA256 of its UTF-8, salted
+    /// with "sill-pair-v2 password" (or "sill-pair-v2 oneTime") and the fingerprint, 600,000 rounds, 32
+    /// bytes, about 0.1 s: run it off the main thread. Nil for `empty`.
+    public static func key(_ typed: Typed, macFingerprint: Data) -> SymmetricKey? {
+        let secret: String, salt: String
+        switch typed {
+        case .empty: return nil
+        case .password(let p): secret = p; salt = "\(generation) password"
+        case .oneTime(let o): secret = o; salt = "\(generation) oneTime"
+        }
+        var s = Data(salt.utf8)
+        s.append(macFingerprint)
+        return PairingProof.pbkdf2(Array(secret.utf8), salt: s)
+    }
+
+    /// The one-time password as the Mac shows it: two groups of four joined by a non-breaking
+    /// hyphen (U+2011), "K7M2‑X9PQ". Anything not 8 characters long is returned as it is.
+    public static func display(_ oneTime: String) -> String {
+        guard oneTime.count == oneTimeLength else { return oneTime }
+        return String(oneTime.prefix(4)) + "\u{2011}" + String(oneTime.suffix(4))
+    }
+}
+
+/// The Bonjour TXT record's `w` (§4.6): "1" when this Mac's home door takes kind 19's second
+/// generation, a password. Every TLS home door of a Sill that has it carries it, a password set or
+/// not, so the record never says which Macs have one. No `w`: an older Sill, which answers a password
+/// `closed`.
+public enum PasswordTXT {
+    public static let key = "w"
+    public static let value = "1"
+
+    /// Whether a TXT record says its Mac takes a password. Keys are case-insensitive (RFC 6763 §6.4).
+    public static func takesPassword(_ txt: [String: String]) -> Bool {
+        (txt[key] ?? txt[key.uppercased()]) == value
     }
 }

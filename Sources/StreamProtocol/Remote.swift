@@ -53,12 +53,15 @@ public struct MacInfo: Codable, Hashable, Sendable {
     public var internet: Bool
     /// In dial order; empty while Remote Access is off and no pairing window is open.
     public var addresses: [MacAddress]
+    /// What kind of Mac it is (§4.7): "laptop", "mini", "imac", "studio", "pro" or "desktop"
+    /// (MacForm, on the host). Nil from a Mac before it, and left out of the JSON then.
+    public var form: String?
 
     public init(v: Int = 1, macID: String, name: String, issuedAt: Double, remoteAccess: Bool, remotePort: Int,
-                internet: Bool, addresses: [MacAddress]) {
+                internet: Bool, addresses: [MacAddress], form: String? = nil) {
         self.v = v; self.macID = macID; self.name = name; self.issuedAt = issuedAt
         self.remoteAccess = remoteAccess; self.remotePort = remotePort; self.internet = internet
-        self.addresses = addresses
+        self.addresses = addresses; self.form = form
     }
 }
 
@@ -130,8 +133,9 @@ public struct PairRequest: Codable, Sendable {
     /// (CableLink) agrees as well, so the claim can only narrow what the Mac does.
     public var cable: Bool?
 
-    public init(v: Int = PairRequest.version, method: String, proof: String, name: String, model: String?, cable: Bool? = nil) {
-        self.v = v; self.method = method; self.proof = proof; self.name = name; self.model = model; self.cable = cable
+    /// `v` nil: the generation of `method` (`version(for:)`).
+    public init(v: Int? = nil, method: String, proof: String, name: String, model: String?, cable: Bool? = nil) {
+        self.v = v ?? Self.version(for: method); self.method = method; self.proof = proof; self.name = name; self.model = model; self.cable = cable
     }
 
     public static let qr = "qr", code = "code", ask = "ask"
@@ -141,8 +145,20 @@ public struct PairRequest: Codable, Sendable {
     /// §3.1); the answer is "closed" whatever happened. Its `proof` is "". The remote door answers
     /// it "closed" too, with no try counted.
     public static let cancel = "cancel"
-    /// The one generation of kind 19 there is: the first public build's, frozen with it.
+    /// The first generation of kind 19: the first public build's, frozen with it (`qr`, `code`, `ask`, `cancel`).
     public static let version = 1
+    /// The second generation (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §4.1):
+    /// a password. A host of the first generation answers it `closed` without counting a try.
+    public static let passwordVersion = 2
+    /// The Mac's unattended password: the device pairs for good. Second generation only.
+    public static let password = "password"
+    /// The one-time password the Mac's menu shows: one guest session. Second generation only.
+    public static let oneTime = "oneTime"
+
+    /// The generation a method belongs to: `passwordVersion` for `password` and `oneTime`, else `version`.
+    public static func version(for method: String) -> Int {
+        method == password || method == oneTime ? passwordVersion : version
+    }
 }
 
 /// Kind 20: the Mac's answer to kind 19. The Mac closes the connection after sending it.
@@ -176,19 +192,28 @@ public struct PairResult: Codable, Sendable {
     /// public build (`knownReasons`, which its devices word themselves): a later host sends one
     /// with any reason it adds, as a new goodbye carries its `message`.
     public var message: String?
+    /// ok, to a `oneTime` request: "guest" (`PairResult.guest`): the device was let in for one session,
+    /// not paired, and keeps nothing (§4.4). Nil, and left out of the JSON, for every other answer.
+    public var access: String?
 
     public init(ok: Bool, proof: String? = nil, macID: String? = nil, name: String? = nil, recognitionKey: String? = nil,
                 reason: String? = nil, triesLeft: Int? = nil, retryAfter: Double? = nil, method: String? = nil,
-                message: String? = nil) {
+                message: String? = nil, access: String? = nil) {
         self.ok = ok; self.proof = proof; self.macID = macID; self.name = name; self.recognitionKey = recognitionKey
         self.reason = reason; self.triesLeft = triesLeft; self.retryAfter = retryAfter; self.method = method
-        self.message = message
+        self.message = message; self.access = access
     }
 
     public static let code = "code", closed = "closed", expired = "expired", stopped = "stopped", busy = "busy"
     public static let shown = "shown", openOnMac = "openOnMac", locked = "locked"
     /// `method`'s one value: paired by itself over the USB cable.
     public static let cable = "cable"
+    /// A password's refusals (second generation only, each with its `message`): a wrong password
+    /// (`triesLeft`), password pairing paused after wrong ones (`retryAfter`), and none to take (no
+    /// unattended password set, or the one-time password off).
+    public static let wrongPassword = "password", paused = "paused", off = "off"
+    /// `access`'s one value: a guest, for one session.
+    public static let guest = "guest"
 
     /// The refusals a device from the first public build words itself, after an ask or a proof: the
     /// reasons above. Frozen with that build (the compatibility floor): a later host adds a reason
@@ -233,4 +258,6 @@ public struct Goodbye: Codable, Sendable, Equatable {
     public static let pairingRequired = "pairingRequired"
     /// The host no longer serves this device's version: update it (DeviceGate).
     public static let update = "update"
+    /// The Mac's user ended this guest's session (§4.5): always with `message` and `reconnect` false.
+    public static let guestEnded = "guestEnded"
 }
