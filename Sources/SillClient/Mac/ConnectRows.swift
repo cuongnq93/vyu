@@ -13,7 +13,8 @@ package enum ConnectRows {
         /// Not saved, and connects without pairing: an open door (Require pairing off on it), a plain
         /// door, or the USB cable's own pairing.
         case connects
-        /// Not saved, and pairs first: the row opens on Password and Code.
+        /// Pairs first: the row opens on Password and Code. Not saved, or saved by a Mac that removed this
+        /// device or has a new key (still in My Macs, with its Forget).
         case needsPairing
         /// Its Sill is too old for this one.
         case needsUpdate
@@ -90,7 +91,13 @@ package enum ConnectRows {
             if let savedID, let s = saved.first(where: { $0.macID == savedID }) {
                 listed.insert(savedID)
                 let subtitle = f.remote ? PasswordCopy.away : PasswordCopy.savedSubtitle(route: f.route, lastConnected: s.lastConnected, now: now)
-                mine.append(Row(id: f.id, name: f.name, kind: .saved, subtitle: subtitle, trailing: nil, symbol: symbol(form: s.form),
+                // A saved Mac that removed this device, or answered with a new key, reads "Not paired" (or the
+                // cable's pairing) as DiscoveryPolicy.rowWord says: Connect would only ask for its code, which
+                // nothing here could type (the final review). It pairs first, as an unsaved Mac does, its row
+                // opened on Password and Code, and stays in My Macs with its Forget.
+                let pairsAgain = f.word == .notPaired || f.word == .pairsOverCable
+                mine.append(Row(id: f.id, name: f.name, kind: pairsAgain ? .needsPairing : .saved, subtitle: subtitle,
+                                trailing: pairsAgain ? PasswordCopy.notPaired : nil, symbol: symbol(form: s.form),
                                 foundID: f.id, forgetID: f.macID == savedID ? savedID : nil, takesPassword: f.takesPassword))
                 continue
             }

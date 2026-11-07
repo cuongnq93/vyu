@@ -40,13 +40,17 @@ package struct ConnectListView: View {
         package var pairCode: (String) -> Void = { _ in }
         package var cancelPairing: () -> Void = {}
         package var stop: () -> Void = {}
+        /// The selected row's id, as it changes: ConnectView judges by it whether an expanded row owns the
+        /// ask the Mac answered, or its fallback code sheet takes it.
+        package var selected: (String?) -> Void = { _ in }
 
         package init(connect: @escaping (ConnectRows.Row) -> Void = { _ in }, forget: @escaping (String) -> Void = { _ in },
                      pairPassword: @escaping (ConnectRows.Row, String) -> Void = { _, _ in },
                      askCode: @escaping (ConnectRows.Row) -> Void = { _ in }, pairCode: @escaping (String) -> Void = { _ in },
-                     cancelPairing: @escaping () -> Void = {}, stop: @escaping () -> Void = {}) {
+                     cancelPairing: @escaping () -> Void = {}, stop: @escaping () -> Void = {},
+                     selected: @escaping (String?) -> Void = { _ in }) {
             self.connect = connect; self.forget = forget; self.pairPassword = pairPassword; self.askCode = askCode
-            self.pairCode = pairCode; self.cancelPairing = cancelPairing; self.stop = stop
+            self.pairCode = pairCode; self.cancelPairing = cancelPairing; self.stop = stop; self.selected = selected
         }
     }
     package enum Tab: Hashable { case password, code }
@@ -87,7 +91,9 @@ package struct ConnectListView: View {
                     }
                 }
                 .listStyle(.inset)
-                .onKeyPress(.return) { primary(); return .handled }
+                // Ignored unless a row connected, so a Return meant for the expanded row's field or its
+                // default button still reaches them.
+                .onKeyPress(.return) { primary() ? .handled : .ignored }
                 .onKeyPress(.escape) {
                     guard selected?.kind == .needsPairing else { return .ignored }
                     collapse(); return .handled
@@ -109,9 +115,10 @@ package struct ConnectListView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
-        .onChange(of: selection) { _, _ in
+        .onChange(of: selection) { _, new in
             // Another row: whatever was under way for the last one stops, and the new one starts on
             // Password when its Mac takes one, else on Code.
+            actions.selected(new)
             actions.cancelPairing()
             password = ""; code = ""
             tab = selected?.takesPassword == false ? .code : .password
@@ -225,12 +232,13 @@ package struct ConnectListView: View {
         }
     }
 
-    /// Return and a double-click: Connect a saved or open row; open a row that pairs first.
-    private func primary() {
-        guard let r = selected else { return }
+    /// Return and a double-click: Connect a saved or open row; a row that pairs first is already open. True
+    /// when a row connected.
+    @discardableResult private func primary() -> Bool {
+        guard let r = selected else { return false }
         switch r.kind {
-        case .saved, .connects: actions.connect(r)
-        case .needsPairing, .needsUpdate, .absent: break
+        case .saved, .connects: actions.connect(r); return true
+        case .needsPairing, .needsUpdate, .absent: return false
         }
     }
 
@@ -292,13 +300,20 @@ struct AddMacSheet: View {
 
 /// The connect window (the viewer spec's §5, layout C since the password spec): ConnectListView on the
 /// client. ConnectView maps StreamClient's rows, saved Macs, status and pairing into the list's model, and
-/// its actions back; the toolbar's + opens Add a Mac.
+/// its actions back; the toolbar's + opens Add a Mac. An ask the Mac answered with its code that no expanded
+/// row owns (one sent by Connect on a row that pairs by itself over the cable, or by `-SillConnect`) takes the
+/// code in a sheet, as the window did before layout C (4796b20).
 struct ConnectView: View {
     @ObservedObject var client: StreamClient
     /// The name this Mac's host is listed under now (ClientHostFacts.serviceName).
     let ownName: @MainActor () -> String?
 
     @State private var adding = false
+    /// The list's selected row, as ConnectListView reports it.
+    @State private var selectedRow: String?
+    /// The Mac whose code the fallback sheet takes, from the ask's `shown`; nil while it is closed.
+    @State private var homeShown: String?
+    @State private var homeCode = ""
 
     var body: some View {
         ConnectListView(model: model, actions: actions)
@@ -315,10 +330,33 @@ struct ConnectView: View {
                             pairCode: { code, address in client.pairTyped(code: code, address: address, overlay: false) },
                             cancel: { client.cancelPairing(); adding = false })
             }
-            .onChange(of: client.connected) { _, up in if up { adding = false } }
+            .background {
+                // A second sheet on a view of its own: two on one view can step on each other.
+                Color.clear.sheet(isPresented: Binding(get: { homeShown != nil }, set: { if !$0 { homeShown = nil } })) { codeSheet }
+            }
+            // The Mac shows its code for an ask no expanded row owns: the sheet for it. The ask ending while
+            // the sheet is up closes it unless a pairing is under way or done (its session follows).
+            .onChange(of: client.homeAsk, initial: true) { _, ask in
+                if let ask, ask.phase == .shown, !owns(ask) {
+                    if homeShown != ask.name { homeShown = ask.name; homeCode = "" }
+                } else if ask == nil, homeShown != nil {
+                    switch client.pairing {
+                    case .working, .paired: break
+                    case .idle, .failed: homeShown = nil
+                    }
+                }
+            }
+            // Paired, but no session came within 10 s (StreamClient): the sheets close, and the Mac is a saved
+            // row (the review's deferred #38: 4796b20 did so, layout C closed them only for a session).
+            .onChange(of: client.pairing) { old, new in
+                if case .paired = old, new == .idle { homeShown = nil; adding = false }
+            }
+            .onChange(of: client.connected) { _, up in
+                if up { homeShown = nil; adding = false }
+            }
     }
 
-    private var model: ConnectListModel {
+    private var groups: (mine: [ConnectRows.Row], network: [ConnectRows.Row]) {
         let found = client.macs.map { m in
             ConnectRows.Found(id: m.id, name: m.name, remote: m.route == .remote, macID: m.macID, savedByName: m.savedByName,
                               word: Self.word(m.homeWord), route: m.method?.word, takesPassword: m.takesPassword)
@@ -326,14 +364,27 @@ struct ConnectView: View {
         let saved = client.savedMacs.map { s in
             ConnectRows.Saved(macID: s.macID, name: client.displayName(s.macID), form: s.form, lastConnected: s.lastConnectedAt)
         }
-        let groups = ConnectRows.rows(found: found, saved: saved, own: ownName(), now: Date())
-        var m = ConnectListModel(mine: groups.mine, network: groups.network, status: client.status, dialing: client.dialUnderWay)
+        return ConnectRows.rows(found: found, saved: saved, own: ownName(), now: Date())
+    }
+
+    /// The ask is the selected row's, opened on Password and Code (its Code tab sent it): the row takes its
+    /// code, not the sheet.
+    private func owns(_ ask: HomeAsk, in g: (mine: [ConnectRows.Row], network: [ConnectRows.Row])? = nil) -> Bool {
+        let g = g ?? groups
+        guard let id = selectedRow, let row = (g.mine + g.network).first(where: { $0.id == id }),
+              row.kind == .needsPairing, let found = row.foundID else { return false }
+        return ask.target.row == found
+    }
+
+    private var model: ConnectListModel {
+        let g = groups
+        var m = ConnectListModel(mine: g.mine, network: g.network, status: client.status, dialing: client.dialUnderWay)
         switch client.pairing {
         case .idle, .paired: break
         case .working: m.working = true
         case .failed(let problem): m.error = problem.text
         }
-        if let ask = client.homeAsk {
+        if let ask = client.homeAsk, owns(ask, in: g) {
             m.codeShown = ask.phase == .shown
             m.askLine = ask.phase == .shown ? "\(ask.name) is showing a code now." : "Asking \(ask.name) for a code\u{2026}"
         }
@@ -348,7 +399,46 @@ struct ConnectView: View {
             askCode: { row in if let mac = found(row) { client.connect(to: mac) } },
             pairCode: { code in client.pairHome(code: code) },
             cancelPairing: { client.cancelPairing() },
-            stop: { client.disconnect() })
+            stop: { client.disconnect() },
+            selected: { selectedRow = $0 })
+    }
+
+    private var working: Bool {
+        if case .working = client.pairing { return true }
+        return false
+    }
+
+    /// The fallback code sheet: the code the Mac shows, for an ask no expanded row owns.
+    private var codeSheet: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(DiscoveryPolicy.HomeCopy.cardTitle(mac: homeShown ?? "")).font(.headline)
+            Text(DiscoveryPolicy.HomeCopy.typeCode(mac: homeShown ?? "")).foregroundStyle(.secondary)
+            TextField("12-digit code", text: $homeCode)
+                .textFieldStyle(.roundedBorder)
+                .font(.body.monospacedDigit())
+                .onSubmit { if !homeCode.isEmpty { client.pairHome(code: homeCode) } }
+            switch client.pairing {
+            case .idle:
+                EmptyView()
+            case .working(let words):
+                HStack { ProgressView().controlSize(.small); Text(words) }.font(.caption)
+            case .failed(let problem):
+                Text(problem.text).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            case .paired(let words):
+                Text(words).font(.caption)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { client.cancelPairing(); homeShown = nil }
+                    .keyboardShortcut(.cancelAction)
+                Button("Pair and Connect") { client.pairHome(code: homeCode) }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(homeCode.isEmpty || working)
+            }
+        }
+        .padding(20)
+        .frame(width: 380)
     }
 
     private func found(_ row: ConnectRows.Row) -> FoundMac? {

@@ -24,5 +24,11 @@ M = [
      ''),
     ('ties not by id', ROWS, 'return c == .orderedSame ? a.id < b.id : c == .orderedAscending',
      'return c == .orderedAscending'),
+    ('a saved Mac that removed this device connects', ROWS, 'let pairsAgain = f.word == .notPaired || f.word == .pairsOverCable',
+     'let pairsAgain = false'),
+    ("a saved Mac on the cable connects", ROWS, 'let pairsAgain = f.word == .notPaired || f.word == .pairsOverCable',
+     'let pairsAgain = f.word == .notPaired'),
+    ('a saved Mac that pairs again says nothing', ROWS, 'trailing: pairsAgain ? PasswordCopy.notPaired : nil',
+     'trailing: nil'),
 ]
 sys.exit(0 if module.mutate("connect-rows", M, sys.argv[1]) else 1)

@@ -1,6 +1,7 @@
 // connect-rows (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §6.2): the
 // connect window's two groups, each row's kind, second line, trailing word, symbol and Forget, this Mac's own
-// row left out, and the order. Compiled with ConnectRows and PasswordCopy as one module (../module.py).
+// row left out, a saved Mac that pairs again opened on Password and Code, and the order. Compiled with
+// ConnectRows and PasswordCopy as one module (../module.py).
 import Foundation
 var fails = 0, passes = 0
 func check(_ name: String, _ ok: Bool) { if ok { passes += 1; print("ok   \(name)") } else { fails += 1; print("FAIL \(name)") }; fflush(stdout) }
@@ -52,6 +53,24 @@ check("a plain door and the cable connect", plain.map(\.kind) == [.connects, .co
 check("an open door without a route", R.rows(found: [found("n:O", "O", word: .openDoor, route: nil)], saved: [], own: nil, now: now).network.first?.subtitle == "Open to any device")
 check("a Remote row named as this Mac still shows", R.rows(found: [found("remote:M2", "This Mac", remote: true, macID: "M2", route: nil)],
                                                           saved: saved, own: "This Mac", now: now).mine.contains { $0.foundID == "remote:M2" })
+// The final review: a saved Mac that removed this device (DiscoveryPolicy.rowWord's Not paired), or one on the
+// cable that pairs again, opens on Password and Code like an unsaved one, and stays in My Macs with its Forget.
+let again = R.rows(found: [
+    found("network:Mac mini (Office)", "Mac mini (Office)", macID: "M1", word: .notPaired),
+    found("network:MacBook Pro", "MacBook Pro", macID: "M2", word: .pairsOverCable, route: "Wired", password: false),
+    found("network:Mac (2)", "Mac (2)", byName: "M3", word: .notPaired),
+], saved: saved, own: nil, now: now)
+let removed = again.mine.first { $0.name == "Mac mini (Office)" }
+check("a saved Mac that removed this device pairs first, in My Macs with its Forget",
+      again.network.isEmpty && removed?.kind == .needsPairing && removed?.trailing == "Not Paired" && removed?.forgetID == "M1"
+      && removed?.foundID == "network:Mac mini (Office)" && removed?.symbol == "macmini" && removed?.subtitle == "\(wifi) · Connected 2 hours ago"
+      && removed?.takesPassword == true)
+let cabled = again.mine.first { $0.name == "MacBook Pro" }
+check("a saved Mac pairing again over the cable pairs first too", cabled?.kind == .needsPairing && cabled?.trailing == "Not Paired"
+      && cabled?.forgetID == "M2" && cabled?.takesPassword == false)
+let byNameAgain = again.mine.first { $0.name == "Mac (2)" }
+check("one taken by name alone that reads Not paired: pairs first, still no Forget", byNameAgain?.kind == .needsPairing && byNameAgain?.forgetID == nil)
+check("a saved Mac's own row stays Connect", mini.trailing == nil && away.trailing == nil)
 check("a tag naming no saved Mac is not saved", R.rows(found: [found("n:X", "X", macID: "GONE", word: .notPaired)], saved: [], own: nil, now: now).network.first?.kind == .needsPairing)
 check("symbols", R.symbol(form: "laptop") == "laptopcomputer" && R.symbol(form: "mini") == "macmini" && R.symbol(form: "studio") == "macstudio"
       && R.symbol(form: "pro") == "macpro.gen3" && R.symbol(form: "imac") == "desktopcomputer" && R.symbol(form: "desktop") == "desktopcomputer"
