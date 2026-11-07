@@ -14,8 +14,10 @@ package struct PairedDevice: Codable, Hashable, Sendable {
     package var model: String?
     /// Seconds since 1970.
     package var pairedAt: Double
-    /// "qr", "code" or "cable" (paired by itself over the USB cable, docs/home-pairing-plan.md
-    /// §4.8; M5 adds "icloud"): how it was trusted.
+    /// "qr", "code", "cable" (paired by itself over the USB cable, docs/home-pairing-plan.md
+    /// §4.8) or "password" (the unattended password,
+    /// docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §5.6; M5 adds
+    /// "icloud"): how it was trusted.
     package var method: String
     /// The iPhone or iPad this key paired over, or ran a session over, by the USB cable:
     /// CableLink.deviceID of its USB serial number, never the serial. A different key from the
@@ -29,7 +31,7 @@ package struct PairedDevice: Codable, Hashable, Sendable {
     }
 
     /// How it was paired, as the Devices pane words it: "with the QR code", "with a code", "over
-    /// the USB cable"; nil for a method this build does not know.
+    /// the USB cable", "with the password"; nil for a method this build does not know.
     package var displayMethod: String? { Self.displayMethod(method) }
 
     /// The words for a stored method (`displayMethod`; the pane's summaries use it too).
@@ -38,6 +40,7 @@ package struct PairedDevice: Codable, Hashable, Sendable {
         case PairRequest.qr: return "with the QR code"
         case PairRequest.code: return "with a code"
         case PairResult.cable: return "over the USB cable"
+        case PairRequest.password: return "with the password"
         default: return nil
         }
     }
@@ -88,11 +91,18 @@ package final class HostIdentity: @unchecked Sendable {
     }
 
     /// A fresh TXT record for one Bonjour registration: `r` = a new tag, and `p` (HomeDoorTXT) when
-    /// the home door speaks TLS: "1" pairing required, "0" open. A plain door carries no `p`.
+    /// the home door speaks TLS: "1" pairing required, "0" open, with `w` (PasswordTXT) beside it. A
+    /// plain door carries neither.
     package func txtRecord(homeDoor p: String? = nil) -> NWTXTRecord? {
         guard let tag = RecognitionTag.make(recognitionKey: recognitionKey) else { return nil }
         var entries = [RecognitionTag.txtKey: tag]
-        if let p { entries[HomeDoorTXT.key] = p }
+        if let p {
+            entries[HomeDoorTXT.key] = p
+            // `w`: this TLS home door takes a password
+            // (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §4.6),
+            // whether or not one is set, so the record never says which Macs have one.
+            entries[PasswordTXT.key] = PasswordTXT.value
+        }
         return NWTXTRecord(entries)
     }
 }
@@ -123,6 +133,11 @@ package protocol IdentityStore: AnyObject {
     /// it damaged and lose its identity.
     func loadRequirePairing() throws -> Data?
     func saveRequirePairing(_ record: Data) throws
+    /// The unattended password's record (PasswordVerifierValue: K, signed by the Mac's key), its own
+    /// item beside the trust list for the same reason as Require pairing's. Nil when none was ever
+    /// saved; a read that fails throws (the caller then counts it as no password). `nil` deletes it.
+    func loadPasswordVerifier() throws -> Data?
+    func savePasswordVerifier(_ record: Data?) throws
     /// TEST ONLY: a directory where a test hook may leave the current pairing link and code (the
     /// file store's own, 0700); nil for every other store.
     var testDirectory: URL? { get }
@@ -164,6 +179,9 @@ package final class MemoryIdentityStore: IdentityStore {
     private var requirePairing: Data?
     package func loadRequirePairing() throws -> Data? { requirePairing }
     package func saveRequirePairing(_ record: Data) throws { requirePairing = record }
+    private var passwordVerifier: Data?
+    package func loadPasswordVerifier() throws -> Data? { passwordVerifier }
+    package func savePasswordVerifier(_ record: Data?) throws { passwordVerifier = record }
 
     static func randomBytes(_ n: Int) throws -> Data {
         var b = [UInt8](repeating: 0, count: n)
@@ -176,7 +194,8 @@ package final class MemoryIdentityStore: IdentityStore {
 /// identity and trust list in a directory of mode 0700, each file 0600, so a test can pair, restart
 /// the host and find the same Mac ID and pairings, without the login keychain.
 /// Files: `host-key` (the private key, X9.63), `recognition-key` (32 bytes), `paired.json`,
-/// `require-pairing` (RequirePairingValue's record; no file reads as on), and `.lock`, which one
+/// `require-pairing` (RequirePairingValue's record; no file reads as on), `password-verifier`
+/// (PasswordVerifierValue's record; no file is no password), and `.lock`, which one
 /// host holds for as long as it uses the directory: two hosts sharing it would each save their own
 /// list over the other's.
 package final class FileIdentityStore: IdentityStore {
@@ -260,6 +279,19 @@ package final class FileIdentityStore: IdentityStore {
         try Self.writePrivate(record, to: directory.appendingPathComponent("require-pairing"))
     }
 
+    package func loadPasswordVerifier() throws -> Data? {
+        try Self.read(directory.appendingPathComponent("password-verifier"))
+    }
+
+    package func savePasswordVerifier(_ record: Data?) throws {
+        let url = directory.appendingPathComponent("password-verifier")
+        guard let record else {
+            do { try FileManager.default.removeItem(at: url) } catch CocoaError.fileNoSuchFile {} catch { throw error }
+            return
+        }
+        try Self.writePrivate(record, to: url)
+    }
+
     /// Writes `data` with mode 0600 from its creation, replacing the file atomically. Also the
     /// app's -SillPairAfter hook, for the pairing link and code a test reads (never printed).
     package static func writePrivate(_ data: Data, to url: URL) throws {
@@ -319,6 +351,12 @@ struct TrustSnapshot: Sendable {
     var internetAccess = false
     /// The home door admits only paired keys (on a TLS home door; the plain one has no pairing).
     var requirePairing = true
+    /// A password can be judged now (PasswordAccess.takesProofs): the remote door takes `sill-pair/1`
+    /// (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §5.6).
+    var passwordOpen = false
+    /// The guests the one-time password let in (GuestPass), whose keys `paired` also names ("… (guest)"),
+    /// so admission needs nothing new: this says which of them are guests (§5.5).
+    var guests: Set<Data> = []
     /// Interface → network service name ("utun4" → "Tailscale"), for a session's route label.
     var serviceNames: [String: String] = [:]
 }

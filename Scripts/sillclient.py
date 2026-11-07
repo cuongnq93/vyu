@@ -121,6 +121,11 @@ The remote door (TLS 1.3, both keys pinned; PORT is the remote door's):
   --pair-url=URL     pair first with a sill://pair link (the QR path: the Mac is pinned to its k before
                      a byte is sent), save the Mac, then run the session
   --pair-code=CODE   pair first with the typed code (no pin: the proofs bind both keys), then the session
+  --pair-password=P  pair first with the Mac's unattended password (kind 19's second generation, v 2: no pin,
+                     the proofs bind both keys), then the session; at the home door or the remote door
+  --pair-one-time=P  pair first with the one-time password the Mac shows (folded: spaces and dashes dropped,
+                     upper case), as a guest for one session; the Mac is saved as for a pairing, so the
+                     session that follows is pinned
   --pin=FP|none      pin this base64url fingerprint instead of the saved one; none accepts any key
   --expect-tls-fail  the session must be refused (a TLS error, or closed before any message): exits 0
                      when it is, 1 when a session is served
@@ -137,11 +142,13 @@ Pairing at home (a TLS home door: SillHost --pairing, or the bare app; PORT is t
   --pair-cancel      the device's Cancel: kind 19 "cancel" on a new pairing connection, after --pair-ask's
                      "shown" pinned to the key the ask saw, or alone (any key, or --pin's); prints kind 20
                      (always closed). The window that ask opened closes, withdrawn, its asker not quiet
-  --pair-v=N         the kind 19's v (1 unless given): a host answers any other closed, with no try
-                     counted (the compatibility floor: a later method or proof comes with a later v)
+  --pair-v=N         the kind 19's v (1 unless given; 2 for --pair-password and --pair-one-time): a host
+                     answers one it does not know closed, with no try counted (the compatibility floor: a
+                     later method or proof comes with a later v)
   --expect-pair=R    the pairing's last kind 20 must be R: ok (a proof checked), cable, shown, openOnMac,
-                     locked, closed, code, busy, expired or stopped; prints EXPECT-PAIR ok or EXPECT-PAIR
-                     FAIL (exit 1). A match that is not a pairing ends the run with exit 0
+                     locked, closed, code, busy, expired, stopped, password (a wrong password), paused or
+                     off; prints EXPECT-PAIR ok or EXPECT-PAIR FAIL (exit 1). A match that is not a pairing
+                     ends the run with exit 0
 A pin mismatch exits 3 before sending a byte. Kinds 18 (verified with `openssl dgst -sha256 -verify`
 and against the Mac ID), 20 and 22 (its reason, then message, minimumVersion and reconnect when sent)
 are printed one line each; a session prints the order of the
@@ -179,8 +186,8 @@ INPUT = ("move", "tap", "key", "input")
 # What --gesture may send: TrackpadGesture's six names (Gesture.swift). Anything else goes with --raw28.
 GESTURES = ("swipeUp", "swipeDown", "swipeLeft", "swipeRight", "pinch", "spread")
 VALUED = ("host", "device", "big-payload", "flood", "identity", "pair-url", "pair-code", "pin", "hello", "hello-delay", "then-code",
-          "pair-hold", "expect-pair", "pair-v", "expect-menus", "ping", "dump")
-PAIR_RESULTS = ("ok", "cable", "shown", "openOnMac", "locked", "closed", "code", "busy", "expired", "stopped")
+          "pair-hold", "expect-pair", "pair-v", "expect-menus", "ping", "dump", "pair-password", "pair-one-time")
+PAIR_RESULTS = ("ok", "cable", "shown", "openOnMac", "locked", "closed", "code", "busy", "expired", "stopped", "password", "paused", "off")
 # Sends that read or press the host's menus: only against a host started with the fixture's pid.
 MENU_SENDS = ("fetch", "press", "raw25", "raw27")
 
@@ -408,6 +415,42 @@ def pair(url=None, code=None, pin=None):
     print(f"PAIR ok: {r.get('name')} ({r['macID']}), proof_M checked, pin saved")
     return True
 
+def pair_password(text, one_time):
+    """Kind 19's second generation (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §4):
+    a `password` or `oneTime` proof on a sill-pair/1 connection with no pin (the proofs bind both keys). Saves the
+    Mac on ok, a guest's too, so the session that follows is pinned."""
+    import unicodedata
+    key, cert, fp_dev = ensure_identity(identity_dir)
+    s, fp_mac = tls_connect("sill-pair/1", None)
+    if one_time:
+        secret = "".join(c for c in text if not c.isspace() and c not in "-\u2010\u2011\u2012\u2013\u2014\u2212").upper()
+        method, salt = "oneTime", b"sill-pair-v2 oneTime"
+    else:
+        secret = unicodedata.normalize("NFC", text)
+        method, salt = "password", b"sill-pair-v2 password"
+    t0 = time.time()
+    k = hashlib.pbkdf2_hmac("sha256", secret.encode(), salt + fp_mac, 600_000, 32)
+    print(f"  {method} key derived in {1000 * (time.time() - t0):.0f} ms")
+    proof = hmac.new(k, b"sill-pair-v2 device\x00" + fp_dev + fp_mac, hashlib.sha256).digest()
+    req = {"v": pair_v if pair_v_given else 2, "method": method, "proof": b64u(proof), "name": device, "model": "sillclient"}
+    s.sendall(msg(19, json.dumps(req).encode()))
+    try:
+        m = read_message(s, 15)
+    except (OSError, ssl.SSLError) as e:
+        print(f"PAIR FAIL: {e}"); return False
+    s.close()
+    if m is None or m[0] != 20: print(f"PAIR FAIL: no kind 20 ({m[0] if m else 'EOF'})"); return False
+    r = json.loads(m[1]); print(f"  pairResult: {json.dumps(r, sort_keys=True)}")
+    pair_results.append(r)
+    if not r.get("ok"): print(f"PAIR FAIL: {r.get('reason')}"); return False
+    want = hmac.new(k, b"sill-pair-v2 mac\x00" + fp_mac + fp_dev, hashlib.sha256).digest()
+    if not hmac.compare_digest(b64u_decode(r.get("proof", "")), want): print("PAIR FAIL: proof_M does not check"); return False
+    if r.get("macID") != macid(fp_mac): print("PAIR FAIL: macID is not the Mac's key"); return False
+    with open(os.path.join(identity_dir, "mac.json"), "w") as f:
+        json.dump({"fingerprint": b64u(fp_mac), "macID": r["macID"], "name": r.get("name"), "recognitionKey": r.get("recognitionKey")}, f)
+    print(f"PAIR ok: {r.get('name')} ({r['macID']}){' as a guest' if r.get('access') == 'guest' else ''}, proof_M checked, pin saved")
+    return True
+
 def ask(cable, pin=None):
     """The home door's "pair me" (kind 19 "ask"): returns (kind 20 as a dict or None, the Mac's key).
     A proof-less ok is taken only as the answer to an ask that said cable: true, with the macID of
@@ -549,20 +592,28 @@ try:
     pair_cancel = "--pair-cancel" in flags
     ask_cable = "--pair-ask=cable" in flags
     then_code = valued("then-code"); expect_pair = valued("expect-pair")
-    pair_v = number(valued("pair-v"), "--pair-v") if valued("pair-v") is not None else 1
+    pair_v_given = valued("pair-v") is not None
+    pair_v = number(valued("pair-v"), "--pair-v") if pair_v_given else 1
     pair_hold = number(valued("pair-hold"), "--pair-hold", float) if valued("pair-hold") else None
+    pair_password_text = valued("pair-password"); pair_one_time = valued("pair-one-time")
     tls = ("--tls" in flags or valued("pair-url") is not None or valued("pair-code") is not None or pair_ask or pair_cancel
-           or pair_hold is not None)
+           or pair_hold is not None or pair_password_text is not None or pair_one_time is not None)
     identity_dir = valued("identity")
     pair_url = valued("pair-url"); pair_code = valued("pair-code"); pin_arg = valued("pin")
     expect_tls_fail = "--expect-tls-fail" in flags
-    if tls and not identity_dir: raise ValueError("--tls, --pair-url, --pair-code, --pair-ask and --pair-hold need --identity=DIR")
-    if pair_url and pair_code: raise ValueError("--pair-url or --pair-code, not both")
+    if tls and not identity_dir:
+        raise ValueError("--tls, --pair-url, --pair-code, --pair-password, --pair-one-time, --pair-ask and --pair-hold need --identity=DIR")
+    if sum(x is not None for x in (pair_url, pair_code, pair_password_text, pair_one_time)) > 1:
+        raise ValueError("one of --pair-url, --pair-code, --pair-password and --pair-one-time, not two")
+    pair_by_password = pair_password_text is not None or pair_one_time is not None
+    if pair_by_password and (pair_ask or pair_cancel or then_code or pair_hold is not None):
+        raise ValueError("--pair-password and --pair-one-time run alone: not with --pair-ask, --pair-cancel, --then-code or --pair-hold")
     if then_code and not pair_ask: raise ValueError("--then-code needs --pair-ask")
     if then_code and (pair_url or pair_code): raise ValueError("--then-code, --pair-url or --pair-code after an ask, not two")
     if pair_ask and pair_code: raise ValueError("--pair-ask with --then-code=FILE (its code is read after the ask), not --pair-code")
     if expect_pair is not None and expect_pair not in PAIR_RESULTS: raise ValueError(f"--expect-pair: one of {', '.join(PAIR_RESULTS)}")
-    if expect_pair is not None and not (pair_ask or pair_url or pair_code or pair_cancel): raise ValueError("--expect-pair needs --pair-ask, --pair-url, --pair-code or --pair-cancel")
+    if expect_pair is not None and not (pair_ask or pair_url or pair_code or pair_cancel or pair_by_password):
+        raise ValueError("--expect-pair needs --pair-ask, --pair-url, --pair-code, --pair-password, --pair-one-time or --pair-cancel")
     if pair_cancel and (then_code or pair_url or pair_code): raise ValueError("--pair-cancel ends the pairing: not with --then-code, --pair-url or --pair-code")
     if pair_hold is not None and (pair_hold <= 0 or pair_ask or pair_url or pair_code): raise ValueError("--pair-hold=S (S > 0) runs alone")
     if pair_url: link = parse_link(pair_url)
@@ -666,6 +717,9 @@ if tls:
             sys.exit(1)
     elif pair_url or pair_code:
         if not pair() and expect_pair is None: sys.exit(1)
+    elif pair_by_password:
+        one_time = pair_one_time is not None
+        if not pair_password(pair_one_time if one_time else pair_password_text, one_time) and expect_pair is None: sys.exit(1)
     elif pair_cancel:
         cancel_ask(ask_pin)
     if expect_pair is not None:

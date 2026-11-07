@@ -23,6 +23,8 @@ enum TestHooks {
         "SILL_TEST_REQUIRE_PAIRING",
         // The device gate's (DeviceGate): a floor above "0" refuses devices.
         "SILL_TEST_MIN_DEVICE_VERSION", "SILL_TEST_GOODBYE",
+        // Password access's (PasswordAccess): a fixed one-time password, every pause's length, and a guest's grace.
+        "SILL_TEST_ONE_TIME", "SILL_TEST_PASSWORD_PAUSE", "SILL_TEST_GUEST_GRACE",
     ]
 
     /// One line for each such variable set on a host that does not honour them; nothing on a test

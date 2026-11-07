@@ -18,12 +18,16 @@ import StreamProtocol
 ///
 /// Secrets: the pairing code and the QR secret leave this type only through `onPairingOffer` (the
 /// app shows its window, the CLI prints). They are never in the status, a log line, kind 16 or 18,
-/// or a TXT record.
+/// or a TXT record. The passwords (`passwords`): the unattended one and its K never leave the store
+/// and PasswordAccess; the one-time password is in the status, as the menu shows it (it is how it is
+/// used, docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §5.7), and the
+/// CLI prints it with --one-time-password.
 ///
 /// TEST ONLY, on a test host (DoorPolicy.isTestHost): SILL_TEST_PAIRING_TTL=<s> shortens the
 /// window, SILL_TEST_NO_ROUTER=1 skips the router query, SILL_TEST_ASK_FROM_THIS_MAC=1 judges an
 /// ask from this Mac as one from another device, SILL_TEST_ASK_QUIET=<s> replaces the ask limits'
-/// 600 s, and the address list starts with 127.0.0.1.
+/// 600 s, the address list starts with 127.0.0.1, and SILL_TEST_PASSWORD_PAUSE, SILL_TEST_GUEST_GRACE and
+/// SILL_TEST_ONE_TIME go to PasswordAccess (its own doc).
 @MainActor
 package final class RemoteAccess {
     /// What the Mac shows to pair a device: the QR link, the typed code, until when, and why.
@@ -70,6 +74,14 @@ package final class RemoteAccess {
     package let keyPlace: String
     private let store: IdentityStore?
     private(set) var paired: [PairedDevice] = []
+    /// The unattended and one-time passwords, their gate and their guests
+    /// (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §5). Package: the
+    /// CLI sets its `printsOneTime`.
+    package let passwords: PasswordAccess
+    /// `setOneTimePassword` before `attach` (the app applies its switch with Require pairing, before the
+    /// coordinator exists): applied there, once a test host's fixed one-time password is known.
+    private var pendingOneTime: Bool?
+    private var attached = false
 
     private var window = PairingWindow()
     let trust = TrustBox()
@@ -181,6 +193,21 @@ package final class RemoteAccess {
         keyPlace = store is KeychainIdentityStore ? "in the keychain" : store.summary
         self.store = identity == nil ? nil : store
         self.paired = paired
+        // The test hooks wait for `attach`, where this host is known to be a test host or not.
+        passwords = PasswordAccess(clock: Self.monotonicNow)
+        if let identity {
+            // A read that fails counts as no password, never as one (§5.1).
+            let record: Data?
+            do { record = try store.loadPasswordVerifier() } catch {
+                print("Password: couldn’t read it \(keyPlace) (\(error)); no password is set.")
+                record = nil
+            }
+            passwords.load(record, identity: identity)
+        }
+        passwords.onChange = { [weak self] in
+            self?.publishTrust()
+            self?.publish()
+        }
     }
 
     /// Called by the coordinator's init, before the server starts: the TXT record (the tag, and
@@ -194,7 +221,18 @@ package final class RemoteAccess {
         if case .closed(let why) = server.homeMode { homeUnavailable = why }
         self.requirePairing = requirePairing
         askLimits = AskLimits(seconds: AskLimits.testSeconds(testHost: testHost, environment: ProcessInfo.processInfo.environment))
+        attached = true
         guard let identity else { publish(); return }
+        if testHost {
+            let env = ProcessInfo.processInfo.environment
+            let set: (String) -> String? = { env[$0].flatMap { $0.isEmpty ? nil : $0 } }
+            passwords.useTestHooks(pause: set("SILL_TEST_PASSWORD_PAUSE"), grace: set("SILL_TEST_GUEST_GRACE"),
+                                   oneTime: set("SILL_TEST_ONE_TIME"), identity: identity)
+        }
+        if let on = pendingOneTime {
+            pendingOneTime = nil
+            passwords.setOneTime(on: on, identity: identity)
+        }
         let tls = homeTLS, box = trust
         server.txtRecord = {
             identity.txtRecord(homeDoor: tls ? HomeDoorTXT.value(requirePairing: box.snapshot.requirePairing) : nil)
@@ -257,7 +295,8 @@ package final class RemoteAccess {
             if requirePairing {
                 // The snapshot already refuses unpaired keys at the next handshake; these are the
                 // ones admitted while it was off.
-                let pairedKeys = Set(paired.compactMap(\.fingerprintData))
+                // A guest is admitted as a paired key is (§5.5), so it stays.
+                let pairedKeys = Set(paired.compactMap(\.fingerprintData)).union(passwords.guests.guests.keys)
                 let unpaired: @Sendable (ClientRoute) -> Bool = {
                     !$0.isRemote && $0.encrypted && !($0.fingerprint.map { pairedKeys.contains($0) } ?? false)
                 }
@@ -317,6 +356,38 @@ package final class RemoteAccess {
             return "\(error)"
         }
     }
+
+    // MARK: Passwords (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §5)
+
+    /// Settings' Save of the unattended password (§5.7): nil when kept, else why not.
+    package func setUnattendedPassword(_ password: String) async -> String? {
+        guard let store, let identity else { return identityProblem ?? "no identity" }
+        return await passwords.setUnattended(password, macName: macName, store: store, identity: identity)
+    }
+
+    /// Settings' Remove: nil when done, else why not. Devices paired with it stay paired.
+    package func removeUnattendedPassword() -> String? {
+        guard let store else { return identityProblem ?? "no identity" }
+        return passwords.removeUnattended(store: store)
+    }
+
+    /// The one-time password's switch (HostSettings.oneTimePassword, the CLI's --one-time-password). On
+    /// draws a new one, so a switch left on gives a new one-time password each time Sill opens (§5.3).
+    /// Before `attach` it waits for it.
+    package func setOneTimePassword(_ on: Bool) {
+        guard let identity else { return }
+        guard attached else { pendingOneTime = on; return }
+        passwords.setOneTime(on: on, identity: identity)
+    }
+
+    /// New One-Time Password (the menu, Settings).
+    package func renewOneTimePassword() {
+        guard let identity else { return }
+        passwords.renewOneTime(identity: identity, why: "New One-Time Password")
+    }
+
+    /// Whether this key is a guest's: the one-time password let it in for one session (§5.5).
+    package func isGuest(_ fingerprint: Data) -> Bool { passwords.isGuest(fingerprint) }
 
     /// The address name setting ("home.example.net" or "home.example.net:17455"), checked by the
     /// address parser; anything it refuses counts as none.
@@ -490,7 +561,9 @@ package final class RemoteAccess {
     /// it lands (security scan finding 10, the review of PR #254).
     func stillServes(_ route: ClientRoute) -> Bool {
         let fp = route.fingerprint
-        let t = DoorPolicy.Trust(hasKey: fp != nil, paired: fp.map { key in paired.contains { $0.fingerprintData == key } } ?? false,
+        // A guest is served as a paired key is (§5.5).
+        let t = DoorPolicy.Trust(hasKey: fp != nil,
+                                 paired: fp.map { key in paired.contains { $0.fingerprintData == key } || passwords.isGuest(key) } ?? false,
                                  requirePairing: requirePairing, remoteAccess: remoteAccess, internetAccess: internetAccess)
         return DoorPolicy.stillServes(route.isRemote ? .remote : .home, encrypted: route.encrypted,
                                       wasPaired: route.pairedName != nil, origin: route.origin, t)
@@ -553,6 +626,7 @@ package final class RemoteAccess {
     /// remote door counts only for a window that door runs for.
     private func judge(_ attempt: Door.PairAttempt) -> PairResult {
         guard let identity else { return PairResult(ok: false, reason: PairResult.closed) }
+        if attempt.request.v == PairRequest.passwordVersion { return judgePassword(attempt, identity) }
         if attempt.request.method == PairRequest.ask {
             guard attempt.door == .home else { return PairResult(ok: false, reason: PairResult.closed) }
             return ask(attempt, identity)
@@ -608,6 +682,40 @@ package final class RemoteAccess {
                 windowClosed(.expired, reopen: true)
             }
             return PairResult(ok: false, reason: PairingWindow.closedReason(reason, stoppedByThisProof: wasOpen))
+        }
+    }
+
+    /// Kind 19's second generation (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md
+    /// §5.6): PasswordAccess decides; a right unattended password pairs the device for good here, as a code
+    /// does (method "password"), and a right one-time password lets it in as a guest, which the snapshot
+    /// then names. At either door: the remote door reads `sill-pair/1` for it only while a password can be
+    /// judged (DoorPolicy.Trust.passwordOpen).
+    private func judgePassword(_ a: Door.PairAttempt, _ identity: HostIdentity) -> PairResult {
+        switch passwords.judge(a.request, deviceFingerprint: a.deviceFingerprint, source: a.display, identity: identity, macName: macName) {
+        case .answer(let r):
+            return r
+        case .guest(let r):
+            // The snapshot names the guest before kind 20 ok goes out, so the session dial that follows
+            // is admitted.
+            publishTrust()
+            publish()
+            return r
+        case .paired(let r):
+            let name = SafeText.label(a.request.name)
+            var device = PairedDevice(fingerprint: Base64URL.encode(a.deviceFingerprint), name: name, model: PasswordAccess.model(a.request),
+                                      pairedAt: Date().timeIntervalSince1970, method: PairRequest.password)
+            // Re-pairing the same key replaces its record, keeping the iPhone or iPad it runs on.
+            device.cableDevice = paired.first { $0.fingerprint == device.fingerprint }?.cableDevice
+            // The snapshot is updated before kind 20 ok goes out, so the session dial that follows is admitted.
+            paired.removeAll { $0.fingerprint == device.fingerprint }
+            paired.append(device)
+            save()
+            publishTrust()
+            publish()
+            requestAnswered(by: a.deviceFingerprint)
+            // A window this very key's ask opened has no one to show its code to now (as over the cable).
+            closeWindowOpened(by: a.deviceFingerprint)
+            return r
         }
     }
 
@@ -792,7 +900,10 @@ package final class RemoteAccess {
 
     /// Seconds on a clock that never jumps and runs through sleep: the ask limits' and the ask
     /// lines' clock.
-    private func monotonic() -> Double {
+    private func monotonic() -> Double { Self.monotonicNow() }
+
+    /// The same clock, for PasswordAccess's gate and guests.
+    nonisolated static func monotonicNow() -> Double {
         Double(clock_gettime_nsec_np(CLOCK_MONOTONIC)) / 1_000_000_000
     }
 
@@ -954,6 +1065,11 @@ package final class RemoteAccess {
     private func publishTrust() {
         var map: [Data: String] = [:]
         for d in paired { if let fp = d.fingerprintData { map[fp] = d.displayName } }
+        // A guest is admitted as a paired key is, under its name and "(guest)" (§5.5); a key on the list
+        // keeps its paired name.
+        for (fp, name) in passwords.guests.names where map[fp] == nil { map[fp] = "\(name) (guest)" }
+        let passwordOpen = passwords.takesProofs
+        let guests = Set(passwords.guests.guests.keys)
         let open = window.isOpen, remoteOpen = remoteWindowOpen, on = remoteAccess, internet = internetAccess
         let required = requirePairing
         let names = reach?.serviceNames ?? [:]
@@ -961,6 +1077,8 @@ package final class RemoteAccess {
             $0.paired = map
             $0.pairingOpen = open
             $0.remotePairingOpen = remoteOpen
+            $0.passwordOpen = passwordOpen
+            $0.guests = guests
             $0.remoteAccess = on
             $0.internetAccess = internet
             $0.requirePairing = required
@@ -986,7 +1104,7 @@ package final class RemoteAccess {
                                   lanAddress: input.flatMap(AddressList.lanAddress), router: routerState,
                                   addressName: addressNameText, pairing: pairingState, paired: summaries,
                                   identityProblem: identityProblem, homeDoor: homeDoor, pairingRequest: pairingRequest,
-                                  olderDeviceAt: olderDeviceAt)
+                                  olderDeviceAt: olderDeviceAt, password: passwords.status)
         status.update { $0.remote = remote }
     }
 
