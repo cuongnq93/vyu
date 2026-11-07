@@ -1292,10 +1292,11 @@ package final class StreamCoordinator {
             // "Show your pairing code" (Pair This iPad…): only from a device near the Mac (the home
             // door, from loopback, this network or peer-to-peer Wi-Fi), once per 30 s per connection.
             // At a TLS home door only from an unpaired session (Require pairing off), which goes
-            // through the ask rule; a paired session's is ignored.
+            // through the ask rule; a paired session's is ignored, and so is a guest's, which is otherwise
+            // handled as a paired device's (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §5.5).
             let id = ObjectIdentifier(connection)
             guard let remote, case .home(let origin, let peer)? = routes[id], [.loopback, .lan, .direct].contains(origin) else { return }
-            if server.homeTLS, peer.map({ remote.isPaired($0.fingerprint) }) ?? true { return }
+            if server.homeTLS, peer.map({ remote.isPaired($0.fingerprint) || remote.isGuest($0.fingerprint) }) ?? true { return }
             let now = CFAbsoluteTimeGetCurrent()
             if let last = lastPairingWanted[id], now - last < 30 { return }
             lastPairingWanted[id] = now

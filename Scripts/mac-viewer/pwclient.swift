@@ -8,7 +8,7 @@
 // Build (Scripts/mac-viewer/loopback.sh does it): Sources/StreamProtocol/*.swift with their
 // `import StreamProtocol` lines dropped, and this file as main.swift, through swiftc.
 // Run:  pwclient PORT [SECONDS] [desktop|none] --identity=DIR [--pair-password=P | --pair-one-time=P]
-//                [--set=K=V[,K=V]@T]... [--device=NAME]
+//                [--set=K=V[,K=V]@T]... [--pairing-wanted@T]... [--device=NAME]
 //   --identity=DIR      this client's P-256 key (DIR/key) and the Mac it paired with (DIR/mac, the Mac's key's
 //                       fingerprint), 0600 in a 0700 folder, made on first use: pwclient's own files, not
 //                       sillclient.py's
@@ -24,6 +24,8 @@
 //   --set=K=V[,K=V]@T   a kind 17 T seconds into the session, tokens 1, 2, 3... in send order. Keys: maxFPS,
 //                       bitrate, captureScale, prioritizeSpeed, virtualDisplay, directWireless, sendAudio;
 //                       booleans take 1/0/true/false/on/off
+//   --pairing-wanted@T  a kind 21 ("show your pairing code", Pair This iPad…) T seconds into the session, as
+//                       sillclient.py's: a paired session's, and a guest's, is ignored by the Mac
 //   --device=NAME       the name kind 19 gives (pwclient when left out; the model is always pwclient)
 // Exit: 0 when the pairing asked for was ok and the session asked for ran; 1 when the pairing was refused or
 // failed, or the session was refused; 2 for a bad argument.
@@ -36,7 +38,7 @@ setvbuf(stdout, nil, _IOLBF, 0)
 func usage(_ why: String) -> Never {
     print("pwclient: \(why)")
     print("usage: pwclient PORT [SECONDS] [desktop|none] --identity=DIR [--pair-password=P | --pair-one-time=P] "
-          + "[--set=K=V[,K=V]@T]... [--device=NAME]")
+          + "[--set=K=V[,K=V]@T]... [--pairing-wanted@T]... [--device=NAME]")
     exit(2)
 }
 
@@ -47,6 +49,7 @@ var identityPath: String?
 var pairing: (method: String, text: String)?
 var device = "pwclient"
 var changes: [(at: Double, change: HostSettingsChange)] = []
+var wanted: [Double] = []
 
 /// "K=V[,K=V]@T" as a kind 17 (its token given later, in send order).
 func parseSet(_ value: String) -> (Double, HostSettingsChange) {
@@ -80,6 +83,11 @@ func parseSet(_ value: String) -> (Double, HostSettingsChange) {
 
 for argument in CommandLine.arguments.dropFirst() {
     guard argument.hasPrefix("--") else { positional.append(argument); continue }
+    if argument.hasPrefix("--pairing-wanted@") {
+        guard let t = Double(argument.dropFirst("--pairing-wanted@".count)), t >= 0 else { usage("\(argument): --pairing-wanted@T") }
+        wanted.append(t)
+        continue
+    }
     let parts = argument.dropFirst(2).split(separator: "=", maxSplits: 1).map(String.init)
     let value = parts.count == 2 ? parts[1] : nil
     switch (parts[0], value) {
@@ -108,6 +116,7 @@ default: usage("the source is desktop or none")
 }
 guard let identityPath else { usage("--identity=DIR is required") }
 changes.sort { $0.at < $1.at }
+wanted.sort()
 
 // MARK: This client's key, and the Mac it paired with
 
@@ -266,6 +275,7 @@ var kinds: [UInt8: Int] = [:]
 var nextPing = start
 var token = 0
 var pending = changes
+var pendingWanted = wanted
 while Date() < end {
     let now = Date()
     if now >= nextPing {
@@ -282,8 +292,15 @@ while Date() < end {
         print("  kind 17 at \(at()): \(String(decoding: (try? sorted.encode(change)) ?? Data(), as: UTF8.self))")
         continue
     }
+    if let first = pendingWanted.first, now.timeIntervalSince(start) >= first {
+        pendingWanted.removeFirst()
+        send(c, .pairingWanted, Data())
+        print("  kind 21 at \(at())")
+        continue
+    }
     var wake = min(end, nextPing)
     if let first = pending.first { wake = min(wake, start.addingTimeInterval(first.at)) }
+    if let first = pendingWanted.first { wake = min(wake, start.addingTimeInterval(first)) }
     guard let m = read(inbox, until: wake) else {
         if inbox.isClosed { break }
         continue

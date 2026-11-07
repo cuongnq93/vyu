@@ -29,7 +29,9 @@
 #   8. guest: the one-time password, typed in lower case with a dash: a guest session, nothing saved, ended by
 #      the Mac 6 s in with its words;
 #   9. guestsettings: a guest's settings change refused, its kind 18 with no addresses (the test client);
-#   10. oldhost: a host built from before password access answers a password `closed`: "Update Sill on …".
+#   10. oldhost: a host built from before password access answers a password `closed`: "Update Sill on …";
+#   11. otp: a third host, its one-time password not fixed, so it changes: when a guest uses it, after five wrong
+#       tries (the first of them the old one), and when a device already paired types it, which stays paired.
 # The password runs' test client is Scripts/mac-viewer/pwclient.swift, built here with StreamProtocol's sources:
 # sillclient.py's --pair-password and --pair-one-time need a Python with TLS 1.3, which this Mac's python3
 # (3.9.6, LibreSSL 2.8.3) is not. Nothing prints the password: the runs check it is in no log.
@@ -98,11 +100,12 @@ run_client() {
     wait "$pid" 2>/dev/null
     return 0
 }
-host=""; host2=""; host3=""; fixture=""
+host=""; host2=""; host3=""; host4=""; fixture=""
 cleanup() {
     if [ -n "$host" ]; then kill -TERM "$host" 2>/dev/null; wait "$host" 2>/dev/null; fi
     if [ -n "$host2" ]; then kill -TERM "$host2" 2>/dev/null; wait "$host2" 2>/dev/null; fi
     if [ -n "$host3" ]; then kill -TERM "$host3" 2>/dev/null; wait "$host3" 2>/dev/null; fi
+    if [ -n "$host4" ]; then kill -TERM "$host4" 2>/dev/null; wait "$host4" 2>/dev/null; fi
     if [ -n "$fixture" ]; then kill -TERM "$fixture" 2>/dev/null; wait "$fixture" 2>/dev/null; fi
     "$T/pasteboard" release "$hostboard" 2>/dev/null; "$T/pasteboard" release "$viewerboard" 2>/dev/null
     # The board of the runs without -SillViewerPasteboard, whose viewer takes its change count as it opens.
@@ -383,6 +386,93 @@ if ( cd "$oldsrc" && swift build --product SillHost > "$out/oldbuild.log" 2>&1 )
 else
     echo "FAIL: the old host did not build (see oldbuild.log)"; fail=1
 fi
+
+# 11. otp: the one-time password not fixed (spec §8.2, 3: "to see it change"), on a host of its own with both
+# passwords and no SILL_TEST_ONE_TIME. It prints each one-time password as Sill.app's menu shows it (K7M2‑X9PQ, a
+# non-breaking hyphen); the client types it folded, letters and digits alone, as a device folds it. No line here
+# names one.
+# RUN 11 BEGIN (this block and expect and absent run alone too, after `printf … > "$T/pw"`: the plan's Results)
+env "${test_env[@]}" SILL_TEST_NO_SCREEN=1 SILL_TEST_REMOTE_DIR="$T/host4" \
+    "$bin/SillHost" --synthetic --pairing --password-file "$T/pw" --one-time-password > "$out/host4.log" 2>&1 &
+host4=$!
+# The one-time passwords the host has printed, folded, one a line in order; and a wait for the Nth.
+one_times() { sed -nE 's/.*One-time password: (.*)$/\1/p' "$out/host4.log" | LC_ALL=C sed 's/[^A-Za-z0-9]//g'; }
+one_time() {   # N: the Nth, once printed (3 s at most), else nothing
+    local n
+    for _ in $(seq 1 30); do
+        n="$(one_times | sed -n "$1p")"; [ -n "$n" ] && { echo "$n"; return; }
+        sleep 0.1
+    done
+}
+differs() {    # new, old, what: a one-time password drawn again, never printed
+    if [ -n "$1" ] && [ "$1" != "$2" ]; then echo "ok: $3"; else echo "FAIL: $3 (none, or the same as before)"; fail=1; fi
+}
+port4=""
+for _ in $(seq 1 150); do
+    port4="$(lsof -nP -a -p "$host4" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { sub(/.*:/, "", $9); print $9; exit }' || true)"
+    [ -n "$port4" ] && [ -n "$(one_times)" ] && break
+    sleep 0.1
+done
+if [ -n "$port4" ] && [ -n "$(one_times)" ]; then
+    echo "one-time password host on 127.0.0.1:$port4"
+    otp1="$(one_time 1)"
+    # A guest with it, whose kind 21 ("show your pairing code") the Mac ignores, as a paired session's.
+    "$T/pwclient" "$port4" 3 none --identity="$T/otp-guest" --device=otpguest --pair-one-time="$otp1" --pairing-wanted@1 \
+        > "$out/otp-guest.out" 2>&1
+    expect "$out/otp-guest.out" 'PAIR ok: .* as a guest' "a guest with the one-time password the host printed"
+    expect "$out/host4.log" 'Guest: otpguest .*joined with the one-time password from .*; it changed\.' "the host's guest line"
+    expect "$out/otp-guest.out" 'kind 21 at ' "the guest asked for the pairing code"
+    absent "$out/host4.log" 'Pairing: .* asked to pair' "and the Mac ignored it, as a paired session's"
+    otp2="$(one_time 2)"
+    differs "$otp2" "$otp1" "a new one-time password once the guest used it"
+    # The old one again: wrong, the first of five. K for a new one-time password is derived about 0.1 s after it is
+    # drawn, and a try sooner is `busy`; a second is plenty.
+    sleep 1
+    "$T/pwclient" "$port4" 0 --identity="$T/otp-wrong" --pair-one-time="$otp1" > "$out/otp-old.out" 2>&1
+    expect "$out/otp-old.out" '"reason": ?"password".*"triesLeft": ?4' "the old one-time password refused: 4 tries left before it changes"
+    # Four more wrong ones, each after the gate's spacing (1, 2, 4, then 8 s after a wrong one): 2, 3, 5 and 9 s.
+    for i in 2 3 4 5; do
+        sleep $((i == 2 ? 2 : (i == 3 ? 3 : (i == 4 ? 5 : 9))))
+        "$T/pwclient" "$port4" 0 --identity="$T/otp-wrong" --pair-one-time='ZZZZ-2222' > "$out/otp-wrong$i.out" 2>&1
+        [ "$i" -lt 5 ] && expect "$out/otp-wrong$i.out" "\"reason\": ?\"password\".*\"triesLeft\": ?$((5 - i))" \
+            "wrong one-time password $i: $((5 - i)) left before it changes"
+    done
+    expect "$out/otp-wrong5.out" '"message": ?"Wrong one-time password\. .* shows a new one now\.".*"triesLeft": ?0' \
+        "the fifth: the Mac shows a new one"
+    expect "$out/host4.log" 'Guest: the one-time password changed \(5 wrong tries\)\.' "the host says why it changed"
+    otp3="$(one_time 3)"
+    differs "$otp3" "$otp2" "a new one-time password after five wrong tries"
+    # A device paired with the unattended password types the current one-time password: still paired, no guest.
+    "$T/pwclient" "$port4" 0 --identity="$T/otp-paired" --device=otppaired --pair-password='Tq7-vx2Lp9zWmK' > "$out/otp-pair.out" 2>&1
+    expect "$out/host4.log" 'Password: otppaired .*paired with the unattended password from ' "a device paired with the unattended password"
+    sleep 1
+    base4="$(wc -l < "$out/host4.log")"
+    "$T/pwclient" "$port4" 3 none --identity="$T/otp-paired" --device=otppaired --pair-one-time="$otp3" --set=bitrate=25000000@1 \
+        > "$out/otp-paired.out" 2>&1
+    expect "$out/otp-paired.out" 'PAIR ok: ' "the paired device typed the one-time password"
+    absent "$out/otp-paired.out" 'as a guest|"access"' "its answer a paired device's, not a guest's"
+    expect "$out/host4.log" 'Guest: otppaired .*typed the one-time password from .*; it is paired already, and the password changed\.' \
+        "the host keeps it paired"
+    tail -n +"$((base4 + 1))" "$out/host4.log" > "$out/host4.paired.log"
+    expect "$out/host4.paired.log" 'Settings from .*: bitrate' "its settings change taken, as a paired device's"
+    absent "$out/host4.paired.log" 'refused: a guest' "never refused as a guest's"
+    expect "$out/otp-paired.out" 'hostSettings at [0-9.]+ \(answering 1\): bitrate=25000000' "and answered with it"
+    absent "$out/host4.log" 'otppaired .*\(guest\)' "no guest record of it"
+    otp4="$(one_time 4)"
+    differs "$otp4" "$otp3" "a new one-time password once the paired device used it"
+    cat "$out/host4.log" "$out"/otp-*.out > "$out/otp-runs.txt" 2>/dev/null
+    absent "$out/otp-runs.txt" 'Tq7-vx2Lp9zWmK' "the unattended password in no line of run 11"
+    # Never printed, also on a failure: the check names no one-time password.
+    if grep -qF -e "${otp1:-.}" -e "${otp2:-.}" -e "${otp3:-.}" -e "${otp4:-.}" "$out/otp-runs.txt"; then
+        echo "FAIL: a one-time password as typed in a line of run 11"; fail=1
+    else
+        echo "ok: no one-time password as typed in any line of run 11"
+    fi
+else
+    echo "FAIL: the one-time password host gave no port or one-time password (see host4.log)"; fail=1
+fi
+kill -TERM "$host4" 2>/dev/null; wait "$host4" 2>/dev/null; host4=""
+# RUN 11 END
 
 if [ "$fail" = 0 ]; then echo "loopback: all passed"; else echo "loopback: FAILED"; fi
 exit "$fail"
