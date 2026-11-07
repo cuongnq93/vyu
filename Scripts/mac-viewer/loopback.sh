@@ -20,6 +20,19 @@
 #   3. self: the client dials its own host and is refused with "This is this Mac.";
 #   4. sheet: Quit while the code sheet shows ends the run;
 #   5. features: the saved Mac again, driven through the viewer's own code by the input script.
+# The password runs (docs/superpowers/plans/2026-11-06-password-access-and-connect-window.md, Task 9), against a
+# second host with an unattended password (in a 0600 file), the one-time password fixed, a short pause and grace,
+# and every guest cut off 6 s after it joins:
+#   6. pwpair: the unattended password pairs a new device for good, the Mac saved once, and a session follows;
+#   7. pwpause: four wrong passwords from the test client, spaced past the gate's 1, 2, 4 and 8 s, a fifth from
+#      the viewer pauses password pairing, and the right one within the pause gets the Mac's pause;
+#   8. guest: the one-time password, typed in lower case with a dash: a guest session, nothing saved, ended by
+#      the Mac 6 s in with its words;
+#   9. guestsettings: a guest's settings change refused, its kind 18 with no addresses (the test client);
+#   10. oldhost: a host built from before password access answers a password `closed`: "Update Sill on …".
+# The password runs' test client is Scripts/mac-viewer/pwclient.swift, built here with StreamProtocol's sources:
+# sillclient.py's --pair-password and --pair-one-time need a Python with TLS 1.3, which this Mac's python3
+# (3.9.6, LibreSSL 2.8.3) is not. Nothing prints the password: the runs check it is in no log.
 # Every run has a watchdog: a client still running long after its Quit is stopped, and fails.
 #   Scripts/mac-viewer/loopback.sh    exit 0 when every expectation holds; logs in .build/mac-viewer/loopback/
 set -uo pipefail
@@ -29,9 +42,19 @@ out="$root/.build/mac-viewer/loopback"
 T="$out/t"
 rm -rf "$out"; mkdir -p "$T"; chmod 700 "$T"
 cd "$root"
+# The password runs' test client: StreamProtocol's sources and pwclient.swift as one module, their
+# `import StreamProtocol` lines dropped (as Scripts/lock-check/build.sh builds frames.swift).
+build_pwclient() {
+    local src="$out/pwclient-src"
+    mkdir -p "$src"
+    for f in Sources/StreamProtocol/*.swift; do sed '/^import StreamProtocol$/d' "$f" > "$src/$(basename "$f")"; done
+    sed '/^import StreamProtocol$/d' Scripts/mac-viewer/pwclient.swift > "$src/main.swift"
+    swiftc "$src"/*.swift -o "$T/pwclient"
+}
 { swift build --product SillHost && swift build --product SillMenuBar \
     && swiftc -O Scripts/menufixture.swift -o "$T/menufixture" -framework AppKit \
-    && swiftc -O Scripts/mac-viewer/pasteboard.swift -o "$T/pasteboard" -framework AppKit; } > "$out/build.log" 2>&1 \
+    && swiftc -O Scripts/mac-viewer/pasteboard.swift -o "$T/pasteboard" -framework AppKit \
+    && build_pwclient; } > "$out/build.log" 2>&1 \
     || { echo "loopback: the build failed (see $out/build.log)" >&2; exit 1; }
 bin="$(swift build --show-bin-path)"
 printf '0 756 474\n' > "$T/path"
@@ -75,9 +98,11 @@ run_client() {
     wait "$pid" 2>/dev/null
     return 0
 }
-host=""; fixture=""
+host=""; host2=""; host3=""; fixture=""
 cleanup() {
     if [ -n "$host" ]; then kill -TERM "$host" 2>/dev/null; wait "$host" 2>/dev/null; fi
+    if [ -n "$host2" ]; then kill -TERM "$host2" 2>/dev/null; wait "$host2" 2>/dev/null; fi
+    if [ -n "$host3" ]; then kill -TERM "$host3" 2>/dev/null; wait "$host3" 2>/dev/null; fi
     if [ -n "$fixture" ]; then kill -TERM "$fixture" 2>/dev/null; wait "$fixture" 2>/dev/null; fi
     "$T/pasteboard" release "$hostboard" 2>/dev/null; "$T/pasteboard" release "$viewerboard" 2>/dev/null
     # The board of the runs without -SillViewerPasteboard, whose viewer takes its change count as it opens.
@@ -244,6 +269,120 @@ expect "$out/features.out" 'Viewer input script: asleep: in the foreground: fals
 expect "$out/features.out" 'Viewer input script: awake: in the foreground: true' "and didWake"
 expect "$out/features.out" 'Viewer: this Mac sleeps; nothing is held down on the other Mac\.' "the viewer let go as this Mac slept"
 count "$hf" 'Test input: key 0 up' 1 "the key held as this Mac slept came up"
+
+# The password runs (docs/superpowers/plans/2026-11-06-password-access-and-connect-window.md, Task 9): a second
+# host with an unattended password, the one-time password fixed, short pauses and grace, and a guest cut
+# off 6 s after it joins. The first host runs on, unchanged. A pause of 15 s, not the plan's 4: the viewer that
+# types the fifth wrong password quits 5 s after it starts, and the next one must still find the pause.
+# SILL_TEST_NO_SCREEN: no run here needs a real window.
+printf 'Tq7-vx2Lp9zWmK\n' > "$T/pw"; chmod 600 "$T/pw"
+env "${test_env[@]}" SILL_TEST_NO_SCREEN=1 SILL_TEST_REMOTE_DIR="$T/host2" SILL_TEST_ONE_TIME=K7M2X9PQ SILL_TEST_PASSWORD_PAUSE=15 \
+    SILL_TEST_GUEST_GRACE=5 SILL_TEST_DISCONNECT_GUEST_AFTER=6 SILL_TEST_ASK_FROM_THIS_MAC=1 \
+    "$bin/SillHost" --synthetic --pairing --password-file "$T/pw" --one-time-password > "$out/host2.log" 2>&1 &
+host2=$!
+port2=""
+for _ in $(seq 1 150); do
+    port2="$(lsof -nP -a -p "$host2" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { sub(/.*:/, "", $9); print $9; exit }' || true)"
+    [ -n "$port2" ] && grep -q "One-time password: " "$out/host2.log" && break
+    sleep 0.1
+done
+[ -n "$port2" ] || { echo "loopback: the password host gave no port (see $out/host2.log)" >&2; exit 1; }
+echo "password host on 127.0.0.1:$port2"
+# The client's saved Macs: Sill.savedMacs is one line of JSON, so its Macs are counted by their "macID" keys.
+saved_macs() { defaults read SillMenuBar Sill.savedMacs 2>/dev/null | grep -o '"macID"' | wc -l | tr -d ' '; }
+# -SillHomeDoor paired pins the one saved Mac when exactly one is saved (StreamClient.connectFromLaunchArgument),
+# and these runs dial a host none of them paired with: each starts with none saved, so the client asks, and
+# -SillHomePassword types the password where it would ask.
+forget_saved() { defaults delete SillMenuBar Sill.savedMacs > /dev/null 2>&1 || true; }
+
+# 6. pwpair: the unattended password pairs a new device for good, and a session follows.
+forget_saved
+saved_before="$(saved_macs)"
+run_client pwpair 30 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device2" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/pwpair.log" \
+    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port2" -SillHomeDoor paired -SillHomePassword 'Tq7-vx2Lp9zWmK' -SillQuitAfter 10
+expect "$out/pwpair.out" 'harness: typing the password instead of asking' "the client typed the password"
+expect "$out/host2.log" 'Password: .* paired with the unattended password from ' "the host paired it with the password"
+expect "$out/pwpair.out" 'Viewer: viewing ' "the session"
+absent "$out/host2.log" 'Tq7-vx2Lp9zWmK' "the password never in the host's log"
+absent "$out/pwpair.out" 'Tq7-vx2Lp9zWmK' "nor in the client's"
+saved_after="$(saved_macs)"
+same "$((saved_after - saved_before))" 1 "the Mac saved once"
+
+# 7. pwpause: four wrong passwords from the test client, a fifth from the viewer pauses, the right one waits.
+# Each try comes after the gate's spacing (1, 2, 4, then 8 s after a wrong one) and never meets `busy`: 2, 4 and
+# 6 s between the client's, 9 s before the viewer's.
+for i in 1 2 3 4; do
+    "$T/pwclient" "$port2" 2 none --identity="$T/wrong" --pair-password='wrong-Password-1' > "$out/wrong$i.out" 2>&1
+    expect "$out/wrong$i.out" "\"reason\": ?\"password\".*\"triesLeft\": ?$((5 - i))" "wrong password $i: $((5 - i)) left before a pause"
+    sleep $((i < 4 ? i * 2 : 9))
+done
+forget_saved
+run_client pwpause 20 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device3" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/pwpause.log" \
+    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port2" -SillHomeDoor paired -SillHomePassword 'wrong-Password-1' -SillQuitAfter 5
+expect "$out/host2.log" 'Password: 5 wrong passwords; password pairing paused for 15 seconds' "the fifth wrong one pauses"
+expect "$out/pwpause.out" 'pairing: failed: Too many wrong passwords\. Try again in 15 seconds\.' "the viewer says so in the Mac's words"
+run_client pwpaused 20 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device3" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/pwpaused.log" \
+    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port2" -SillHomeDoor paired -SillHomePassword 'Tq7-vx2Lp9zWmK' -SillQuitAfter 4
+expect "$out/pwpaused.out" 'pairing: failed: Too many wrong passwords\. Try again in [0-9]+ seconds?\.' "the right one within the pause, in the Mac's words"
+absent "$out/pwpaused.out" 'Viewer: viewing ' "and no session"
+count "$out/host2.log" 'paired with the unattended password' 1 "only run 6 paired with it"
+
+# 8. guest: the one-time password, typed in lower case with a dash: a guest session, nothing saved, cut off at 6 s.
+forget_saved
+saved_before="$(saved_macs)"
+run_client guest 30 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device4" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/guest.log" \
+    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port2" -SillHomeDoor paired -SillHomePassword 'k7m2-x9pq' -SillQuitAfter 12
+expect "$out/guest.out" 'harness: typing the password instead of asking' "the guest typed the one-time password"
+expect "$out/host2.log" 'Guest: .* joined with the one-time password from ' "the host let the guest in"
+expect "$out/guest.out" 'Viewer: viewing ' "the guest's session"
+expect "$out/host2.log" 'Guest: .* disconnected from this Mac\.' "Disconnect Guest (the test hook at 6 s)"
+expect "$out/guest.out" 'ended your guest session' "the guest heard the Mac's words"
+absent "$out/guest.out" 'Reconnecting to ' "and does not reconnect"
+saved_after="$(saved_macs)"
+same "$saved_after" "$saved_before" "a guest's Mac never saved"
+
+# 9. guestsettings: a guest's settings change is refused (a test client is enough: the host's rule).
+"$T/pwclient" "$port2" 4 desktop --identity="$T/guest2" --pair-one-time=K7M2X9PQ --set=bitrate=25000000@2 > "$out/guest2.out" 2>&1
+expect "$out/guest2.out" 'PAIR ok: .* as a guest' "a second guest"
+expect "$out/host2.log" 'Settings from .* refused: a guest' "a guest's settings change refused"
+expect "$out/guest2.out" 'hostSettings at [0-9.]+ \(answering 1\): bitrate=15000000' "and answered with the Mac's own bitrate"
+expect "$out/guest2.out" '"addresses": ?\[\]' "a guest's kind 18 has no addresses"
+expect "$out/guest2.out" '"remoteAccess": ?false' "nor Remote Access"
+kill -TERM "$host2" 2>/dev/null; wait "$host2" 2>/dev/null; host2=""
+# Neither password in any line of these runs (the host prints the one-time password only as K7M2‑X9PQ, with its
+# non-breaking hyphen: what --one-time-password is for).
+cat "$out/host2.log" "$out"/wrong*.out "$out"/pwpair.* "$out"/pwpause.* "$out"/pwpaused.* "$out"/guest.* "$out/guest2.out" \
+    > "$out/password-runs.txt" 2>/dev/null
+absent "$out/password-runs.txt" 'Tq7-vx2Lp9zWmK|wrong-Password-1' "the passwords typed in no line of runs 6 to 9"
+absent "$out/password-runs.txt" 'K7M2X9PQ|k7m2-x9pq' "nor the one-time password as typed"
+# A guest's reconnect within its grace (spec §8.2, 5) is no run here: a viewer dialled by -SillConnect has no
+# automatic reconnect for a guest (an address session has no row, and a guest's kind 18 no addresses), so
+# nothing would dial again through a relay. The host's half (a session within the grace admitted, one after
+# it refused) is the plan's Task 5 live run and Tests/checks/guest-pass; the device's is for two real Macs.
+
+# 10. oldhost: a Mac from before this plan answers a password `closed`: the client says to update it.
+oldsrc="$T/oldhost"; mkdir -p "$oldsrc"
+git archive 4796b20 | tar -x -C "$oldsrc"
+if ( cd "$oldsrc" && swift build --product SillHost > "$out/oldbuild.log" 2>&1 ); then
+    env "${test_env[@]}" SILL_TEST_NO_SCREEN=1 SILL_TEST_REMOTE_DIR="$T/host3" "$oldsrc/.build/debug/SillHost" --synthetic --pairing > "$out/host3.log" 2>&1 &
+    host3=$!; port3=""
+    for _ in $(seq 1 150); do
+        port3="$(lsof -nP -a -p "$host3" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { sub(/.*:/, "", $9); print $9; exit }' || true)"
+        [ -n "$port3" ] && break; sleep 0.1
+    done
+    if [ -n "$port3" ]; then
+        forget_saved
+        run_client oldhost 20 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device5" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/oldhost.log" \
+            -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port3" -SillHomeDoor paired -SillHomePassword 'Tq7-vx2Lp9zWmK' -SillQuitAfter 5
+        expect "$out/oldhost.out" 'pairing: failed: Update Sill on .* to use a password\.' "an older Mac: update it"
+        absent "$out/oldhost.out" 'Tq7-vx2Lp9zWmK' "the password in none of its lines"
+    else
+        echo "FAIL: the old host gave no port (see host3.log)"; fail=1
+    fi
+    kill -TERM "$host3" 2>/dev/null; wait "$host3" 2>/dev/null; host3=""
+else
+    echo "FAIL: the old host did not build (see oldbuild.log)"; fail=1
+fi
 
 if [ "$fail" = 0 ]; then echo "loopback: all passed"; else echo "loopback: FAILED"; fi
 exit "$fail"

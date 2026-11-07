@@ -8,6 +8,44 @@ Formerly winstream; the folder still carries the old name.
 
 ## Current step
 
+**Password access and the new Connect window (2026-11-06/07, branch `password-access` from main at 4796b20
+of the personal repository `cuongnq93/sill`, phase 1 of 3; for personal use, never sent to Saffsanity/sill).**
+The spec is docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md, the plan
+docs/superpowers/plans/2026-11-06-password-access-and-connect-window.md, whose Results have every count. A
+Mac can be reached with a password, as with TeamViewer: an **unattended password** its owner sets in
+Settings › Devices (12 characters or more, three of four kinds, not a common password, not the Mac's
+name), which pairs a device for good with nobody at the Mac, and a **one-time password** in Sill's menu
+(off by default), which lets one guest in for one session and changes when used. Sill.app's Connect
+window, as a client, is rebuilt in layout C with the system's own controls and takes either password. The
+iPhone and iPad (phase 2) and Android (phase 3) screens come later; the iOS app's interface is unchanged.
+- Wire, additive (the Compatibility floor's new bullet): kind 19 `v` 2 (`password`, `oneTime`, the label
+  `sill-pair-v2`); kind 20 `access` "guest" and the reasons `password`, `paused`, `off`; kind 22
+  `guestEnded`; the TXT key `w`; `MacInfo.form`.
+- The Mac: `PasswordAccess` and its pure rules (PasswordPolicy, OneTimePassword, PasswordGate, GuestPass,
+  PasswordVerifierValue, MacForm); K signed in the keychain item `password-verifier`, never the password;
+  wrong passwords spaced 1, 2, 4 and 8 s, the unattended password paused 1, 5, 15 and 60 minutes; a guest
+  in memory alone, gone 60 s after its last session, its kind 18 without addresses, its kind 17 refused,
+  Disconnect ‹guest› in the menu (goodbye `guestEnded`); Settings › Devices' Connect with a Password, the
+  password sheet, the menu's One-Time Password, Guests and Password Pairing Paused; the CLI's
+  `--password-file` and `--one-time-password`; the TEST ONLY SILL_TEST_ONE_TIME, SILL_TEST_PASSWORD_PAUSE,
+  SILL_TEST_GUEST_GRACE and SILL_TEST_DISCONNECT_GUEST_AFTER.
+- The client (iOSClient, shared): `PasswordCopy`, `pairPassword`, a guest's Mac in memory for 60 s,
+  `guestEnded` in GoodbyePolicy, `FoundMac.takesPassword`, `SavedMac.form`, the harness's
+  `-SillHomePassword`; Sill.app's ConnectRows and ConnectWindow.swift.
+- Verified: eight new pure checks, each with every mutant caught (`password-pairing`, `password-policy`,
+  `password-gate`, `guest-pass`, `password-verifier`, `mac-form`, `password-copy`, `connect-rows`), the
+  checks it touched again with theirs; `Tests/checks/run-all.sh` failing only `duo` and `stream-zoom`, as
+  before the branch; `swift build` with only the CaptureProbe warning; `Scripts/mac-viewer/ios-typecheck.sh`
+  with only its baseline's errors (no simulator platform here for the iOS build: CI builds it); each task's
+  live runs on loopback test hosts with a test client of StreamProtocol's own TLS (this Mac's Python has no
+  TLS 1.3), now `Scripts/mac-viewer/pwclient.swift`, against this host and one from before (`closed`); the
+  previews. `Scripts/mac-viewer/loopback.sh` has the five password runs (pwpair, pwpause, guest,
+  guestsettings, oldhost); the plan's Results say whether they have run.
+- **Untested, for the user** (the plan's Results; docs/DEVELOPMENT.md, "Testing with two Macs", 22 to 28):
+  pairing from Mac B with nobody at Mac A, A's screen locked too; the one-time password through Tailscale;
+  Disconnect ‹guest›; a guest's reconnect within its 60 s; VoiceOver on the Connect window and the sheet;
+  a renamed Mac; a Mac with a new key; the Connect window with three or four real Macs.
+
 **Release 0.6.0 (2026-11-02, PR #274 `integrate-0-6` from main at e4d3034, carrying #269 (the version),
 #270 (the tour once more) and #271 (a locked Mac); Noah's go after testing #274's builds: "Test passed,
 merge please. Do phases 1 through 3").** One version for both apps, as since 0.5.1: Sill for Mac 0.6.0
@@ -7155,7 +7193,12 @@ good.
   `RemoteIdentity.swift` (SPKI fingerprints, the Mac ID, the hand-built
   certificate, keys), `Pairing.swift` (`PairingCode`, `PairingProof`,
   `RecognitionTag`, `PairLink`, and `HomeDoorTXT`, the home door's TXT key
-  `p`), `AddressParser.swift`, `SafeText.swift`.
+  `p`; and password access, docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md
+  §4: `PasswordPairing`, kind 19's second generation, what was typed (`classify`, `fold`), K (PBKDF2,
+  600,000 rounds, salted with the Mac's key) and the label `sill-pair-v2`, and `PasswordTXT`, the key `w`;
+  Remote.swift's `PairRequest` methods `password` and `oneTime` at `v` 2, `PairResult`'s `access`
+  ("guest"), its reasons `password`, `paused` and `off` with `triesLeft` and `retryAfter`, `Goodbye`'s
+  `guestEnded`, and `MacInfo`'s `form`), `AddressParser.swift`, `SafeText.swift`.
   `Compatibility.swift` — `SillProtocol.current` (1), `SillVersion` (tags,
   bundles and the wire's versions, compared part by part) and `Hello` (kind 23,
   the device's first message); `Goodbye` (Remote.swift) carries `message`,
@@ -7407,6 +7450,23 @@ good.
   words and log lines; pure, checked with swiftc; the gate itself, which runs
   only above "0", is StreamServer's, with the TEST ONLY
   SILL_TEST_MIN_DEVICE_VERSION and SILL_TEST_GOODBYE).
+  Password access (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §5):
+  `PasswordAccess` (main actor, RemoteAccess's: the unattended password's K, signed and kept in the store's
+  `password-verifier` item, the one-time password in memory, kind 19's second generation judged, the
+  guests, the lines, never a password or K; the TEST ONLY SILL_TEST_ONE_TIME, SILL_TEST_PASSWORD_PAUSE and
+  SILL_TEST_GUEST_GRACE, and RemoteAccess's SILL_TEST_DISCONNECT_GUEST_AFTER), `PasswordPolicy` (the
+  unattended password's rules, the meter, `suggest`; pure, `Tests/checks/password-policy`) with
+  `CommonPasswords` (SecLists' top 1,000, made by Scripts/make-common-passwords.py, MIT),
+  `OneTimePassword` (eight characters of `PasswordPairing.oneTimeAlphabet`), `PasswordGate` (wrong
+  passwords spaced 1, 2, 4 and 8 s, the unattended password paused 60, 300, 900 and 3,600 s, the
+  one-time password drawn again; pure, `Tests/checks/password-gate`), `GuestPass` (a guest's sessions
+  and its 60 s; pure, `Tests/checks/guest-pass`), `PasswordVerifierValue` (K's record, signed by the
+  Mac's key: one that does not verify reads as no password, one of another Mac ID as "a new key";
+  `Tests/checks/password-verifier`) and
+  `MacForm` (the kind of Mac kind 18's `form` says; `Tests/checks/mac-form`). A guest is in the trust
+  snapshot as a paired key (`TrustSnapshot.guests` says which), gets a kind 18 with no addresses and
+  `remoteAccess` false, and has its kind 17 refused ("Settings from ‹device› refused: a guest");
+  `RemoteAccess.disconnectGuest` closes its sessions with goodbye `guestEnded`.
   The Mac's menus (docs/menu-bar-plan.md): `MenuFormat` (a shortcut as the
   Mac draws it, "⇧⌘S", "fn ⌃F"; an item and a top-level menu as sent; pure),
   `MenuPolicy` (`MenuPath`, the ids; `MenuCache`, a menu's read kept 1 s,
@@ -7485,7 +7545,9 @@ good.
 - `Sources/SillHostCLI/main.swift` — the CLI: flags, `dispatchMain` vs
   `NSApplication.run`, the Terminal permission hint; `--pairing` (the home
   door's TLS with pairing required, a throwaway identity, the code and link
-  on its own stdout), `--print-cable` and `--no-clipboard`.
+  on its own stdout), `--print-cable` and `--no-clipboard`; `--password-file PATH` (the unattended
+  password from a 0600 file, its rules checked, K for this run) and `--one-time-password` (on, printed
+  at start and at every change), with `--pairing` or `--remote`.
 - `Sources/SillMenuBar/` — the app: `main.swift` (AppKit lifecycle, accessory
   policy), `AppDelegate` (launch order, Quit, the modal-loop rule), `AppModel`
   (owns the coordinator, presentation, App Nap guard, onboarding), `AppIdentity`
@@ -7501,7 +7563,11 @@ good.
   `LogWindow`, `MainMenu` (key
   equivalents), `DebugHooks`, `AppLog` (its print shadow), `DevicesPane`
   (Settings › Devices: Require pairing, Show the pairing window to screen
-  sharing, the paired devices, Remove and rename), `RemoteAccessPane`
+  sharing, the paired devices, Remove and rename), `PasswordAccessSection`
+  (its Connect with a Password group: the unattended password's row, Allow a
+  one-time password, the one-time password with Copy and New) and
+  `PasswordSheet` (Set an Unattended Password: the two fields, the meter, the
+  rules, Suggest Strong Password), `RemoteAccessPane`
   (Settings › Remote Access), `PairDeviceWindow` (the QR code and the typed
   code; the window a device's ask opens, and the cable notice),
   `PairingWindowSharing` (whether screen sharing shows that window: hidden
@@ -7713,6 +7779,14 @@ good.
   `--status`, `--etag`, `--draft`, `--prerelease`, `--html-url`, `--body`,
   `--big`, `--slow`, `--reset`, `--redirect`, `--set-cookie`,
   `--all-headers`; `GET /__control?key=value` changes them while it runs).
+  `sillclient.py --pair-password=P` and `--pair-one-time=P` pair with a password (they need a Python
+  with TLS 1.3); `Scripts/mac-viewer/pwclient.swift` (TEST ONLY) does the same with StreamProtocol's own
+  TLS, built by Scripts/mac-viewer/loopback.sh, where Apple's python3 (LibreSSL) has none.
+  `Scripts/make-common-passwords.py` makes Sources/SillHost/CommonPasswords.swift from SecLists' list.
+- `Sources/SillClient/` — Sill.app as a client (docs/DEVELOPMENT.md, "Sill.app as a client"): `Mac/`
+  its windows, among them `ConnectRows.swift` (the Connect window's two groups and each row; pure,
+  `Tests/checks/connect-rows`) and `ConnectWindow.swift` (layout C: `ConnectListView`, `AddMacSheet`,
+  `ConnectView`), and `Shared/`, symlinks to the iOS client's files it compiles.
 - `site/` — the website, for GitHub Pages at the domain in `site/CNAME`:
   `index.html`, `download.html` (links the newest GitHub Release's `Sill.dmg`
   and `Sill.dmg.sha256`; never edited per release), `privacy.html` (the policy
@@ -7915,8 +7989,12 @@ good.
   pbxproj A601/F601), `AddMacCard` (the card, the fields, `EscapeKey`; the
   home card for a row), `CodeScanner` (VisionKit),
   `PairingOverlay` (Pair This iPad…), `GoodbyePolicy` (the words and the
-  reconnect after a session ends, a Mac's notice included; pure, checked with
-  swiftc). The Mac's menus (docs/menu-bar-plan.md §7): `MacMenuState` (one
+  reconnect after a session ends, a Mac's notice included, `guestEnded`; pure, checked with
+  swiftc), `PasswordCopy` (every word of password pairing on a device and which a refused password
+  gets; pure, `Tests/checks/password-copy`; pbxproj AC70/FC70; shared with Sill.app's client by a
+  symlink in Sources/SillClient/Shared; StreamClient's `pairPassword(_:row:)` and
+  `pairPassword(_:address:)`, and a guest's Mac in memory alone, `guestMac`, forgotten 60 s after its last
+  session). The Mac's menus (docs/menu-bar-plan.md §7): `MacMenuState` (one
   connection's view: the top level, the menus asked for and the choices sent,
   each opened menu's completion settled exactly once, the rows and sections;
   pure, `Tests/checks/menu-state`), `MacMenuElements` (the one builder of
@@ -8099,13 +8177,14 @@ good.
   packetizer and tone with the device's decoder, in memory; AudioToolbox only),
   `audio-packetizer`, `audio-playout` (iOSClient's AudioPlayout on a simulated
   clock), `away-copy`, `away-quality`, `away-wire`, `cable-link`, `capture-scale`, `catalog-look`, `clientlink`,
-  `clipboard`, `compatibility`,
+  `clipboard`, `compatibility`, `connect-rows` (Sill.app client's ConnectRows: the Connect window's two
+  groups and what each row shows),
   `connection-list`, `device-gate`, `display-wake`, `dmg-layout` (Scripts/dmg-layout's `.DS_Store` and alias
   writer, against Finder's own layout of the file, make-dmg.sh's layout
   arguments and the SVG's size and edge), `door-policy`, `duo` (DuoPosture;
   `tour` and `phone-portrait` take the Duo's real sizes too), `encoder-mailbox`,
   `encoder-slowstate`, `fence`, `firewall` (FirewallRule), `gesture-chords`, `gestures`, `goodbye`,
-  `hardware-keyboard` (iOSClient's HardwareKeyboardPolicy),
+  `guest-pass` (the host's GuestPass), `hardware-keyboard` (iOSClient's HardwareKeyboardPolicy),
   `encoder-slowstate`, `fence`, `gesture-chords`, `gestures`, `goodbye`,
   `hardware-keyboard` (iOSClient's HardwareKeyboardPolicy and PointerScroll),
   `home-device`, `home-model`, `home-records`, `home-txt`, `installed-apps`
@@ -8116,9 +8195,13 @@ good.
   HID state table and of a Mac from before), `keychain`, `keyframe-recovery` (iOSClient's
   KeyframeRecovery, against a model of the event history), `ledger`, `link-judge`,
   `lock-policy` (the host's LockPolicy and StreamProtocol's LockedMac, with a copy of
-  the coordinator's glue), `menu-state` (iOSClient's MacMenuState), `menus` (the host's MenuFormat and
+  the coordinator's glue), `mac-form` (the host's MacForm), `menu-state` (iOSClient's MacMenuState), `menus` (the host's MenuFormat and
   MenuPolicy, and MacMenu.swift's JSON), `message-reader`, `origin`,
-  `pairing-address`, `pairing-sharing` (Sill.app's `PairingWindowSharing`),
+  `pairing-address`, `pairing-sharing` (Sill.app's `PairingWindowSharing`), `password-copy` (iOSClient's
+  PasswordCopy), `password-gate` (the host's PasswordGate), `password-pairing` (StreamProtocol's
+  PasswordPairing, kind 19's second generation, with vectors from Python), `password-policy` (the host's
+  PasswordPolicy with CommonPasswords, and OneTimePassword), `password-verifier` (the host's
+  PasswordVerifierValue),
   `phone-portrait`, `pointer-control`, `pointer-presence`,
   `pointer-watch`, `policy` (with its `home.swift`), `protocol`,
   `remote-rules` (with its `home.swift`), `settings-window` (Sill.app's
@@ -8187,6 +8270,8 @@ swift run -c release SillHost --remote      # the remote door for this run on an
 swift run -c release SillHost --remote --internet   # also admit paired devices from outside this Mac's networks and VPNs
 swift run -c release SillHost --print-reachability  # the addresses a device would get away from home, then exit
 swift run -c release SillHost --pairing     # the home door speaks TLS, pairing required, a throwaway identity; the code and link print here (with --remote, one pairing for both doors)
+swift run -c release SillHost --pairing --password-file $T/pw --one-time-password   # also an unattended password from a 0600 file, and a one-time password printed at start and at every change ("One-time password: K7M2‑X9PQ")
+$T/pwclient PORT 4 desktop --identity=$T/g --pair-one-time=K7M2X9PQ --set=bitrate=25000000@2   # TEST ONLY: a guest by the one-time password, its session and a refused kind 17 (Scripts/mac-viewer/pwclient.swift: sillclient.py's --pair-password and --pair-one-time need a Python with TLS 1.3)
 swift run -c release SillHost --print-cable # what the cable rule reads on each interface, and whether the console is unlocked; read-only, then exit
 swift run -c release SillHost --menu-selftest=TextEdit   # the menus a device would be sent for that app (a pid, or the start of its name), read once; read-only
 python3 Scripts/sillclient.py PORT 5 none --pair-ask --then-code=$T/code --identity=$T/a   # a device's ask at a TLS home door, then the code the host printed (saved in $T/code)
@@ -8412,6 +8497,31 @@ r=<16 base64url characters> p=0`, on lo0 alone (on every interface the
 simulator dials this Mac's other addresses first, which a loopback host never
 answers); the bare `SillMenuBar --synthetic -requirePairing NO`, under a name
 of its own and with `-SillLogFile`, is an open door.
+Password access, headless (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md;
+docs/DEVELOPMENT.md, "Connecting with a password"): `SillHost --synthetic --pairing` (or `--remote`) with
+`--password-file PATH` (the unattended password, the first line of a file only you can read; its rules
+checked, exit 2 otherwise; K kept for the run, in SILL_TEST_REMOTE_DIR when it is set) and
+`--one-time-password`. TEST ONLY, honoured only by a test host (TestHooks, one "ignored" line anywhere
+else): `SILL_TEST_ONE_TIME=K7M2X9PQ` fixes the one-time password (it never changes), `SILL_TEST_PASSWORD_PAUSE=<s>`
+makes every pause that long, `SILL_TEST_GUEST_GRACE=<s>` a guest's grace, `SILL_TEST_DISCONNECT_GUEST_AFTER=<s>`
+disconnects each guest s seconds after it joins (goodbye `guestEnded`). Its lines: "Password: ‹device›
+paired with the unattended password from ‹source›.", "Password: a wrong password from ‹source›; ‹n› tries
+left before a pause.", "Password: 5 wrong passwords; password pairing paused for ‹duration›.", "Guest:
+‹device› joined with the one-time password from ‹source›; it changed.", "Guest: ‹device› disconnected
+from this Mac.", "Settings from ‹device› refused: a guest"; never a password or K. A test client:
+`sillclient.py --identity=DIR --pair-password=P` (or `--pair-one-time=P`), then its session, where Python's
+`ssl` has TLS 1.3; on this Mac (python3 3.9.6, LibreSSL 2.8.3) `Scripts/mac-viewer/pwclient.swift` with the
+same flags (`--set=K=V@T`, `--device=NAME`), built from StreamProtocol's sources as loopback.sh builds it,
+printing kind 20 sorted, each kind 16, kind 18's signed info and kind 22. The bare app takes `-SillSetAfter
+'<s> oneTimePassword=1'` and `-SillPasswordAfter '<s> PASSWORD|remove'`, and its `-SillRenderPreviews` adds
+Settings › Devices' password states, the password sheet's and the menu's `onetime`, `guest` and `paused`
+samples. The client (Sill.app's bare binary, the iOS harness) takes `-SillHomePassword <text>`: it types that
+password where it would ask ("harness: typing the password instead of asking"; a refusal prints "pairing:
+failed: ‹words›", a guest's end "guest: no session with ‹Mac› for 60 s; forgotten"); with `-SillConnect` and
+`-SillHomeDoor paired`, only while no Mac or two are saved (one saved is dialled pinned).
+`Scripts/mac-viewer/loopback.sh`'s runs 6 to 10 do all of it, oldhost against a host from `git archive
+4796b20`. The unattended password's K is the keychain item of service `me.saffer.sill.remote`, account
+`password-verifier`; deleting it removes the password.
 The Mac's menus, headless: `swiftc -O Scripts/menufixture.swift -o
 $T/menufixture -framework AppKit`, then `$T/menufixture serve $T/fixture.log
 60` (it exits by itself, 120 s at most, and can never take the front) and a
@@ -8764,6 +8874,23 @@ device keeps working with Macs from the first public build on, or each says why
   their meanings (`PairResult.knownReasons`: a later reason comes with its `message`, which 1.0
   devices show as it is); an ok without a proof only as `method` "cable", to an ask that claimed
   the cable; and pairing is never refused for the device's age.
+- Pairing with a password, once a public build ships it (docs/superpowers/specs/2026-11-06-password-access-
+  and-connect-window-design.md §4, branch `password-access`): kind 19 at `v` 2 with the methods `password`
+  (the Mac's unattended password: paired for good) and `oneTime` (the one-time password: a guest), at both
+  doors, any other method at `v` 2 answered `closed`; K = PBKDF2-HMAC-SHA256 of what was typed (NFC; the
+  one-time password folded: no spaces or dashes, upper case) with the salt "sill-pair-v2 password" or
+  "sill-pair-v2 oneTime" and the Mac's key's fingerprint, 600,000 rounds, 32 bytes, and the proofs the
+  code's under the label `sill-pair-v2` (`PasswordPairing`, `PairingProof.generation(forMethod:)`), so the
+  first generation's bytes never change; kind 20's reasons `password` (with `triesLeft`), `paused` (with
+  `retryAfter`) and `off`, each always with its `message`, beside the first generation's (`busy` too, with
+  `retryAfter`, too soon after a wrong one), and `PairResult.knownReasons` left as it is; an ok's `access`
+  "guest" for the one-time password (with the recognition key, which a device keeps in memory with the
+  guest alone); kind 22's reason `guestEnded`, with its `message` and `reconnect` false; the TXT key `w`
+  ("1": this home door takes kind 19's second generation, on every TLS home door of a Sill that has it,
+  a password set or not; no `w`, an older Sill); and `MacInfo.form`, optional, inside the signed info, one
+  of `laptop`, `mini`, `imac`, `studio`, `pro` and `desktop` (any other read as `desktop`). A host from
+  before answers `v` 2 `closed` without counting a try, and a device says "Update Sill on ‹Mac› to use a
+  password."; a device from before never sends `v` 2 and reads none of `w`, `access` and `form`.
 - Additive only (HostSettings.swift's rules): new fields optional, never renamed or retyped; kind
   numbers never reused; no new case in an enum an older peer decodes. `StreamSource` keeps its
   three cases (a new source goes in an optional field, with `active` still one of the three). A new

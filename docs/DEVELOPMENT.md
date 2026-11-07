@@ -87,8 +87,9 @@ streaming; it holds the
 virtual display, frame rate, quality and resolution controls, Direct Wireless
 Connection, Remote Access… and Pair iPhone or iPad… (see Pairing at home and
 Remote access below), Launch at Login, Permissions, Show Log… and Settings…
-(⌘,). Settings › Devices lists the paired devices, with Require pairing and
-Show the pairing window to screen sharing.
+(⌘,). Settings › Devices lists the paired devices, with Require pairing,
+Show the pairing window to screen sharing and Connect with a Password (the
+unattended and the one-time password: Connecting with a password, below).
 Changes apply at once; a change to a streaming setting restarts the current
 stream for a moment. Opening Sill.app while it runs (Finder,
 Spotlight) shows Settings, which is also where Quit Sill is when the menu bar
@@ -163,6 +164,8 @@ swift run -c release SillHost --remote               # the remote door for this 
 swift run -c release SillHost --remote --internet    # also admit paired devices from the internet
 swift run -c release SillHost --print-reachability   # the addresses a device would get away from home, then exit
 swift run -c release SillHost --pairing              # the home door speaks TLS with pairing required, as Sill.app's does
+swift run -c release SillHost --pairing --password-file ~/pw   # also an unattended password, from a file only you can read (chmod 600)
+swift run -c release SillHost --pairing --one-time-password    # also a one-time password, printed at start and at every change
 swift run -c release SillHost --print-cable          # what the USB cable rule reads on this Mac, then exit
 swift run -c release SillHost --encoder-selftest     # is the hardware encoder alive? 5 s, then it exits
 swift run -c release SillHost --virtual-display-selftest   # create and destroy one display, report what sees it ([Hz] [WxH] after it)
@@ -1462,6 +1465,102 @@ paired for Remote Access connects at home with no further step.
   switching between the download and a build of your own also changes the
   Mac's key.
 
+## Connecting with a password
+
+A Mac can also be reached with a password, as with TeamViewer
+(docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md):
+an **unattended password** of your own, which pairs a device for good with
+nobody at the Mac, and a **one-time password**, which lets one guest in for
+one session. Both go in Settings › Devices, in the Connect with a Password
+group, and in this phase Sill.app's Connect window is the only device that
+types them (its Password tab, below); the iPhone, iPad and Android screens
+come later.
+
+- **The unattended password:** Set Password… opens a sheet with Password and
+  Confirm Password, a Weak, Fair or Strong meter and four rules: 12 or more
+  characters; three of lowercase, uppercase, number and symbol; not a common
+  password (SecLists' top 1,000, also with digits and symbols trimmed from its
+  ends), no "password", "sill" or word of 4 letters or more from the Mac's
+  name in it, and no character more than four times in a row; the two fields
+  match. A password shaped like a one-time password is refused too ("Too much
+  like a one-time password"). Save is there once every rule holds, Fair (under
+  80 bits) or Strong; Suggest Strong Password fills
+  both fields with four groups of four letters and digits and shows it, with
+  Copy, to write down. The Mac keeps no password: it keeps K, the password's
+  PBKDF2 (600,000 rounds, salted with the Mac's key), signed by the Mac's key,
+  in the keychain item of service `me.saffer.sill.remote`, account
+  `password-verifier` (in the data-protection keychain in the Sill for Mac you
+  download, in the login keychain in a build of your own without the
+  provisioning profile). A device that types it pairs as with the code, and
+  Settings › Devices lists it "with the password"; Change… replaces it, Remove
+  deletes it, and the devices paired with it stay paired. A Mac with a new key
+  (its identity made again) reads "Set it again: this Mac has a new key." Use
+  a password you use nowhere else: whoever sits between a device and a Mac at
+  its first pairing to an address can try guesses offline.
+- **The one-time password:** off until you turn on Allow a one-time password.
+  It is eight characters with no 0, 1, I, L or O, shown in Settings and in the
+  status menu (One-Time Password, Copy One-Time Password, New One-Time
+  Password), and kept in memory alone: it changes when a guest uses it, after
+  five wrong tries, when Sill opens, with New, and when the switch comes on
+  again. A device types it with or without its dash and in either case.
+- **A guest** gets one session and nothing more. Neither end saves it: the Mac
+  forgets it 60 seconds after its last session ends (a session again within
+  them keeps it), and so does the device. The status menu lists each guest
+  ("‹name› · connected ‹n› min") with Disconnect ‹name›, which ends its
+  sessions at once with "‹Mac› ended your guest session." and no reconnect.
+  A guest's kind 18 has no addresses and says Remote Access is off, so it
+  learns no way in from afar, and the Mac refuses its Settings changes
+  ("Settings from ‹device› refused: a guest" in Sill.log; its panel says the
+  Mac kept its setting); otherwise it views and controls as a paired device
+  does. Turning the switch off leaves guests in; Quit ends them all. A device
+  already paired that types the one-time password stays paired, and is no
+  guest.
+- **Guessing over the network:** after a wrong password the next try, from any
+  device, is taken 1, 2, 4, then 8 seconds later ("‹Mac› is checking another
+  password. Try again in a moment." sooner, counting nothing). The unattended
+  password's fifth wrong one in a row pauses password pairing for 1 minute,
+  then 5, 15 and 60 minutes at each next pause; meanwhile every try, the right
+  one too, gets "Too many wrong passwords. Try again in ‹duration›.", and the
+  status menu shows Password Pairing Paused, dimmed. A right password ends the
+  streak, and 24 hours with no wrong one bring the pauses back to the first.
+  The one-time password's fifth wrong one draws a new one instead ("Wrong
+  one-time password. ‹Mac› shows a new one now."). All of it is in memory.
+- **Where it is taken:** the home door (TLS, Require pairing on or off) always,
+  and the remote door while an unattended password is set or the one-time
+  password is on, so a password works through Tailscale too. A Mac whose Sill
+  takes a password says so in its Bonjour record (`w=1`, whether one is set or
+  not); an older Sill answers a password `closed`, and the device says "Update
+  Sill on ‹Mac› to use a password."
+- **Sill.log** says who paired or joined, from where, every wrong try, each
+  pause, and each guest leaving, ending or disconnected
+  ("Password: iPad (iPad14,1) paired with the unattended password from
+  10.128.0.34.", "Guest: … joined with the one-time password from …; it
+  changed."), never a password or K.
+- **To start over:** Remove in the group, or delete that keychain item (Sill
+  quit first): the Mac then has no unattended password.
+
+The command-line host takes both, with `--pairing` or `--remote`:
+`--password-file PATH` reads the unattended password from the first line of a
+file only you can read (`chmod 600`), checks it against the rules and keeps K
+for the run; `--one-time-password` turns the one-time password on and prints
+it ("One-time password: K7M2‑X9PQ") at start and at every change. TEST ONLY,
+on a test host (anywhere else one "ignored" line each):
+`SILL_TEST_ONE_TIME=K7M2X9PQ` fixes the one-time password (it never changes),
+`SILL_TEST_PASSWORD_PAUSE=<s>` makes every pause that long,
+`SILL_TEST_GUEST_GRACE=<s>` a guest's grace, and
+`SILL_TEST_DISCONNECT_GUEST_AFTER=<s>` disconnects each guest s seconds after
+it joins. The bare app takes `-SillSetAfter '<s> oneTimePassword=1'` and
+`-SillPasswordAfter '<s> PASSWORD|remove'`, and its `-SillRenderPreviews` adds
+the group's states (`pane-devices-password-*`, `-onetime-on`, `-pairing-off`),
+the sheet's (`password-sheet-*`) and the menu's (`onetime`, `guest`, `paused`).
+`Scripts/sillclient.py --pair-password=P` and `--pair-one-time=P` pair a test
+client with either password, then run its session; they need a Python whose
+`ssl` has TLS 1.3 (`ssl.HAS_TLSv1_3`), which Apple's python3 (3.9.6, LibreSSL
+2.8.3) has not. There, `Scripts/mac-viewer/pwclient.swift` does the same with
+StreamProtocol's own TLS (Scripts/mac-viewer/loopback.sh builds it; its header
+says how): `pwclient PORT 4 desktop --identity=DIR --pair-one-time=K7M2X9PQ
+--set=bitrate=25000000@2`.
+
 ## Remote access (away from home)
 
 Sill reaches your Mac from anywhere through a VPN you already run, or through a
@@ -1582,12 +1681,20 @@ Sill.app also views and controls another Mac running Sill (Sill.app 0.4.0 or lat
 time (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md). Nothing of it runs until the status
 menu's Connect to Another Mac… opens the connect window: no browsing, no socket, no CPU.
 
-- **Connect.** The connect window lists the Macs on this network (Bonjour) and the saved ones (Remote), each
-  ending in how it is reached: Wired, Wi‑Fi, Direct, Not paired, Update Sill, Remote. This Mac's own row is
-  never listed. Click a row. A Mac that asks devices to pair shows a 12-digit code; type it in the sheet
-  (the status line says "Type the code ‹Mac› shows."). Add a Mac… takes an address and a code, or a
-  `sill://pair…` link pasted into the address. Right-click a saved Mac to Forget it. While a dial or the
-  automatic reconnect runs with no session, Stop ends it.
+- **Connect.** The connect window (Connect to a Mac; layout C of
+  docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §6, the system's own
+  controls) is one list in two groups: My Macs (the saved ones, each with an icon for its kind of Mac, its
+  route and when it last connected; Away from home for a Remote row; dimmed, "Not on this network", when no
+  row lists it) and On This Network (the Macs not paired, Not Paired with a lock, an Update Sill row, and an
+  open door's, "Open to any device"). This Mac's own row is never listed. Select a row: a saved Mac's
+  Connect, a double-click or Return connects. A Mac not paired opens under its row instead, with two tabs:
+  Password (the unattended or the one-time password, one field for either: Connecting with a password,
+  above; dimmed with "Update Sill on ‹Mac› to use a password." for a Sill that takes none) and Code on
+  ‹Mac›, where Ask ‹Mac› for a Code asks it to show its 12-digit code (selecting a row, or moving through
+  the list with the arrow keys, never does). Esc folds it, as Cancel does. A guest's session says "Guest
+  session" under the viewer's title, and its Mac is never saved. The toolbar's + is Add a Mac: an address
+  and a password or a code, or a `sill://pair…` link pasted into the address. Right-click a saved Mac to
+  Forget it. While a dial or the automatic reconnect runs with no session, Stop ends it.
 - **The viewer window** shows the picture, letterboxed; it can be resized and go full screen (the toolbar
   hides with the menu bar). Its toolbar: Windows (thumbnails, the Desktop first; right-click a window for
   Close, Minimize, Full Screen), Apps (search, open an app or show the next window of an open one), Desktop,
@@ -1632,7 +1739,11 @@ this Mac's loopback:
   features runs); `open` an open door (that saved Mac, else any key: the self run, against its own host with
   `-requirePairing NO`); `plain`, the default without it, a plain door with no TLS, which only `SillHost`
   without `--pairing` has (no run of loopback.sh dials one). `-SillViewerSelfConnect 1` dials this Mac's own
-  host, which must end "This is this Mac.".
+  host, which must end "This is this Mac.". `-SillHomePassword <text>` types a password where the client
+  would ask (a row's tap, or `-SillConnect` with `-SillHomeDoor paired` and no Mac saved): the unattended
+  password, or the one-time password in any case and with its dash (the password runs). It prints
+  "harness: typing the password instead of asking", never the password, and a refusal "pairing: failed:
+  ‹the words the person reads›".
 - `-SillViewerNoBrowse 1`: no Bonjour (no Local Network prompt, no real Mac listed).
 - `SILL_TEST_DEVICE_DIR=<dir>`: the device key in that folder (0600 in a 0700 folder), never a keychain.
 - `-SillViewerPasteboard <name>`: the client's clipboard, a pasteboard under `me.saffer.sill.test.` (default
@@ -1645,9 +1756,12 @@ this Mac's loopback:
   `copy TEXT`, `becomekey`, `sleepwake`, `menubar` (ViewerInputScript.swift says what each does).
 
 `Scripts/mac-viewer/loopback.sh` runs all of it against `SillHost --synthetic --pairing` with five client runs
-(pair, again, self, sheet, features) and checks every line the host and the client print. Run it alone, with
-the screen unlocked; the shell needs Accessibility (the host reads the menus of `Scripts/menufixture.swift`).
-`Scripts/mac-viewer/pasteboard.swift` reads and writes its test pasteboards.
+(pair, again, self, sheet, features), then five password runs against a second host with `--password-file`
+and `--one-time-password` (pwpair, pwpause, guest, guestsettings, and oldhost, against a host built from
+`git archive` of the commit before password access), and checks every line the hosts and the clients print.
+Run it alone, with the screen unlocked; the shell needs Accessibility (the host reads the menus of
+`Scripts/menufixture.swift`). `Scripts/mac-viewer/pasteboard.swift` reads and writes its test pasteboards, and
+`Scripts/mac-viewer/pwclient.swift` is the password runs' test client (Connecting with a password, above).
 
 ### Testing with two Macs
 
@@ -1716,6 +1830,26 @@ both Macs, at home and through Tailscale:
 19. Through Tailscale: the Remote rows, the remote reconnect, its end after 120 s.
 20. VoiceOver: announcements with no window of Sill key, the Settings popover, the menus.
 21. `Scripts/make-app.sh` with `SillClient` linked (and `SILL_UNIVERSAL=1`); CI on Xcode 27 and 27.1.
+
+Password access (Connecting with a password, above), with both Macs on this branch:
+
+22. Set an unattended password on Mac A, then pair from Mac B with nobody at A: B's Password tab, the
+    pairing, the session, A's Settings › Devices listing B "with the password". Again with A's screen locked
+    (A reads the stored K from the keychain after its first unlock).
+23. The one-time password through Tailscale with Remote Access on (Add a Mac with A's Tailscale address): a
+    guest session, A's menu listing the guest, the one-time password changed.
+24. Disconnect ‹guest› from A's menu: B's viewer closes with "‹A› ended your guest session." and does not
+    reconnect; B's guest dropping its network and coming back within 60 s reconnects (beyond them it does
+    not, and B says "Your guest session on ‹A› ended."), which no run here can show (the password runs dial
+    by address, with no automatic reconnect for a guest).
+25. VoiceOver on the Connect window (its rows, the Password and Code tabs, the error line) and on the password
+    sheet (the meter, the rules, Suggest Strong Password).
+26. Rename A (System Settings › General › Sharing): the sheet's "not the Mac's name" rule follows the new name.
+27. A with a new key (its identity removed: the remote access items in the keychain): Settings › Devices says
+    "Set it again: this Mac has a new key.", and B's password no longer pairs until it is set again.
+28. The Connect window with three or four real Macs: each icon the right kind of Mac (laptop, mini, iMac,
+    Studio, Pro), Return and a double-click connect, Esc folds a row, and the arrow keys through the list make
+    no Mac show its code window.
 
 ## Test tools
 
