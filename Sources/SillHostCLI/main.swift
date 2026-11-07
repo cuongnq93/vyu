@@ -206,7 +206,7 @@ func startHost() {
             // same identity): "Password: the unattended password was set." and "One-time password: …".
             if let remote, let unattendedPassword {
                 if let why = await remote.setUnattendedPassword(unattendedPassword) {
-                    print("--password-file: the password couldn’t be kept: \(why)")
+                    print("--password-file: the password couldn’t be kept: \(why.reason)")
                     exit(1)
                 }
             }

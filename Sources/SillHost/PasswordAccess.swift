@@ -15,6 +15,19 @@ import StreamProtocol
 /// one-time password that never changes (`useTestHooks`).
 @MainActor
 package final class PasswordAccess {
+    /// Why Settings' Save kept no unattended password (spec §7.2): the store did not keep it (`store`, in its
+    /// own words: the keychain's, in Sill.app), or anything else (`other`: the rules, the key's derivation or
+    /// signature, no identity yet), in its own words. Only the store's failure is "The keychain didn’t keep
+    /// the password: ‹reason›" in the sheet (the final review: every failure had that prefix).
+    package enum SaveProblem: Equatable, Sendable {
+        case store(String)
+        case other(String)
+        /// The reason alone, for a log line (the CLI's, the bare app's).
+        package var reason: String {
+            switch self { case .store(let r), .other(let r): return r }
+        }
+    }
+
     /// What `judge` decided. RemoteAccess carries out `paired` (the trust list) and `guest` (the
     /// snapshot), then sends the answer.
     enum Outcome {
@@ -125,18 +138,18 @@ package final class PasswordAccess {
 
     /// Settings' Save: K derived off the main actor (about 0.1 s), signed, saved. Nil when done,
     /// otherwise why not, for the sheet.
-    func setUnattended(_ password: String, macName: String, store: IdentityStore, identity: HostIdentity) async -> String? {
-        guard PasswordPolicy.check(password, macName: macName).passes else { return "It doesn’t follow the rules." }
+    func setUnattended(_ password: String, macName: String, store: IdentityStore, identity: HostIdentity) async -> SaveProblem? {
+        guard PasswordPolicy.check(password, macName: macName).passes else { return .other("It doesn’t follow the rules.") }
         let fingerprint = identity.fingerprint
         let typed = PasswordPairing.Typed.password(password.precomposedStringWithCanonicalMapping)
         let key = await Task.detached(priority: .userInitiated) { PasswordPairing.key(typed, macFingerprint: fingerprint) }.value
-        guard let key else { return "This Mac couldn’t derive its key." }
+        guard let key else { return .other("This Mac couldn’t derive its key.") }
         let setAt = Int(Date().timeIntervalSince1970)
         let bytes = key.withUnsafeBytes { Data($0) }
         guard let record = PasswordVerifierValue.encode(key: bytes, setAt: setAt, macID: identity.macID, sign: { identity.signRecord($0) }) else {
-            return "This Mac’s key couldn’t sign it."
+            return .other("This Mac’s key couldn’t sign it.")
         }
-        do { try store.savePasswordVerifier(record) } catch { return "\(error)" }
+        do { try store.savePasswordVerifier(record) } catch { return .store("\(error)") }
         unattended = .set(key: bytes, setAt: setAt)
         gate.reset(.password)
         print("Password: the unattended password was set.")

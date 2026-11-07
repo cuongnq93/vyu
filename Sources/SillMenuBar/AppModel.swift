@@ -348,8 +348,8 @@ final class AppModel {
     var remote: RemoteAccess? { coordinator?.remote }
 
     /// Settings' Save of the unattended password: nil when kept, else why not (the sheet shows it).
-    func setUnattendedPassword(_ password: String) async -> String? {
-        guard let remote else { return "Sill isn’t ready yet." }
+    func setUnattendedPassword(_ password: String) async -> PasswordAccess.SaveProblem? {
+        guard let remote else { return .other("Sill isn’t ready yet.") }
         return await remote.setUnattendedPassword(password)
     }
 

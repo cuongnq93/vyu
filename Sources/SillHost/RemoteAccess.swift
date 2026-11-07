@@ -376,8 +376,8 @@ package final class RemoteAccess {
     // MARK: Passwords (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §5)
 
     /// Settings' Save of the unattended password (§5.7): nil when kept, else why not.
-    package func setUnattendedPassword(_ password: String) async -> String? {
-        guard let store, let identity else { return identityProblem ?? "no identity" }
+    package func setUnattendedPassword(_ password: String) async -> PasswordAccess.SaveProblem? {
+        guard let store, let identity else { return .other(identityProblem ?? "no identity") }
         return await passwords.setUnattended(password, macName: macName, store: store, identity: identity)
     }
 

@@ -9,8 +9,8 @@ import StreamProtocol
 /// in, actions out, as DevicesPane, so the previews draw every state. Errors show inline, never in alerts.
 struct PasswordAccessSection: View {
     struct Actions {
-        /// Save: nil when kept, else why not (the sheet shows it).
-        var setPassword: (String) async -> String? = { _ in nil }
+        /// Save: nil when kept, else why not (the sheet words it: PasswordSheet.line).
+        var setPassword: (String) async -> PasswordAccess.SaveProblem? = { _ in nil }
         /// Remove: nil when done, else why not.
         var removePassword: () -> String? = { nil }
         var setOneTime: (Bool) -> Void = { _ in }

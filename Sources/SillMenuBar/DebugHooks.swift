@@ -218,7 +218,7 @@ enum DebugHooks {
                         // The sheet's own call: a task off the timer (the host's key derivation awaits).
                         Task { @MainActor in
                             let why = await model.setUnattendedPassword(text)
-                            print(why.map { "Settings: unattended password not set: \($0)" } ?? "Settings: unattended password set")
+                            print(why.map { "Settings: unattended password not set: \($0.reason)" } ?? "Settings: unattended password set")
                         }
                     }
                 }

@@ -9,7 +9,7 @@ import SillHostCore
 struct PasswordSheet: View {
     let changing: Bool
     let macName: String
-    let save: (String) async -> String?
+    let save: (String) async -> PasswordAccess.SaveProblem?
     let done: () -> Void
 
     @State private var password = ""
@@ -20,7 +20,8 @@ struct PasswordSheet: View {
     @State private var saving = false
 
     /// `initial`: both fields filled (the previews draw each step of the meter with it).
-    init(changing: Bool, macName: String, initial: String = "", save: @escaping (String) async -> String?, done: @escaping () -> Void) {
+    init(changing: Bool, macName: String, initial: String = "", save: @escaping (String) async -> PasswordAccess.SaveProblem?,
+         done: @escaping () -> Void) {
         self.changing = changing
         self.macName = macName
         self.save = save
@@ -81,7 +82,7 @@ struct PasswordSheet: View {
                     Task {
                         let p = await save(text)
                         saving = false
-                        if let p { problem = "The keychain didn’t keep the password: \(p)" } else { done() }
+                        if let p { problem = Self.line(p) } else { done() }
                     }
                 }
                 .keyboardShortcut(.defaultAction)
@@ -90,6 +91,15 @@ struct PasswordSheet: View {
         }
         .padding(20)
         .frame(width: 420)
+    }
+
+    /// The line under the fields when Save kept nothing: the keychain's failure in spec §7.2's words, any
+    /// other in its own ("It doesn’t follow the rules.", "Sill isn’t ready yet.").
+    static func line(_ p: PasswordAccess.SaveProblem) -> String {
+        switch p {
+        case .store(let reason): return "The keychain didn’t keep the password: \(reason)"
+        case .other(let words): return words
+        }
     }
 
     private var meter: some View {
