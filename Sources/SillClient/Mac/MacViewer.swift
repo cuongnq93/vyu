@@ -255,7 +255,10 @@ package final class MacViewer: NSObject, NSWindowDelegate {
 
     private func makeConnectWindow(_ c: StreamClient) -> ViewerHostWindow {
         let view = ConnectView(client: c, ownName: { ClientHost.facts.serviceName() })
-        let window = ViewerHostWindow(contentViewController: NSHostingController(rootView: view))
+        let hosting = NSHostingController(rootView: view)
+        // The connect window's + (ConnectView's toolbar) lives in the window's own toolbar (macOS 14+).
+        hosting.sceneBridgingOptions = [.toolbars]
+        let window = ViewerHostWindow(contentViewController: hosting)
         window.title = "Connect to a Mac"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.isReleasedWhenClosed = false

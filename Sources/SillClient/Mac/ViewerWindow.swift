@@ -494,6 +494,8 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         case .window(let id):
             window.title = client.windows.first { $0.id == id }.map { "\(mac) — \($0.appName)" } ?? mac
         }
+        // A guest's session (spec §6.5): said under the title, as the Mac's own words for it.
+        window.subtitle = client.isGuestSession ? PasswordCopy.guestSession : ""
     }
 }
 

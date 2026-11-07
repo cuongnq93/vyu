@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import SillClient
 import SillHostCore
 import StreamProtocol
 
@@ -554,10 +555,76 @@ enum DebugHooks {
             menuText += "=== update-available (glyph: \(p.glyph), tooltip: \(p.tooltip))\n"
             menuText += MenuBuilder.dump(entries, card: p) + "\n"
         }
+        // The connect window in layout C (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md
+        // §6.2): the same ConnectRows rule the check runs, drawn in each state without a client.
+        for sample in connectSamples() {
+            for (name, appearance) in appearances {
+                renderInWindow(sample.view().frame(width: 460, height: 520).background(Color(nsColor: .windowBackgroundColor)),
+                               appearance: appearance, to: out.appendingPathComponent("\(sample.name)-\(name).png"))
+            }
+        }
         try? menuText.write(to: out.appendingPathComponent("menu.txt"), atomically: true, encoding: .utf8)
         renderGlyphSheet(to: out.appendingPathComponent("glyphs.png"))
         print("Previews written to \(out.path)")
         exit(0)
+    }
+
+    /// The connect window's previews: a clock, saved Macs and rows made up, ConnectRows' own rule.
+    private static func connectSamples() -> [(name: String, view: () -> ConnectListView)] {
+        let wifi = "Wi\u{2011}Fi"
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let saved = [
+            ConnectRows.Saved(macID: "M1", name: "Mac mini (Office)", form: "mini", lastConnected: now.addingTimeInterval(-7200)),
+            ConnectRows.Saved(macID: "M2", name: "MacBook Pro", form: "laptop", lastConnected: nil),
+            ConnectRows.Saved(macID: "M3", name: "iMac (Home)", form: "imac", lastConnected: nil),
+        ]
+        func found(_ id: String, _ name: String, remote: Bool = false, macID: String? = nil, word: ConnectRows.Word = .method,
+                   route: String? = wifi, password: Bool = true) -> ConnectRows.Found {
+            ConnectRows.Found(id: id, name: name, remote: remote, macID: macID, savedByName: nil, word: word, route: route, takesPassword: password)
+        }
+        let list = ConnectRows.rows(found: [
+            found("network:mini", "Mac mini (Office)", macID: "M1"),
+            found("remote:M2", "MacBook Pro", remote: true, macID: "M2", route: nil),
+            found("network:studio", "Studio-M2", word: .notPaired),
+            found("network:old", "Old iMac", word: .updateSill, route: "Wired", password: false),
+            found("network:open", "Open Mac", word: .openDoor),
+        ], saved: saved, own: nil, now: now)
+        let older = ConnectRows.rows(found: [found("network:studio", "Studio-M2", word: .notPaired, password: false)], saved: [], own: nil, now: now)
+        func model(_ rows: (mine: [ConnectRows.Row], network: [ConnectRows.Row]), _ edit: (inout ConnectListModel) -> Void = { _ in }) -> ConnectListModel {
+            var m = ConnectListModel(mine: rows.mine, network: rows.network, status: "Not connected")
+            edit(&m)
+            return m
+        }
+        let actions = ConnectListView.Actions()
+        return [
+            ("connect-list", { ConnectListView(model: model(list), actions: actions) }),
+            ("connect-selected", { ConnectListView(model: model(list), actions: actions, selection: "network:mini") }),
+            ("connect-password-error", { ConnectListView(model: model(list) { $0.error = "Wrong password. 4 tries left." }, actions: actions,
+                                                         selection: "network:studio", tab: .password, password: "wrong") }),
+            ("connect-code-shown", { ConnectListView(model: model(list) { $0.codeShown = true; $0.askLine = "Studio-M2 is showing a code now." },
+                                                     actions: actions, selection: "network:studio", tab: .code) }),
+            ("connect-older", { ConnectListView(model: model(older), actions: actions, selection: "network:studio", tab: .password) }),
+            ("connect-empty", { ConnectListView(model: model((mine: [], network: [])), actions: actions) }),
+        ]
+    }
+
+    /// `render` for a view with a List: its rows are made lazily, only in a view that has a window, and
+    /// only once the run loop has turned. The window is never ordered in, so nothing shows on screen.
+    private static func renderInWindow<V: View>(_ view: V, appearance: NSAppearance.Name, to url: URL) {
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 520), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: appearance)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        host.layoutSubtreeIfNeeded()
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+            print("Preview \(url.lastPathComponent): nothing to render")
+            return
+        }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
     }
 
     private static func render<V: View>(_ view: V, appearance: NSAppearance.Name, to url: URL) {
