@@ -26,8 +26,10 @@ import StreamProtocol
 /// TEST ONLY, on a test host (DoorPolicy.isTestHost): SILL_TEST_PAIRING_TTL=<s> shortens the
 /// window, SILL_TEST_NO_ROUTER=1 skips the router query, SILL_TEST_ASK_FROM_THIS_MAC=1 judges an
 /// ask from this Mac as one from another device, SILL_TEST_ASK_QUIET=<s> replaces the ask limits'
-/// 600 s, the address list starts with 127.0.0.1, and SILL_TEST_PASSWORD_PAUSE, SILL_TEST_GUEST_GRACE and
-/// SILL_TEST_ONE_TIME go to PasswordAccess (its own doc).
+/// 600 s, the address list starts with 127.0.0.1, SILL_TEST_PASSWORD_PAUSE, SILL_TEST_GUEST_GRACE and
+/// SILL_TEST_ONE_TIME go to PasswordAccess (its own doc), and SILL_TEST_DISCONNECT_GUEST_AFTER=<s>
+/// disconnects each guest the one-time password lets in s seconds after it joins, as the menu's Disconnect
+/// ‹guest› does (`disconnectGuestAfter`), so a test sees goodbye `guestEnded` without Sill.app.
 @MainActor
 package final class RemoteAccess {
     /// What the Mac shows to pair a device: the QR link, the typed code, until when, and why.
@@ -82,6 +84,9 @@ package final class RemoteAccess {
     /// coordinator exists): applied there, once a test host's fixed one-time password is known.
     private var pendingOneTime: Bool?
     private var attached = false
+    /// TEST ONLY (SILL_TEST_DISCONNECT_GUEST_AFTER, a test host): each guest let in is disconnected this
+    /// many seconds after it joins (`judgePassword`).
+    private var disconnectGuestAfter: Double?
 
     private var window = PairingWindow()
     let trust = TrustBox()
@@ -153,12 +158,12 @@ package final class RemoteAccess {
     /// notice. The core prints the line.
     package var onCablePaired: ((_ name: String, _ fingerprint: String) -> Void)?
     /// The sessions a change cuts off (Remove, Require pairing turned on, Remote Access or internet
-    /// access turned off), named as `closeSessions` names them: the coordinator marks them revoked at
-    /// once, on the main actor as the change is decided (security scan finding 10, the review of
-    /// PR #254). Its messages still waiting for the main actor, read off the network while this Mac
-    /// saved the change (the keychain's write), then land nothing either: the server's own mark, as it
-    /// says goodbye, reaches the coordinator only behind them. A session admitted meanwhile, not yet
-    /// registered there, is cut off as it registers (`stillServes`).
+    /// access turned off, Disconnect ‹guest›), named as `closeSessions` names them: the coordinator
+    /// marks them revoked at once, on the main actor as the change is decided (security scan finding
+    /// 10, the review of PR #254). Its messages still waiting for the main actor, read off the network
+    /// while this Mac saved the change (the keychain's write), then land nothing either: the server's
+    /// own mark, as it says goodbye, reaches the coordinator only behind them. A session admitted
+    /// meanwhile, not yet registered there, is cut off as it registers (`stillServes`).
     var onCutOff: (((ClientRoute) -> Bool) -> Void)?
 
     /// TEST ONLY: the file store's directory, where a test hook may leave the current pairing link
@@ -228,6 +233,15 @@ package final class RemoteAccess {
             let set: (String) -> String? = { env[$0].flatMap { $0.isEmpty ? nil : $0 } }
             passwords.useTestHooks(pause: set("SILL_TEST_PASSWORD_PAUSE"), grace: set("SILL_TEST_GUEST_GRACE"),
                                    oneTime: set("SILL_TEST_ONE_TIME"), identity: identity)
+            if let v = set("SILL_TEST_DISCONNECT_GUEST_AFTER") {
+                // At most a day: the timer's nanoseconds must fit, and no test waits longer.
+                if let s = Double(v), s >= 0, s <= 86_400 {
+                    disconnectGuestAfter = s
+                    print("TEST: each guest is disconnected \(PasswordAccess.seconds(s)) s after it joins (SILL_TEST_DISCONNECT_GUEST_AFTER).")
+                } else {
+                    print("SILL_TEST_DISCONNECT_GUEST_AFTER=\(v) ignored: a number of seconds, 0 to 86400.")
+                }
+            }
         }
         if let on = pendingOneTime {
             pendingOneTime = nil
@@ -388,6 +402,18 @@ package final class RemoteAccess {
 
     /// Whether this key is a guest's: the one-time password let it in for one session (§5.5).
     package func isGuest(_ fingerprint: Data) -> Bool { passwords.isGuest(fingerprint) }
+
+    /// The menu's and Settings' Disconnect ‹guest› (§5.5): its access ends now (its key leaves the
+    /// snapshot, so its next handshake fails at either door), and every session of it, home and remote,
+    /// gets goodbye `guestEnded` with this Mac's words (§4.5) and no reconnect. `id` is the base64url of
+    /// its key's fingerprint, as `PasswordStatus.Guest.id`. A guest already gone does nothing.
+    package func disconnectGuest(_ id: String) {
+        guard let fp = Base64URL.decode(id), let guest = passwords.disconnect(fp) else { return }
+        let gone: @Sendable (ClientRoute) -> Bool = { $0.fingerprint == fp }
+        onCutOff?(gone)
+        server?.closeSessions(Goodbye(reason: Goodbye.guestEnded, message: "\(macName) ended your guest session.", reconnect: false),
+                              matching: gone, done: { n in print("Guest: \(guest.displayName): closed \(n) connection\(n == 1 ? "" : "s").") })
+    }
 
     /// The address name setting ("home.example.net" or "home.example.net:17455"), checked by the
     /// address parser; anything it refuses counts as none.
@@ -589,8 +615,12 @@ package final class RemoteAccess {
     /// A session of this paired device started, at either door: for the pane's "last connected"
     /// (`route`: "through Tailscale", "over the USB cable", "over Wi‑Fi"…). Over the cable
     /// (`cableDevice`, CableLink.deviceID) a key that has no device yet learns it, once: its
-    /// iPhone or iPad then pairs no other key by itself over the cable.
+    /// iPhone or iPad then pairs no other key by itself over the cable. A guest's session (the
+    /// snapshot names a guest as it names a paired key) is counted instead, so its access lasts while
+    /// one runs (GuestPass), and nothing else is kept of it.
     func sessionStarted(fingerprint: Data, route: String, cableDevice: String? = nil) {
+        // A guest's session (§5.5): its count, never the paired devices' "last connected".
+        if passwords.sessionStarted(fingerprint) { return }
         let prefix = RemoteIdentity.shortName(fingerprint), now = Date()
         lastSeen[prefix] = (now, route)
         if let cableDevice, let i = paired.firstIndex(where: { $0.fingerprintData == fingerprint }), paired[i].cableDevice == nil {
@@ -605,6 +635,13 @@ package final class RemoteAccess {
         }
         publish()
         onSeen?(prefix, now, route)
+    }
+
+    /// A session of this key ended, at either door (the coordinator, for each session whose start it
+    /// told `sessionStarted`): a guest's last one starts its grace (GuestPass, 60 s), within which a new
+    /// session keeps it. Nothing for a paired device.
+    func sessionEnded(fingerprint: Data) {
+        passwords.sessionEnded(fingerprint)
     }
 
     /// The app's saved "last connected" records, at launch. A newer one of this run wins.
@@ -707,6 +744,15 @@ package final class RemoteAccess {
             // is admitted.
             publishTrust()
             publish()
+            if let s = disconnectGuestAfter {
+                // TEST ONLY (the type's doc). A Task, never `MainActor.assumeIsolated`: the CLI drains the
+                // main queue on a worker thread, where that traps.
+                let id = Base64URL.encode(a.deviceFingerprint)
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000))
+                    self?.disconnectGuest(id)
+                }
+            }
             return r
         case .paired(let r):
             let name = SafeText.label(a.request.name)
@@ -1128,25 +1174,38 @@ package final class RemoteAccess {
     /// addresses before the first look at this Mac's networks (0.5–2.5 s after Remote Access or a
     /// pairing window starts the watcher): a list from nothing but the address name would replace
     /// a device's full one. A device keeps what it has when the list is empty; the first look
-    /// broadcasts the real one.
-    private func currentInfo() -> MacInfo? {
+    /// broadcasts the real one. `guest`: a guest's session's (§5.5), Remote Access off, no internet and
+    /// no addresses, so a guest never learns how to reach this Mac from afar. Every one says what kind
+    /// of Mac this is (`form`, §4.7), inside what is signed.
+    private func currentInfo(guest: Bool = false) -> MacInfo? {
         guard let identity else { return nil }
+        if guest {
+            return MacInfo(macID: identity.macID, name: macName, issuedAt: 0, remoteAccess: false,
+                           remotePort: doorPort ?? remotePort, internet: false, addresses: [], form: MacForm.current)
+        }
         return MacInfo(macID: identity.macID, name: macName, issuedAt: 0, remoteAccess: remoteAccess,
-                       remotePort: doorPort ?? remotePort, internet: internetAccess, addresses: reach == nil ? [] : addresses())
+                       remotePort: doorPort ?? remotePort, internet: internetAccess, addresses: reach == nil ? [] : addresses(),
+                       form: MacForm.current)
     }
 
-    /// Kind 18, signed, issued now: in every catalog right after kind 16.
-    func macInfoMessage() -> StreamMessage? {
-        guard var info = currentInfo(), let identity else { return nil }
+    /// Kind 18, signed, issued now: in every catalog right after kind 16 (a guest's session's its own,
+    /// `guest`).
+    func macInfoMessage(guest: Bool = false) -> StreamMessage? {
+        guard var info = currentInfo(guest: guest), let identity else { return nil }
         info.issuedAt = Date().timeIntervalSince1970
         guard let signed = identity.sign(info) else { return nil }
         return StreamMessage(kind: .macInfo, timestamp: Date().timeIntervalSince1970, isKeyframe: false, payload: Wire.encode(signed))
     }
 
-    /// To every device, when anything but the time changed since the last broadcast.
+    /// To every device, when anything but the time changed since the last broadcast: a guest's
+    /// session gets the guest's (whatever changes in it changes in the other too).
     private func broadcastIfChanged() {
         guard let info = currentInfo(), info != lastBroadcast else { return }
         lastBroadcast = info
-        if let m = macInfoMessage() { server?.broadcast(m) }
+        if let m = macInfoMessage(), let g = macInfoMessage(guest: true) {
+            // A guest never learns how to reach this Mac from afar (§5.5).
+            let guests = Set(passwords.guests.guests.keys)
+            server?.broadcast(m, guests: g, isGuest: { route in route.fingerprint.map { guests.contains($0) } ?? false })
+        }
     }
 }
