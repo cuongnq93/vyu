@@ -101,6 +101,13 @@ enum StatusText {
             attention.append(.init(title: "An iPhone or iPad Needs Sill Updated", subtitle: "It tried to connect with an older Sill.",
                                    action: .none))
         }
+        // Too many wrong passwords: only a pause still running counts (pausedAfter and pausedFrom
+        // outlive it until a password is right).
+        if let password = s.remote?.password, let until = password.pausedUntil, until > now {
+            attention.append(.init(title: "Password Pairing Paused",
+                                   subtitle: "\(password.pausedAfter) wrong passwords from \(password.pausedFrom ?? "a device"); again at \(until.formatted(date: .omitted, time: .shortened))",
+                                   action: .showDevices))
+        }
         let homeDoorClosed = homeDoorUnavailable(s.remote)
         if homeDoorClosed {
             attention.append(.init(title: "Devices Can’t Connect", subtitle: "Sill couldn’t use its key in your keychain.",

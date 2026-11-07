@@ -18,7 +18,14 @@ struct LiveDevicesPane: View {
                     requirePairingProblem: model.requirePairingProblem,
                     actions: DevicesPane.Actions(pair: { model.pairDevice() },
                                                  remove: { model.removeDevice($0) },
-                                                 rename: { model.renameDevice($0, to: $1) }))
+                                                 rename: { model.renameDevice($0, to: $1) }),
+                    password: model.coordinator?.status.snapshot.remote?.password ?? PasswordStatus(),
+                    macName: model.remote?.currentMacName ?? "Mac",
+                    passwordActions: PasswordAccessSection.Actions(
+                        setPassword: { await model.setUnattendedPassword($0) },
+                        removePassword: { model.removeUnattendedPassword() },
+                        setOneTime: { settings.oneTimePassword = $0 },
+                        renewOneTime: { model.renewOneTimePassword() }))
     }
 }
 
@@ -44,6 +51,10 @@ struct DevicesPane: View {
     let actions: Actions
     /// "Last connected 2 minutes ago" counts from here (fixed in the previews).
     var now: Date?
+    /// Connect with a Password (PasswordAccessSection).
+    var password = PasswordStatus()
+    var macName = "Mac"
+    var passwordActions = PasswordAccessSection.Actions()
 
     @State private var removedName: String?
     /// A Remove the keychain did not keep: the device's name and why.
@@ -86,6 +97,10 @@ struct DevicesPane: View {
                 Toggle("Show the pairing window to screen sharing", isOn: $showPairingWindowToScreenSharing)
             } footer: {
                 Footnote("Turn this on to pair while you use this Mac through Screen Sharing or another remote desktop app, as you would a Mac without a display. While it’s on, anyone who can see this Mac’s screen remotely can read the code. Devices streaming this Mac never show the window.")
+            }
+            // Without a key there is nothing to sign with: the group goes with the rest of pairing.
+            if unavailable == nil {
+                PasswordAccessSection(status: password, macName: macName, requirePairing: requirePairing, actions: passwordActions)
             }
             pairedDevices
         }

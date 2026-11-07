@@ -7,7 +7,7 @@ import StreamProtocol
 /// One line of the status menu, as data. `MenuBuilder` makes the list, the status item turns it
 /// into NSMenuItems, and the previews hook prints it to menu.txt, so the three cannot disagree.
 struct MenuEntry: Equatable {
-    enum Kind: Equatable { case card, item, separator }
+    enum Kind: Equatable { case card, item, separator, header }
     enum Action: Equatable {
         case none
         case allowScreenRecording, allowAccessibility, openPrivacy
@@ -35,6 +35,12 @@ struct MenuEntry: Equatable {
         case connectToMac
         /// The Mac being viewed: its window forward, or its session ended.
         case showViewer, disconnectViewer
+        /// The one-time password's own item and Copy One-Time Password: the password on the clipboard
+        /// (folded, no hyphen).
+        case copyOneTimePassword
+        case renewOneTimePassword
+        /// Disconnect ‹guest›: its key's base64url fingerprint (PasswordStatus.Guest.id).
+        case disconnectGuest(String)
     }
 
     var kind: Kind
@@ -77,7 +83,8 @@ enum MenuBuilder {
     static func entries(presentation p: StatusPresentation, config: HostConfig, login: LoginState,
                         permissions: PermissionState,
                         update: (offer: UpdatePolicy.Offer, running: SillVersion)? = nil,
-                        viewer: ViewerMenuItem = .connect) -> [MenuEntry] {
+                        viewer: ViewerMenuItem = .connect,
+                        password: PasswordStatus = PasswordStatus(), now: Date = Date()) -> [MenuEntry] {
         var menu: [MenuEntry] = [MenuEntry(kind: .card, title: p.header)]
         for a in p.attention {
             let action: MenuEntry.Action = switch a.action {
@@ -112,6 +119,25 @@ enum MenuBuilder {
             menu.append(.separator)
         case .notOffered:
             break
+        }
+
+        // Password access (spec §5.5, §5.7): the one-time password, and the guests it let in.
+        if password.oneTimeOn, let oneTime = password.oneTime {
+            menu.append(MenuEntry(kind: .header, title: "One-Time Password"))
+            menu.append(MenuEntry(kind: .item, title: PasswordPairing.display(oneTime), subtitle: "For one guest. Changes when used.",
+                                  action: .copyOneTimePassword))
+            menu.append(MenuEntry(kind: .item, title: "Copy One-Time Password", action: .copyOneTimePassword))
+            menu.append(MenuEntry(kind: .item, title: "New One-Time Password", action: .renewOneTimePassword))
+            menu.append(.separator)
+        }
+        if !password.guests.isEmpty {
+            menu.append(MenuEntry(kind: .header, title: password.guests.count == 1 ? "Guest" : "Guests"))
+            for g in password.guests {
+                let minutes = max(1, Int(now.timeIntervalSince(g.joinedAt) / 60))
+                menu.append(MenuEntry(kind: .item, title: "\(g.name) · connected \(minutes) min", enabled: false))
+                menu.append(MenuEntry(kind: .item, title: "Disconnect \(g.name)", action: .disconnectGuest(g.id)))
+            }
+            menu.append(.separator)
         }
 
         menu.append(MenuEntry(kind: .item, title: "Virtual Display", subtitle: p.virtualDisplayNote,
@@ -194,7 +220,8 @@ enum MenuBuilder {
                                           accessibility: model.permissions.accessibility)
         let update = model.updates.offer.flatMap { offer in model.updates.runningVersion.map { (offer: offer, running: $0) } }
         return entries(presentation: model.presentation, config: model.settings.config, login: login, permissions: permissions,
-                       update: update, viewer: model.viewerMenuItem)
+                       update: update, viewer: model.viewerMenuItem,
+                       password: model.coordinator?.status.snapshot.remote?.password ?? PasswordStatus())
     }
 
     /// The menu as text, for the previews: "✓" checked, "⚠" attention, "(off)" disabled.
@@ -204,6 +231,8 @@ enum MenuBuilder {
             switch e.kind {
             case .separator:
                 out += indent + "────────\n"
+            case .header:
+                out += indent + "[Header] \(e.title)\n"
             case .card:
                 guard let p = card else { out += indent + "[card]\n"; continue }
                 out += indent + "[card] \(p.header)\n"
@@ -300,6 +329,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         switch e.kind {
         case .separator:
             return .separator()
+        case .header:
+            return NSMenuItem.sectionHeader(title: e.title)
         case .card:
             let cardItem = NSMenuItem()
             card.frame = NSRect(origin: .zero, size: card.fittingSize)
@@ -315,6 +346,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
                 if #available(macOS 14.4, *) { menuItem.subtitle = subtitle } else { menuItem.toolTip = subtitle }
             }
             if e.attention { menuItem.image = Self.attentionImage }
+            // The password itself, where it can be read and told apart: monospaced.
+            if e.action == .copyOneTimePassword, e.title != "Copy One-Time Password" {
+                menuItem.attributedTitle = NSAttributedString(string: e.title, attributes: [
+                    .font: NSFont.monospacedSystemFont(ofSize: 0, weight: .semibold)])
+            }
             if !e.children.isEmpty {
                 let submenu = NSMenu(title: e.title)
                 submenu.autoenablesItems = false
@@ -348,6 +384,15 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         case .connectToMac: MacViewer.shared.showConnectWindow(activate: true)
         case .showViewer: MacViewer.shared.showViewer()
         case .disconnectViewer: MacViewer.shared.disconnect()
+        case .copyOneTimePassword:
+            // The person clicked it: the clipboard is theirs to fill (Sill.app only; the previews and
+            // the bare app never get here).
+            if let oneTime = model.coordinator?.status.snapshot.remote?.password.oneTime {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(oneTime, forType: .string)
+            }
+        case .renewOneTimePassword: model.renewOneTimePassword()
+        case .disconnectGuest(let id): model.disconnectGuest(id)
         case .quit: NSApp.terminate(nil)
         }
     }

@@ -101,6 +101,8 @@ package final class RemoteAccess {
     private weak var status: HostStatus?
     private var door: RemoteServer?
     private var macName = "Mac"
+    /// The name the host uses, for the password rule against it (PasswordPolicy) in Settings.
+    package var currentMacName: String { macName }
     private var testHost = false
     /// The home door speaks TLS (Sill.app, SillHost --pairing): its asks and proofs come here, its
     /// TXT record carries `p`, and a window a device opens there is its alone.

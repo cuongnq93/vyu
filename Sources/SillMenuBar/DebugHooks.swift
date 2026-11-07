@@ -18,6 +18,7 @@ import StreamProtocol
 ///                                              sendAudio, remoteAccess, remotePort, internetAccess,
 ///                                              shareClipboard, remoteAddressName=host[:port],
 ///                                              updateCheck, showPairingWindowToScreenSharing=0|1,
+///                                              oneTimePassword=0|1,
 ///                                              requirePairing=0|1). Saved like any change
 ///                                              (requirePairing in the identity store: memory, or
 ///                                              SILL_TEST_REMOTE_DIR)
@@ -32,6 +33,9 @@ import StreamProtocol
 ///                                              window a device opened quiets its asker), s
 ///                                              seconds after launch
 ///     -SillUnpairAfter <s>                     remove every paired device s seconds after launch
+///     -SillPasswordAfter '<s> TEXT|remove[; …]' set the unattended password to TEXT (or remove it) s
+///                                              seconds after launch, as Settings › Devices' sheet
+///                                              does; one line says whether it was kept, never TEXT
 ///     -SillCableNoticeAfter <s>                show the notice for a device paired over the USB
 ///                                              cable (a sample one) s seconds after launch
 ///     -SillMenuAfter '<s>[; <s> …]'            print the status menu as menu.txt shows it, one
@@ -115,7 +119,7 @@ enum DebugHooks {
 
     /// The timed hooks, which Sill.app itself ignores.
     static let timedHooks = ["SillSetAfter", "SillPairAfter", "SillCancelPairingAfter", "SillUnpairAfter",
-                             "SillCableNoticeAfter", "SillMenuAfter", "SillPrintMenuAfter", "SillSettingsAfter", "SillQuitAfter"]
+                             "SillCableNoticeAfter", "SillPasswordAfter", "SillMenuAfter", "SillPrintMenuAfter", "SillSettingsAfter", "SillQuitAfter"]
     /// The Settings window's test arguments (issue #59), which Sill.app itself ignores too.
     static let windowHooks = ["SillTestScreenHeight", "SillSettingsShot"]
 
@@ -179,17 +183,43 @@ enum DebugHooks {
                     var requirePairing: Bool?
                     var updateCheck: Bool?
                     var pairingSharing: Bool?
+                    var oneTime: Bool?
                     for change in changes {
                         apply(change, to: &config, addressName: &addressName, requirePairing: &requirePairing, updateCheck: &updateCheck,
-                              pairingSharing: &pairingSharing)
+                              pairingSharing: &pairingSharing, oneTime: &oneTime)
                     }
                     print("SillSetAfter \(parts[0]) s: \(changes.joined(separator: ", "))")
                     model.settings.config = config    // one assignment: several keys, one apply
                     if let addressName { model.settings.remoteAddressName = addressName }
                     if let updateCheck { model.settings.updateCheck = updateCheck }
                     if let pairingSharing { model.settings.showPairingWindowToScreenSharing = pairingSharing }
+                    if let oneTime { model.settings.oneTimePassword = oneTime }
                     // Through the identity store first, as the Devices pane's switch goes.
                     if let requirePairing { model.setRequirePairing(requirePairing) }
+                }
+            }
+        }
+        // -SillPasswordAfter '<s> TEXT|remove[; …]': what Settings › Devices' sheet and Remove do. The
+        // text is split at the first space only and never printed.
+        if let spec = defaults.string(forKey: "SillPasswordAfter") {
+            for step in spec.split(separator: ";") {
+                let parts = step.trimmingCharacters(in: .whitespaces).split(separator: " ", maxSplits: 1)
+                guard parts.count == 2, let delay = Double(parts[0]) else {
+                    print("SillPasswordAfter: can’t read a step; expected '<seconds> TEXT|remove'")
+                    continue
+                }
+                let text = String(parts[1])
+                after(delay) {
+                    if text == "remove" {
+                        let why = model.removeUnattendedPassword()
+                        print(why.map { "Settings: unattended password not removed: \($0)" } ?? "Settings: unattended password removed")
+                    } else {
+                        // The sheet's own call: a task off the timer (the host's key derivation awaits).
+                        Task { @MainActor in
+                            let why = await model.setUnattendedPassword(text)
+                            print(why.map { "Settings: unattended password not set: \($0)" } ?? "Settings: unattended password set")
+                        }
+                    }
                 }
             }
         }
@@ -350,7 +380,7 @@ enum DebugHooks {
     }
 
     private static func apply(_ change: String, to config: inout HostConfig, addressName: inout String?, requirePairing: inout Bool?,
-                              updateCheck: inout Bool?, pairingSharing: inout Bool?) {
+                              updateCheck: inout Bool?, pairingSharing: inout Bool?, oneTime: inout Bool?) {
         let kv = change.split(separator: "=", maxSplits: 1).map(String.init)
         guard kv.count == 2 else { print("SillSetAfter: can’t read “\(change)”"); return }
         let (key, value) = (kv[0], kv[1])
@@ -373,6 +403,7 @@ enum DebugHooks {
         case "requirePairing": requirePairing = flag
         case "updateCheck": updateCheck = flag
         case "showPairingWindowToScreenSharing": pairingSharing = flag
+        case "oneTimePassword": oneTime = flag
         default: print("SillSetAfter: no setting called \(key)")
         }
     }
@@ -401,7 +432,8 @@ enum DebugHooks {
         for sample in devicesPaneSamples() {
             let pane = DevicesPane(status: sample.status, requirePairing: .constant(sample.requirePairing),
                                    showPairingWindowToScreenSharing: .constant(sample.showPairingWindowToScreenSharing),
-                                   requirePairingProblem: nil, actions: DevicesPane.Actions(), now: previewNow)
+                                   requirePairingProblem: nil, actions: DevicesPane.Actions(), now: previewNow,
+                                   password: sample.password, macName: "Mac mini")
                 .formStyle(.grouped)
                 .frame(width: 520)
                 .background(Color(nsColor: .windowBackgroundColor))
@@ -472,6 +504,16 @@ enum DebugHooks {
                 render(view, appearance: appearance, to: out.appendingPathComponent("pairing-\(sample.name)-\(name).png"))
             }
         }
+        // The password sheet at each step of its meter (spec §5.7): empty, weak, fair, strong, and a
+        // password shaped like a one-time one.
+        for (step, text) in [("empty", ""), ("weak", "short"), ("fair", "Tq7vx2Lp9zWm"), ("strong", "Tq7vx2Lp9zWmKr"),
+                             ("shape", "A-b-C-d-2-f-G-h")] {
+            let sheet = PasswordSheet(changing: false, macName: "Mac mini", initial: text, save: { _ in nil }, done: {})
+                .background(Color(nsColor: .windowBackgroundColor))
+            for (name, appearance) in appearances {
+                render(sheet, appearance: appearance, to: out.appendingPathComponent("password-sheet-\(step)-\(name).png"))
+            }
+        }
         let notice = CableNoticeView(name: "iPad (iPad14,1)", actions: CableNoticeView.Actions(), still: true)
             .background(Color(nsColor: .windowBackgroundColor))
         for (name, appearance) in appearances {
@@ -490,7 +532,8 @@ enum DebugHooks {
             var config = model.settings.config
             config.virtualDisplay = sample.snapshot.virtualDisplayOn     // the checkmarks match the sample
             config.sendAudio = sample.snapshot.audio != nil
-            let entries = MenuBuilder.entries(presentation: p, config: config, login: login, permissions: sample.permissions)
+            let entries = MenuBuilder.entries(presentation: p, config: config, login: login, permissions: sample.permissions,
+                                              password: sample.snapshot.remote?.password ?? PasswordStatus(), now: previewNow)
             menuText += "=== \(sample.name) (glyph: \(p.glyph), tooltip: \(p.tooltip))\n"
             menuText += MenuBuilder.dump(entries, card: p) + "\n"
         }
@@ -632,6 +675,16 @@ enum DebugHooks {
         }))
         list.append(Sample(name: "wants-to-pair-locked", snapshot: home {
             $0.pairingRequest = RemoteStatus.PairingRequest(name: "iPad (iPad14,1)", at: asked, reason: "locked")
+        }))
+        // Password access (spec §5.5, §5.7): the one-time password on, a guest watching, and password pairing
+        // paused after five wrong passwords from 192.0.2.4 (the pause still running at `previewNow`).
+        list.append(Sample(name: "onetime", snapshot: home { $0.password = PasswordStatus(oneTimeOn: true, oneTime: "K7M2X9PQ") }))
+        list.append(Sample(name: "guest", snapshot: home {
+            $0.password = PasswordStatus(oneTimeOn: true, oneTime: "K7M2X9PQ", guests: [
+                PasswordStatus.Guest(id: "AbCdEf", name: "Lan’s iPhone (iPhone16,1)", joinedAt: previewNow.addingTimeInterval(-7 * 60), inSession: true)])
+        }))
+        list.append(Sample(name: "paused", snapshot: home {
+            $0.password = PasswordStatus(pausedUntil: previewNow.addingTimeInterval(240), pausedAfter: 5, pausedFrom: "192.0.2.4")
         }))
         list.append(Sample(name: "older-device", snapshot: home { $0.olderDeviceAt = previewNow.addingTimeInterval(-90) }))
         var closed = HostStatusSnapshot()
@@ -849,6 +902,7 @@ extension DebugHooks {
         var status: RemoteStatus
         var requirePairing = true
         var showPairingWindowToScreenSharing = false
+        var password = PasswordStatus()
     }
 
     /// pane-devices-{required,off,empty,screensharing,unavailable}: three devices, one paired over
@@ -872,6 +926,18 @@ extension DebugHooks {
             DevicesPaneSample(name: "empty", status: RemoteStatus(homeDoor: .pairingRequired)),
             DevicesPaneSample(name: "screensharing", status: RemoteStatus(homeDoor: .pairingRequired),
                               showPairingWindowToScreenSharing: true),
+            // Connect with a Password (spec §5.7): the unattended password not set, set, and stale after a
+            // new key; the one-time password on; Require pairing off beside it.
+            DevicesPaneSample(name: "password-notset", status: RemoteStatus(homeDoor: .pairingRequired)),
+            DevicesPaneSample(name: "password-set", status: RemoteStatus(homeDoor: .pairingRequired),
+                              password: PasswordStatus(unattended: .set(now.addingTimeInterval(-2 * 86_400)))),
+            DevicesPaneSample(name: "password-newkey", status: RemoteStatus(homeDoor: .pairingRequired),
+                              password: PasswordStatus(unattended: .newKey)),
+            DevicesPaneSample(name: "onetime-on", status: RemoteStatus(homeDoor: .pairingRequired),
+                              password: PasswordStatus(unattended: .set(now.addingTimeInterval(-2 * 86_400)), oneTimeOn: true,
+                                                       oneTime: "K7M2X9PQ")),
+            DevicesPaneSample(name: "pairing-off", status: RemoteStatus(homeDoor: .open), requirePairing: false,
+                              password: PasswordStatus(unattended: .set(now.addingTimeInterval(-2 * 86_400)))),
             DevicesPaneSample(name: "unavailable",
                               status: RemoteStatus(identityProblem: keychainProblem,
                                                    homeDoor: .unavailable("Sill couldn’t use its key in the keychain (\(keychainProblem))"))),
