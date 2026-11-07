@@ -542,7 +542,12 @@ package final class RemoteAccess {
             return "\(error)"
         }
         paired = rest
-        if let fp = device.fingerprintData { lastSeen[RemoteIdentity.shortName(fp)] = nil }
+        if let fp = device.fingerprintData {
+            lastSeen[RemoteIdentity.shortName(fp)] = nil
+            // Every way this key gets in ends: a guest record (a one-time password it typed) would otherwise
+            // put it back in the snapshot as "(guest)" (§5.5).
+            passwords.forget(fp)
+        }
         publishTrust()
         publish()
         let fp = device.fingerprintData
@@ -656,6 +661,8 @@ package final class RemoteAccess {
             paired.removeAll { $0.fingerprint == device.fingerprint }
             paired.append(device)
             save()
+            // Paired for good: no longer a guest, if it was one (a key is one or the other).
+            passwords.forget(attempt.deviceFingerprint)
             publishTrust()
             print("Paired \(device.displayName) (key \(RemoteIdentity.shortName(attempt.deviceFingerprint))…) from \(attempt.display), "
                   + "with \(attempt.request.method == PairRequest.qr ? "the QR code" : "the code").")
@@ -691,7 +698,8 @@ package final class RemoteAccess {
     /// then names. At either door: the remote door reads `sill-pair/1` for it only while a password can be
     /// judged (DoorPolicy.Trust.passwordOpen).
     private func judgePassword(_ a: Door.PairAttempt, _ identity: HostIdentity) -> PairResult {
-        switch passwords.judge(a.request, deviceFingerprint: a.deviceFingerprint, source: a.display, identity: identity, macName: macName) {
+        switch passwords.judge(a.request, deviceFingerprint: a.deviceFingerprint, alreadyPaired: isPaired(a.deviceFingerprint),
+                               source: a.display, identity: identity, macName: macName) {
         case .answer(let r):
             return r
         case .guest(let r):
@@ -818,6 +826,8 @@ package final class RemoteAccess {
             return PairResult(ok: false, reason: PairResult.openOnMac)
         }
         paired = next
+        // Paired for good: no longer a guest, if it was one (a key is one or the other).
+        passwords.forget(a.deviceFingerprint)
         publishTrust()
         publish()
         print("Paired \(device.displayName) (key \(RemoteIdentity.shortName(a.deviceFingerprint))…) over the USB cable (\(a.display)).")

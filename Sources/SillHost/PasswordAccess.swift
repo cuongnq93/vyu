@@ -189,8 +189,11 @@ package final class PasswordAccess {
 
     // MARK: Judging kind 19 of the second generation
 
-    /// One `password` or `oneTime` request. `source` names where it came from in the lines.
-    func judge(_ request: PairRequest, deviceFingerprint: Data, source: String, identity: HostIdentity, macName: String) -> Outcome {
+    /// One `password` or `oneTime` request. `source` names where it came from in the lines. `alreadyPaired`:
+    /// the key is on the trust list (RemoteAccess), so a right one-time password makes it no guest: it is
+    /// paired for good already, and a guest record beside that would outlive its Remove.
+    func judge(_ request: PairRequest, deviceFingerprint: Data, alreadyPaired: Bool, source: String, identity: HostIdentity,
+               macName: String) -> Outcome {
         let proof = Base64URL.decode(request.proof) ?? Data()
         let generation = PasswordPairing.generation
         let device = Self.deviceName(request)
@@ -224,7 +227,7 @@ package final class PasswordAccess {
             pauseEnd?.cancel()
             // Paired for good now: no longer a guest, if it was one (its key's sessions are a paired
             // device's from here on).
-            _ = guests.end(deviceFingerprint)
+            forget(deviceFingerprint)
             print("Password: \(device) paired with the unattended password from \(source).")
             return .paired(okResult(key: key, deviceFingerprint: deviceFingerprint, identity: identity, macName: macName, access: nil))
         case PairRequest.oneTime:
@@ -248,6 +251,14 @@ package final class PasswordAccess {
                     return .answer(PairResult(ok: false, reason: PairResult.wrongPassword, triesLeft: 0,
                                               message: "Wrong one-time password. \(macName) shows a new one now."))
                 }
+            }
+            if alreadyPaired {
+                // A device paired for good is no guest of anything (§5.5, §6.5): its answer is a paired
+                // device's (no `access`), and nothing is added that its Remove would leave behind. The
+                // one-time password was used, so it changes all the same.
+                print("Guest: \(device) typed the one-time password from \(source); it is paired already, and the password changed.")
+                renewOneTime(identity: identity, why: nil)
+                return .answer(okResult(key: key, deviceFingerprint: deviceFingerprint, identity: identity, macName: macName, access: nil))
             }
             admitGuest(deviceFingerprint, request)
             print("Guest: \(device) joined with the one-time password from \(source); it changed.")
@@ -308,6 +319,16 @@ package final class PasswordAccess {
         }
         scheduleExpiry()
         onChange?()
+        return true
+    }
+
+    /// The key was removed from the trust list, or paired for good some other way (RemoteAccess): no longer
+    /// a guest either, with no line (the removal's or the pairing's says it), so no way in is left behind.
+    /// Whether it was one. The caller publishes the snapshot.
+    @discardableResult
+    func forget(_ fingerprint: Data) -> Bool {
+        guard guests.end(fingerprint) != nil else { return false }
+        scheduleExpiry()
         return true
     }
 
