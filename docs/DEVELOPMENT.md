@@ -1689,9 +1689,12 @@ menu's Connect to Another Mac… opens the connect window: no browsing, no socke
   open door's, "Open to any device"). This Mac's own row is never listed. Select a row: a saved Mac's
   Connect, a double-click or Return connects. A Mac not paired opens under its row instead, with two tabs:
   Password (the unattended or the one-time password, one field for either: Connecting with a password,
-  above; dimmed with "Update Sill on ‹Mac› to use a password." for a Sill that takes none) and Code on
-  ‹Mac›, where Ask ‹Mac› for a Code asks it to show its 12-digit code (selecting a row, or moving through
-  the list with the arrow keys, never does). Esc folds it, as Cancel does. A guest's session says "Guest
+  above) and Code on ‹Mac›, where Ask ‹Mac› for a Code asks it to show its 12-digit code (selecting a row,
+  or moving through the list with the arrow keys, never does). For a Sill that takes no password, Code on
+  ‹Mac› is chosen first, and the Password tab, still selectable, has no field, only "Update Sill on ‹Mac› to
+  use a password.". A saved Mac that removed this Mac, or has a new key, stays in My Macs with its Forget
+  and opens the same way. Esc folds it, as Cancel does. A Mac that shows its code for an ask no opened row
+  sent (Connect on a row over the cable) takes the code in a sheet. A guest's session says "Guest
   session" under the viewer's title, and its Mac is never saved. The toolbar's + is Add a Mac: an address
   and a password or a code, or a `sill://pair…` link pasted into the address. Right-click a saved Mac to
   Forget it. While a dial or the automatic reconnect runs with no session, Stop ends it.
@@ -1758,7 +1761,9 @@ this Mac's loopback:
 `Scripts/mac-viewer/loopback.sh` runs all of it against `SillHost --synthetic --pairing` with five client runs
 (pair, again, self, sheet, features), then five password runs against a second host with `--password-file`
 and `--one-time-password` (pwpair, pwpause, guest, guestsettings, and oldhost, against a host built from
-`git archive` of the commit before password access), and checks every line the hosts and the clients print.
+`git archive` of the commit before password access), and otp, against a third whose one-time password is not
+fixed, so it changes (a guest's use, five wrong tries, a paired device typing it, which stays paired), and
+checks every line the hosts and the clients print.
 Run it alone, with the screen unlocked; the shell needs Accessibility (the host reads the menus of
 `Scripts/menufixture.swift`). `Scripts/mac-viewer/pasteboard.swift` reads and writes its test pasteboards, and
 `Scripts/mac-viewer/pwclient.swift` is the password runs' test client (Connecting with a password, above).
