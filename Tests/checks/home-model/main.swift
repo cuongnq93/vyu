@@ -280,7 +280,7 @@ check("12 the same key answering after all: its pairing replaces the marked reco
 // A browse result's record as StreamClient.record(of:) reads it, on the metadata NWBrowser gives it.
 func rowRecord(_ metadata: NWBrowser.Result.Metadata) -> P.RowRecord? {
     guard case .bonjour(let txt) = metadata, !txt.isEmpty else { return nil }
-    return P.RowRecord(tag: txt[RecognitionTag.txtKey], door: mapped(HomeDoorTXT.door(txt)))
+    return P.RowRecord(tag: txt[RecognitionTag.txtKey], door: mapped(HomeDoorTXT.door(txt)), takesPassword: PasswordTXT.takesPassword(txt.dictionary))
 }
 // The Mac's record as HostIdentity.txtRecord builds it for a TLS home door that requires pairing.
 let txtM = NWTXTRecord([RecognitionTag.txtKey: tagM, HomeDoorTXT.key: HomeDoorTXT.value(requirePairing: true)])
@@ -293,6 +293,18 @@ check("13 no metadata, an empty TXT record (one zero byte, as a plain door regis
 check("13 a bare p is a record that requires pairing; r alone is a record of a plain door (the Mac's own word)",
       rowRecord(.bonjour(bareP)) == P.RowRecord(tag: tagM, door: .pairingRequired)
       && rowRecord(.bonjour(NWTXTRecord([RecognitionTag.txtKey: tagM]))) == P.RowRecord(tag: tagM, door: .plain))
+// Password access (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §4.6): `w=1`
+// says the Mac's Sill takes a password; without it (an older Sill), or with another value, it does not.
+let txtW = NWTXTRecord([RecognitionTag.txtKey: tagM, HomeDoorTXT.key: HomeDoorTXT.value(requirePairing: true),
+                        PasswordTXT.key: PasswordTXT.value])
+check("13 w=1: a record of a Mac that takes a password",
+      rowRecord(.bonjour(txtW)) == P.RowRecord(tag: tagM, door: .pairingRequired, takesPassword: true))
+var bareW = NWTXTRecord([RecognitionTag.txtKey: tagM, HomeDoorTXT.key: "1"])
+_ = bareW.setEntry(.none, for: PasswordTXT.key)
+check("13 no w (an older Sill), w=0 or a bare w: a record of a Mac that takes no password",
+      rowRecord(.bonjour(txtM))?.takesPassword == false && P.RowRecord(tag: tagM, door: .open).takesPassword == false
+      && rowRecord(.bonjour(NWTXTRecord([RecognitionTag.txtKey: tagM, HomeDoorTXT.key: "1", PasswordTXT.key: "0"])))?.takesPassword == false
+      && rowRecord(.bonjour(bareW))?.takesPassword == false)
 // M saved, seen over TLS, reached as "Mac mini"; its rows as recomputeMacs builds them in a DEBUG build.
 let unplugSaved = [savedMac(macM, fp: fpM, rk: rkM)]
 let unplugNames = unplugSaved.map { (macID: $0.macID, bonjourName: $0.bonjourName) }

@@ -1,8 +1,10 @@
 #!/bin/bash
 # GoodbyePolicy (iOSClient), how a session ends after the Mac's goodbye: every row of the plan's
 # section 7.3 (today's five reasons, "update" and a reason the device does not know), the cleaning
-# of the Mac's message, and when the device reconnects (docs/update-notice-plan.md).
-# Compiled with StreamProtocol's sources as one module (build.sh strips `import StreamProtocol`).
+# of the Mac's message, and when the device reconnects (docs/update-notice-plan.md); a guest's
+# "guestEnded" (password access, spec §4.5).
+# Compiled with StreamProtocol's sources as one module (build.sh strips `import StreamProtocol`), and
+# PasswordCopy.swift.
 #   Tests/checks/goodbye/run.sh             compile and run the check
 #   Tests/checks/goodbye/run.sh --mutants   one-line mutants of GoodbyePolicy.swift; each must fail it
 here="$(cd "$(dirname "$0")" && pwd)"

@@ -165,7 +165,7 @@ final class Door {
     private func trustFor(_ fp: Data?, _ t: TrustSnapshot) -> DoorPolicy.Trust {
         DoorPolicy.Trust(hasKey: fp != nil, paired: fp.map { t.paired[$0] != nil } ?? false, requirePairing: t.requirePairing,
                          remoteAccess: t.remoteAccess, internetAccess: t.internetAccess, pairingOpen: t.pairingOpen,
-                         remotePairingOpen: t.remotePairingOpen)
+                         remotePairingOpen: t.remotePairingOpen, passwordOpen: t.passwordOpen)
     }
 
     /// On `queue`, in the TLS handshake: trust is the pin and the protocol, nothing else.
@@ -378,9 +378,10 @@ final class Door {
     /// `sill-pair/1`: exactly one kind 19 of at most 4 KB within 4 s of `.ready`, which pays for the
     /// place it held (`Places.End.request`: a tenth for a device's, which comes at once; more for one
     /// held back toward its deadline), then DoorPolicy.pairing says how it is treated: judged on the
-    /// main actor (an ask at home, or a proof for the pairing window), or, for an ask at the remote
-    /// door and for a request of a later generation (`v` not 1) at either, answered `closed` here
-    /// with no try counted. One kind 20 back, then closed once that is sent (or after 250 ms). A
+    /// main actor (an ask at home, a proof for the pairing window, or a password: PasswordAccess), or,
+    /// for an ask at the remote door, a second-generation method that is no password's and a request
+    /// of a later generation (`v` neither 1 nor 2) at either, answered `closed` here with no try
+    /// counted. One kind 20 back, then closed once that is sent (or after 250 ms). A
     /// device that goes away before its kind 19 is not refused, only closed. Pairing is never
     /// refused for the device's age (DeviceGate judges sessions only): a device too old for this
     /// Mac's sessions can still pair, and hears the update notice when it connects.

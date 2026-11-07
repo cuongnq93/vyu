@@ -52,14 +52,18 @@ struct FoundMac: Identifiable, Hashable {
     /// The row's word, and VoiceOver's label and hint for it (DiscoveryPolicy.rowWord): how the Mac is
     /// reachable, as before, or "Not paired", "Wired" for an unpaired Mac over the cable, "Update Sill".
     let homeWord: DiscoveryPolicy.RowWord
+    /// Its TXT record says `w` (PasswordTXT): this Mac's Sill takes a password (spec §6.6). False for a
+    /// Remote row and for a record without it: an older Sill, which answers a password `closed`.
+    let takesPassword: Bool
 
     init(name: String, endpoint: NWEndpoint?, route: Route, macID: String? = nil, savedByName: String? = nil,
          carriesTag: Bool = false, method: DiscoveryPolicy.Method? = nil, wired: NWInterface? = nil, wifi: NWInterface? = nil,
-         door: DiscoveryPolicy.HomeDoor = .plain, homeWord: DiscoveryPolicy.RowWord? = nil) {
+         door: DiscoveryPolicy.HomeDoor = .plain, homeWord: DiscoveryPolicy.RowWord? = nil, takesPassword: Bool = false) {
         self.name = name; self.endpoint = endpoint; self.route = route; self.macID = macID; self.savedByName = savedByName
         self.carriesTag = carriesTag
         self.method = method; self.wired = wired; self.wifi = wifi
         self.door = door; self.homeWord = homeWord ?? .method(method)
+        self.takesPassword = takesPassword
     }
 
     /// Reached over peer-to-peer Wi-Fi alone: the one kind of row connected with includePeerToPeer.
@@ -165,6 +169,24 @@ final class StreamClient: ObservableObject {
     // Remote access (StreamClient+Remote.swift). Published on main; the DEBUG harness seeds them.
     /// The Macs this device paired with (SavedMacs), persisted in `SavedMacs.defaultsKey`.
     @Published var savedMacs: [SavedMac] = []
+    /// The Mac a one-time password let this device into (spec §6.5): what a saved Mac would be, in memory
+    /// alone, for this session and its reconnects within `GuestPassGrace.seconds` (60 s) after a loss. Never in
+    /// Sill.savedMacs; forgotten at the guest's goodbye, at Disconnect and Forget, and when the 60 s run out
+    /// (`keepGuest`, `forgetGuest`). Its rows are read again whenever it changes (`guestRows`).
+    @Published var guestMac: SavedMac? {
+        didSet { if guestMac?.macID != oldValue?.macID { recomputeMacs() } }
+    }
+    /// The session's Mac is the guest's (the viewer's "Guest session").
+    var isGuestSession: Bool { connected && session?.macID != nil && session?.macID == guestMac?.macID }
+    /// The guest's 60 s without a session (`startGuestExpiry`). Main thread.
+    private var guestExpiry: DispatchWorkItem?
+    /// The network and Direct rows (FoundMac.id) whose TXT tag the guest's recognition key resolves
+    /// (`recomputeMacs`): its Mac is in no saved list, so no row of it names a saved Mac, and the automatic
+    /// reconnect knows them by this (`reconnectMatches(_:_:)`).
+    private(set) var guestRows = Set<String>()
+    /// How long the device keeps a guest's Mac without a session: the Mac's own `GuestPass.grace` (spec §5.5),
+    /// which is the host's (SillHostCore) and so spelled again here.
+    enum GuestPassGrace { static let seconds: Double = 60 }
     /// Custom group names assigned to saved Macs (ConnectionList), persisted in `ConnectionList.groupsKey`.
     @Published var macGroups: [String: String] = [:]
     /// Last-stream preview pictures for saved Macs (ConnectionList), stored in Caches/SillPreviews: those
@@ -187,8 +209,9 @@ final class StreamClient: ObservableObject {
     @Published var pairing = PairingPhase.idle {
         didSet {
             #if DEBUG
-            // The simulator gates read what the card or the overlay says here.
-            if pairing != oldValue, case .failed(let p) = pairing { print("pairing: \(p.text)") }
+            // The simulator gates, and Scripts/mac-viewer/loopback.sh's password runs, read what the card or
+            // the overlay says here.
+            if pairing != oldValue, case .failed(let p) = pairing { print("pairing: failed: \(p.text)") }
             #endif
         }
     }
@@ -1461,6 +1484,9 @@ final class StreamClient: ObservableObject {
         // a row whose tag names none of them is the one of its name (DiscoveryPolicy.rowMac).
         let byName = savedMacs.sorted { ($0.lastConnectedAt ?? $0.pairedAt) > ($1.lastConnectedAt ?? $1.pairedAt) }
             .map { (macID: $0.macID, bonjourName: $0.bonjourName) }
+        // The guest's Mac (`guestMac`), by its own tag: the rows its reconnect may dial. They stay rows of a
+        // Mac this device has not paired with.
+        var guestIDs = Set<String>()
         var next = rows.compactMap { row -> FoundMac? in
             guard let seen = (row.direct ? nearby : network).first(where: { $0.name == row.name }) else { return nil }
             let wired = DiscoveryPolicy.dialInterface(direct: row.direct, interfaces: seen.policy)
@@ -1480,12 +1506,15 @@ final class StreamClient: ObservableObject {
                                                homeTLS: saved?.homeTLS == true, debug: Self.debugBuild, method: method,
                                                cable: wired.map { DiscoveryPolicy.carriesOnlyLinkLocal($0, own: own) } ?? false,
                                                newKey: saved?.newKey == true)
-            return FoundMac(name: row.name, endpoint: seen.endpoint, route: row.direct ? .direct : .network,
-                            macID: macID, savedByName: savedByName, carriesTag: carriesTag, method: method,
-                            wired: wired.flatMap { name in seen.interfaces.first { $0.name == name } },
-                            wifi: wifi.flatMap { name in seen.interfaces.first { $0.name == name } },
-                            door: door, homeWord: word)
+            let found = FoundMac(name: row.name, endpoint: seen.endpoint, route: row.direct ? .direct : .network,
+                                 macID: macID, savedByName: savedByName, carriesTag: carriesTag, method: method,
+                                 wired: wired.flatMap { name in seen.interfaces.first { $0.name == name } },
+                                 wifi: wifi.flatMap { name in seen.interfaces.first { $0.name == name } },
+                                 door: door, homeWord: word, takesPassword: read?.takesPassword ?? false)
+            if macID == nil, let g = guestMac, SavedMacs.recognize(tag: read?.tag, in: [g]) != nil { guestIDs.insert(found.id) }
+            return found
         }
+        guestRows = guestIDs
         for mac in next where mac.route == .network && paths.wifi[mac.name] != nil { lastWifiRow[mac.name] = mac }
         // The moment a saved Mac's network row goes is what holds back its remote dial; the last
         // look while it was listed can be the connect, hours before the loss.
@@ -1944,6 +1973,7 @@ final class StreamClient: ObservableObject {
         // home card never comes back for it with the connect screen.
         cancelHomeAsk(idleStatus: false)
         connected = true
+        guestSessionConnected()
         askedNearby = false
         connectedAt = Date()
         pinRefusedRows = []
@@ -3331,6 +3361,7 @@ final class StreamClient: ObservableObject {
     private func finishDisconnect() {
         freshPictureWait = nil
         reconnect = nil
+        forgetGuest()            // a guest's one session ends here (spec §6.5)
         cancelRemoteDial()
         let c = connection
         connection = nil
@@ -3349,7 +3380,7 @@ final class StreamClient: ObservableObject {
     private func freshPictureOnLeaving() -> ConnectionList.FreshPicture {
         guard connected, videoSize != .zero, let macID = session?.macID else { return .stored }
         let inFront = ClientPlatform.isInFront(displayView)
-        let takes = ConnectionList.takesPreview(style: connectionStyle, sceneActive: inFront, saved: savedMac(macID) != nil)
+        let takes = ConnectionList.takesPreview(style: connectionStyle, sceneActive: inFront, saved: isSaved(macID))
         let now = ProcessInfo.processInfo.systemUptime
         let decision = ConnectionList.freshPicture(takesPreview: takes, streaming: active != .none,
                                                    sinceLastAsk: keyframeRecovery.lastAsk.map { now - $0 },
@@ -3428,7 +3459,7 @@ final class StreamClient: ObservableObject {
                     #endif
                     switch result {
                     case .success(let picture):
-                        guard ConnectionList.keepsDecodedPicture(style: self.connectionStyle, saved: self.savedMac(macID) != nil) else {
+                        guard ConnectionList.keepsDecodedPicture(style: self.connectionStyle, saved: self.isSaved(macID)) else {
                             #if DEBUG
                             print("tiles: no picture of \(macID) kept: decoded in \(ms) ms, but the list is on or the Mac is no longer saved")
                             #endif
@@ -3504,6 +3535,65 @@ final class StreamClient: ObservableObject {
         }
     }
 
+    // MARK: A guest's Mac (spec §6.5)
+
+    /// A one-time password let this device in as `mac`'s guest: kept in memory alone, and idle from now
+    /// as the Mac counts a guest idle from the moment it joins (GuestPass), so one whose first session never
+    /// connects is forgotten as the Mac forgets it. Main thread.
+    func keepGuest(_ mac: SavedMac) {
+        guestMac = mac
+        startGuestExpiry()
+    }
+
+    /// The guest's Mac has no session (just let in, or its session lost): forgotten in
+    /// `GuestPassGrace.seconds` unless a session with it connects first (`guestSessionConnected`). Main thread.
+    func startGuestExpiry() {
+        guard let g = guestMac else { return }
+        guestExpiry?.cancel()
+        let item = DispatchWorkItem { [weak self] in self?.guestExpired(g) }
+        guestExpiry = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + GuestPassGrace.seconds, execute: item)
+    }
+
+    /// A session with the guest's Mac connected (the first, or its reconnect's): its 60 s stop. Main thread.
+    func guestSessionConnected() {
+        guard isGuestSession else { return }
+        guestExpiry?.cancel()
+        guestExpiry = nil
+    }
+
+    /// The guest's Mac forgotten now: its goodbye (`guestEnded`), Disconnect, Forget. Main thread.
+    func forgetGuest() {
+        guestExpiry?.cancel()
+        guestExpiry = nil
+        guestMac = nil
+    }
+
+    /// The guest's 60 s ran out with no session (spec §6.5): its Mac is forgotten, as the Mac forgets the
+    /// guest, and so is its reconnect, with a dial of it still coming up; "Your guest session on ‹Mac›
+    /// ended." unless a session with another Mac, or a dial or a pairing of another, owns the status line.
+    private func guestExpired(_ g: SavedMac) {
+        guestExpiry = nil
+        guard guestMac?.macID == g.macID, !isGuestSession else { return }
+        guestMac = nil
+        guard !connected else { return }
+        if reconnect?.macID == g.macID {
+            reconnect = nil
+            cancelRemoteDial()                     // the reconnect's own remote dial
+        }
+        if session?.macID == g.macID, let c = connection {
+            connection = nil
+            c.cancel()
+            tearDown(status: status, restartSearch: false)
+        }
+        guard reconnect == nil, connection == nil, remoteDial == nil, homeDialer == nil, pairingDial == nil else { return }
+        #if DEBUG
+        print("guest: no session with \(g.name) for \(Int(GuestPassGrace.seconds)) s; forgotten")
+        #endif
+        status = PasswordCopy.guestEnded(mac: g.name)
+        updateDiscovery()
+    }
+
     /// Clears everything the session owned. `restartSearch` false for a remote dial whose winner
     /// never delivered its window list: the connect screen never left, and its Remote rows must not
     /// vanish for another 3 s. Main thread.
@@ -3524,11 +3614,11 @@ final class StreamClient: ObservableObject {
         freshPictureWait = nil
         if connected, videoSize != .zero, let macID = session?.macID {
             let inFront = ClientPlatform.isInFront(displayView)
-            if ConnectionList.takesPreview(style: connectionStyle, sceneActive: inFront, saved: savedMac(macID) != nil) {
+            if ConnectionList.takesPreview(style: connectionStyle, sceneActive: inFront, saved: isSaved(macID)) {
                 takePreview(of: macID)
             } else {
                 #if DEBUG
-                print("tiles: no picture of \(macID) kept: \(connectionStyle), window in front \(inFront), saved \(savedMac(macID) != nil)")
+                print("tiles: no picture of \(macID) kept: \(connectionStyle), window in front \(inFront), saved \(isSaved(macID))")
                 #endif
             }
         }

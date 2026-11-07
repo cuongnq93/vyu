@@ -47,16 +47,17 @@ for o in origins {
 let alpns: [String?] = [session, pairing, nil, "h2", "sill/2", "SILL/1", ""]
 func allTrusts() -> [T] {
     var out: [T] = []
-    for bits in 0..<128 {
+    for bits in 0..<256 {
         out.append(T(hasKey: bits & 1 != 0, paired: bits & 2 != 0, requirePairing: bits & 4 != 0, remoteAccess: bits & 8 != 0,
-                     internetAccess: bits & 16 != 0, pairingOpen: bits & 32 != 0, remotePairingOpen: bits & 64 != 0))
+                     internetAccess: bits & 16 != 0, pairingOpen: bits & 32 != 0, remotePairingOpen: bits & 64 != 0,
+                     passwordOpen: bits & 128 != 0))
     }
     return out
 }
 func trustOracle(_ door: D.Door, _ alpn: String?, _ t: T) -> Bool {
     guard t.hasKey else { return false }
     if alpn == "sill/1" { return door == .home ? (t.paired || !t.requirePairing) : t.paired }
-    if alpn == "sill-pair/1" { return door == .home ? true : t.remotePairingOpen }
+    if alpn == "sill-pair/1" { return door == .home ? true : t.remotePairingOpen || (t.passwordOpen && t.remoteAccess) }
     return false
 }
 var vb = 0, vbOK = 0
@@ -64,7 +65,7 @@ for door in [D.Door.home, .remote] { for a in alpns { for t in allTrusts() {
     vb += 1
     if D.trusts(door, alpn: a, t) == trustOracle(door, a, t) { vbOK += 1 } else { print("  verify \(door) \(a ?? "nil") \(t)") }
 } } }
-check("verify block: \(vbOK) of \(vb) combinations (2 doors × 7 ALPNs × 128 trusts) match §4.2's table", vb == vbOK)
+check("verify block: \(vbOK) of \(vb) combinations (2 doors × 7 ALPNs × 256 trusts) match §4.2's table", vb == vbOK)
 check("verify, home sill/1: a paired key", D.trusts(.home, alpn: session, T(paired: true)))
 check("verify, home sill/1: an unpaired key with Require pairing on is refused", !D.trusts(.home, alpn: session, T(paired: false, requirePairing: true)))
 check("verify, home sill/1: any key while Require pairing is off", D.trusts(.home, alpn: session, T(paired: false, requirePairing: false)))
@@ -78,7 +79,8 @@ check("verify, remote sill-pair/1: a window only the home door takes (a device o
       !D.trusts(.remote, alpn: pairing, T(pairingOpen: true, remotePairingOpen: false)))
 check("verify, remote sill-pair/1: a window the Mac's user opened", D.trusts(.remote, alpn: pairing, T(pairingOpen: true, remotePairingOpen: true)))
 check("verify: another ALPN, none, or a later generation never", [nil, "h2", "sill/2", "SILL/1", ""].allSatisfy { a in
-    [D.Door.home, .remote].allSatisfy { !D.trusts($0, alpn: a, T(paired: true, requirePairing: false, remoteAccess: true, pairingOpen: true, remotePairingOpen: true)) } })
+    [D.Door.home, .remote].allSatisfy { !D.trusts($0, alpn: a, T(paired: true, requirePairing: false, remoteAccess: true, pairingOpen: true, remotePairingOpen: true,
+                                                                  passwordOpen: true)) } })
 
 // MARK: At .ready
 
@@ -92,7 +94,7 @@ func readyOracle(_ door: D.Door, _ alpn: String?, _ t: T, _ n: Int) -> D.AtReady
         if !t.remoteAccess { return .goodbye("remoteOff") }
         if n >= 8 { return .goodbye("busy") }
         return .session
-    case (.remote, "sill-pair/1"?): return t.remotePairingOpen ? .pairing : .refuse("unpaired")
+    case (.remote, "sill-pair/1"?): return t.remotePairingOpen || (t.passwordOpen && t.remoteAccess) ? .pairing : .refuse("unpaired")
     default: return .refuse("unpaired")
     }
 }
@@ -120,7 +122,8 @@ check("at .ready, remote sill-pair/1: only while the remote door takes proofs",
       D.atReady(.remote, alpn: pairing, T(pairingOpen: true, remotePairingOpen: false), remoteSessions: 0) == .refuse("unpaired")
       && D.atReady(.remote, alpn: pairing, T(pairingOpen: true, remotePairingOpen: true), remoteSessions: 0) == .pairing)
 check("at .ready: no key → refused, whatever the door and ALPN", [D.Door.home, .remote].allSatisfy { d in alpns.allSatisfy { a in
-    D.atReady(d, alpn: a, T(hasKey: false, paired: true, requirePairing: false, remoteAccess: true, remotePairingOpen: true), remoteSessions: 0) == .refuse("unpaired") } })
+    D.atReady(d, alpn: a, T(hasKey: false, paired: true, requirePairing: false, remoteAccess: true, remotePairingOpen: true, passwordOpen: true),
+              remoteSessions: 0) == .refuse("unpaired") } })
 check("maxRemoteSessions is 8, as RemoteServer's", D.maxRemoteSessions == 8)
 
 // MARK: After the device gate (the merge with main's update notice)
@@ -235,15 +238,15 @@ check("PairRequest.ask is the method the door looks for", PairRequest.ask == "as
 // withdrawn; the remote door answers it closed; never the window, which would count a wrong code.
 check("kind 19 cancel at home: withdraw, never the window", D.pairing(.home, method: "cancel", version: 1) == .withdraw)
 check("kind 19 cancel at the remote door: closed", D.pairing(.remote, method: "cancel", version: 1) == .closed)
-check("kind 19 cancel of another generation: closed at both doors",
-      D.pairing(.home, method: "cancel", version: 2) == .closed && D.pairing(.remote, method: "cancel", version: 2) == .closed)
+check("kind 19 cancel of another generation (v 0, 2, 3): closed at both doors", [0, 2, 3].allSatisfy { v in
+      D.pairing(.home, method: "cancel", version: v) == .closed && D.pairing(.remote, method: "cancel", version: v) == .closed })
 check("PairRequest.cancel is the method the door looks for, spelled exactly", PairRequest.cancel == "cancel"
       && ["Cancel", "CANCEL", "cancel "].allSatisfy { D.pairing(.home, method: $0, version: 1) == .window })
 // The floor: kind 19's generation is `v` (1). A later one (another method, another proof format)
 // is answered `closed` without a try at either door, never judged by the window, which would count
 // it as a wrong code and use up one of its five.
 var laterAll = 0, laterClosed = 0
-for d in [D.Door.home, .remote] { for m in ["ask", "qr", "code", "icloud", ""] { for v in [0, 2, 3, -1, Int.max] {
+for d in [D.Door.home, .remote] { for m in ["ask", "qr", "code", "icloud", "", "cancel"] { for v in [0, 2, 3, -1, Int.max] {
     laterAll += 1
     if D.pairing(d, method: m, version: v) == .closed { laterClosed += 1 }
 } } }
@@ -251,6 +254,46 @@ check("kind 19 of another generation (v 0, 2, 3, -1, max; every method; both doo
       laterAll == laterClosed)
 check("kind 19's generation is 1, and a request made here says so", PairRequest.version == 1
       && PairRequest(method: "qr", proof: "", name: "iPad", model: nil).v == 1)
+check("v0: closed", D.pairing(.home, method: "code", version: 0) == .closed && D.pairing(.remote, method: "qr", version: 0) == .closed)
+
+// The second generation (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §5.6): a
+// password, which PasswordAccess judges at either door; any other method of it closed, with no try counted.
+for door in [D.Door.home, .remote] {
+    check("v2 password at \(door): judged by PasswordAccess", D.pairing(door, method: PairRequest.password, version: 2) == .password)
+    check("v2 oneTime at \(door): judged by PasswordAccess", D.pairing(door, method: PairRequest.oneTime, version: 2) == .password)
+    for m in ["code", "qr", "ask", "cancel", "other", "", "Password", "onetime"] {
+        check("v2 \(m.isEmpty ? "(empty)" : m) at \(door): closed", D.pairing(door, method: m, version: 2) == .closed)
+    }
+    check("v1 password at \(door): the window, as any unknown v1 method", D.pairing(door, method: PairRequest.password, version: 1) == .window)
+    check("v1 oneTime at \(door): the window, as any unknown v1 method", D.pairing(door, method: PairRequest.oneTime, version: 1) == .window)
+    check("v3 at \(door): closed", D.pairing(door, method: PairRequest.password, version: 3) == .closed
+          && D.pairing(door, method: PairRequest.oneTime, version: 3) == .closed)
+}
+check("a password's generation is 2, as its requests say", PairRequest.passwordVersion == 2
+      && PairRequest(method: PairRequest.password, proof: "", name: "iPad", model: nil).v == 2
+      && PairRequest(method: PairRequest.oneTime, proof: "", name: "iPad", model: nil).v == 2)
+check("the remote door takes sill-pair/1 while a password can be judged",
+      D.trusts(.remote, alpn: pairing, T(remoteAccess: true, passwordOpen: true)) && !D.trusts(.remote, alpn: pairing, T(remoteAccess: true, passwordOpen: false)))
+// The final review: a window the Mac's user opened keeps the remote door listening with Remote Access off; a
+// password typed through it must not be judged (a guest cut off at once, the one-time password drawn again).
+check("the remote door judges no password while Remote Access is off, even with its listener up for a window",
+      !D.trusts(.remote, alpn: pairing, T(remoteAccess: false, passwordOpen: true))
+      && D.atReady(.remote, alpn: pairing, T(remoteAccess: false, passwordOpen: true), remoteSessions: 0) == .refuse("unpaired")
+      && D.trusts(.remote, alpn: pairing, T(remoteAccess: false, remotePairingOpen: true, passwordOpen: true))
+      && D.atReady(.remote, alpn: pairing, T(remoteAccess: false, remotePairingOpen: true, passwordOpen: true), remoteSessions: 0) == .pairing)
+check("a password request is judged at home whatever Remote Access says, at the remote door only with it on",
+      D.judgesPassword(.home, remoteAccess: false) && D.judgesPassword(.home, remoteAccess: true)
+      && !D.judgesPassword(.remote, remoteAccess: false) && D.judgesPassword(.remote, remoteAccess: true))
+check("the home door takes a password whatever Remote Access says",
+      D.trusts(.home, alpn: pairing, T(remoteAccess: false, passwordOpen: true))
+      && D.atReady(.home, alpn: pairing, T(remoteAccess: false, passwordOpen: true), remoteSessions: 0) == .pairing)
+check("a password never opens sill/1, at either door", !D.trusts(.remote, alpn: session, T(paired: false, remoteAccess: true, passwordOpen: true))
+      && !D.trusts(.home, alpn: session, T(paired: false, requirePairing: true, passwordOpen: true)))
+check("at .ready: remote pairing for a password",
+      D.atReady(.remote, alpn: pairing, T(remoteAccess: true, passwordOpen: true), remoteSessions: 0) == .pairing
+      && D.atReady(.remote, alpn: pairing, T(remoteAccess: true, passwordOpen: false), remoteSessions: 0) == .refuse("unpaired"))
+check("at .ready: a password never makes a remote session", D.atReady(.remote, alpn: session, T(paired: false, remoteAccess: true, passwordOpen: true),
+                                                                  remoteSessions: 0) == .refuse("unpaired"))
 
 // MARK: A handshake that failed
 

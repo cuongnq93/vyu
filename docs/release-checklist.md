@@ -140,7 +140,10 @@ serves the root or `/docs`, never `/site`. So:
   name escaped), puts privacy.html's date back to the one last published, and checks with a
   `grep -n` of a phrase from each block that nothing of it is left. Add the marker's line and its
   grep here when a pull request marks words; the release that ships them deletes its markers in
-  `site/`, keeps the words, and takes its lines out of here.
+  `site/`, keeps the words, and takes its lines out of here. Open on branch `password-access`:
+  Password (privacy.html's and support.html's paragraph on connecting with a password),
+  `perl -0pi -e 's/[ \t]*<!-- Password:.*?<!-- \/Password -->\n//gs' ../sill-site/*.html`, then
+  `grep -n 'one-time password' ../sill-site/*.html` finds nothing.
 - Once sill is public, it can serve the site itself: `git subtree push --prefix site origin gh-pages`,
   then Settings › Pages › gh-pages, / (root). Retire sill-site then.
 

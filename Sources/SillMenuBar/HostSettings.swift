@@ -52,6 +52,7 @@ final class HostSettings {
         static let shareClipboard = "shareClipboard"
         static let sendAudio = "sendAudio"
         static let showPairingWindowToScreenSharing = "showPairingWindowToScreenSharing"
+        static let oneTimePassword = "oneTimePassword"
     }
 
     var config: HostConfig {
@@ -112,6 +113,17 @@ final class HostSettings {
     }
     @ObservationIgnored var onPairingWindowSharingChange: (@MainActor () -> Void)?
 
+    /// The one-time password's switch (Settings › Devices, spec §5.1): off by default. The Mac's alone; a
+    /// device never sets it. The app hands it to the host as it changes (AppModel).
+    var oneTimePassword: Bool {
+        didSet {
+            guard oneTimePassword != oldValue else { return }
+            defaults.set(oneTimePassword, forKey: Key.oneTimePassword)
+            onOneTimePasswordChange?()
+        }
+    }
+    @ObservationIgnored var onOneTimePasswordChange: (@MainActor () -> Void)?
+
     @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -142,6 +154,8 @@ final class HostSettings {
             Key.sendAudio: base.sendAudio,
             // Off: whoever can see this Mac's screen remotely could read a code (PairingWindowSharing).
             Key.showPairingWindowToScreenSharing: false,
+            // Off: a guest's way in is the Mac's own choice (spec §5.1).
+            Key.oneTimePassword: false,
         ])
         config = HostConfig(maxFPS: defaults.integer(forKey: Key.maxFPS),
                             captureScale: CGFloat(defaults.double(forKey: Key.captureScale)),
@@ -163,6 +177,7 @@ final class HostSettings {
         remoteAddressName = defaults.string(forKey: Key.remoteAddressName) ?? ""
         updateCheck = defaults.bool(forKey: Key.updateCheck)
         showPairingWindowToScreenSharing = defaults.bool(forKey: Key.showPairingWindowToScreenSharing)
+        oneTimePassword = defaults.bool(forKey: Key.oneTimePassword)
         settingsTab = defaults.string(forKey: Key.settingsTab).flatMap(SettingsTab.init(rawValue:)) ?? .general
         permissionsOnboardingDismissed = defaults.bool(forKey: Key.permissionsOnboardingDismissed)
         askedScreenRecording = defaults.bool(forKey: Key.askedScreenRecording)

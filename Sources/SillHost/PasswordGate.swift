@@ -1,0 +1,99 @@
+import Foundation
+
+/// Wrong passwords, spaced out and paused (spec §5.4), so nobody guesses either password over the network.
+/// One streak for each password. After a wrong one the next try is taken 1, 2, 4, then 8 s later, from
+/// any source; a try sooner is `busy` and counts for nothing. The unattended password's fifth wrong one in a
+/// streak pauses password pairing for 60 s, the next pause 300 s, then 900 s, then 3,600 s each; while
+/// paused every try, the right password too, is `paused` and counts for nothing. The one-time password's
+/// fifth makes PasswordAccess draw a new one instead. A right password ends its streak; 24 hours without a
+/// wrong password of either kind bring the pauses back to the first. Pure: `now` is passed in (monotonic
+/// seconds), and everything lives in memory.
+struct PasswordGate: Sendable {
+    enum Kind: Hashable, Sendable { case password, oneTime }
+
+    enum Verdict: Equatable, Sendable {
+        /// Judge the proof now.
+        case judge
+        /// Too soon after a wrong one; nothing counted.
+        case busy(retryAfter: Double)
+        /// The unattended password is paused; nothing counted.
+        case paused(retryAfter: Double)
+    }
+
+    enum AfterWrong: Equatable, Sendable {
+        /// The wrong ones still taken before the streak ends (4, 3, 2, 1).
+        case triesLeft(Int)
+        /// The unattended password's streak ended: paused this long.
+        case pausedFor(Double)
+        /// The one-time password's streak ended: draw a new one.
+        case renewOneTime
+    }
+
+    static let maxWrong = 5
+    static let spacing: [Double] = [1, 2, 4, 8]
+    static let pauses: [Double] = [60, 300, 900, 3600]
+    static let forgetAfter: Double = 24 * 3600
+
+    /// `pauses` replaced by SILL_TEST_PASSWORD_PAUSE on a test host.
+    let pauseLengths: [Double]
+
+    private struct Streak: Sendable { var wrong = 0; var nextAt = 0.0 }
+    private var streaks: [Kind: Streak] = [:]
+    private(set) var pausedUntil = 0.0
+    /// The pauses so far since the last 24 hours without a wrong password: the next one's index.
+    private(set) var pauseLevel = 0
+    private var lastWrongAt: Double?
+
+    init(pauseLengths: [Double] = Self.pauses) {
+        self.pauseLengths = pauseLengths.isEmpty ? Self.pauses : pauseLengths
+    }
+
+    /// Whether a try of `kind` is judged now.
+    mutating func admit(_ kind: Kind, now: Double) -> Verdict {
+        forgetIfQuiet(now: now)
+        if kind == .password, now < pausedUntil { return .paused(retryAfter: pausedUntil - now) }
+        let s = streaks[kind] ?? Streak()
+        if now < s.nextAt { return .busy(retryAfter: s.nextAt - now) }
+        return .judge
+    }
+
+    /// A judged try of `kind` was wrong.
+    mutating func wrong(_ kind: Kind, now: Double) -> AfterWrong {
+        forgetIfQuiet(now: now)
+        lastWrongAt = now
+        var s = streaks[kind] ?? Streak()
+        s.wrong += 1
+        if s.wrong >= Self.maxWrong {
+            streaks[kind] = Streak()
+            switch kind {
+            case .password:
+                let length = pauseLengths[min(pauseLevel, pauseLengths.count - 1)]
+                pauseLevel += 1
+                pausedUntil = now + length
+                return .pausedFor(length)
+            case .oneTime:
+                return .renewOneTime
+            }
+        }
+        s.nextAt = now + Self.spacing[min(s.wrong - 1, Self.spacing.count - 1)]
+        streaks[kind] = s
+        return .triesLeft(Self.maxWrong - s.wrong)
+    }
+
+    /// A judged try of `kind` was right, or (the one-time password) it was drawn again: its streak ends.
+    mutating func reset(_ kind: Kind) {
+        streaks[kind] = Streak()
+    }
+
+    /// The seconds left of a pause, or nil when none runs.
+    func pauseLeft(now: Double) -> Double? {
+        now < pausedUntil ? pausedUntil - now : nil
+    }
+
+    private mutating func forgetIfQuiet(now: Double) {
+        guard let last = lastWrongAt, now - last >= Self.forgetAfter else { return }
+        pauseLevel = 0
+        streaks = [:]
+        lastWrongAt = nil
+    }
+}

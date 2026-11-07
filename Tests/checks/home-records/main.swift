@@ -48,6 +48,12 @@ check("displayMethod: with the QR code, with a code, over the USB cable",
       && plain.displayMethod == "with a code" && viaCable.displayMethod == "over the USB cable")
 check("displayMethod: a method this build does not know names none", PairedDevice(fingerprint: fpA, name: "", model: nil, pairedAt: 0, method: "icloud").displayMethod == nil)
 check("the method strings: qr, code, cable", PairRequest.qr == "qr" && PairRequest.code == "code" && PairResult.cable == "cable")
+// Password access (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §5.6, §7.2).
+check("displayMethod: a key paired with the unattended password is \"with the password\"",
+      PairedDevice(fingerprint: fpA, name: "", model: nil, pairedAt: 0, method: PairRequest.password).displayMethod == "with the password"
+      && PairRequest.password == "password")
+check("displayMethod: a one-time password pairs nothing (a guest), so it names no method",
+      PairedDevice(fingerprint: fpA, name: "", model: nil, pairedAt: 0, method: PairRequest.oneTime).displayMethod == nil)
 
 // MARK: SavedMac
 
@@ -152,8 +158,44 @@ if let keyM = RemoteKey.generate(), let mac = HostIdentity(privateKey: keyM, rec
           && RequirePairingValue.encode(false, macID: mac.macID, sign: { _ in Data() }) == nil)
     check("require pairing: the signed message names the purpose and the Mac",
           String(decoding: RequirePairingValue.offMessage(macID: mac.macID), as: UTF8.self) == "sill-require-pairing-off-v1\n\(mac.macID)")
+    // The TXT record (§4.6): `w` beside `p` on a TLS home door, a password set or not; a plain door has neither.
+    let tlsRequired = mac.txtRecord(homeDoor: "1"), tlsOpen = mac.txtRecord(homeDoor: "0"), plainDoor = mac.txtRecord()
+    check("TXT: a TLS home door says w=1 beside p, with pairing required or not",
+          tlsRequired?["w"] == "1" && tlsRequired?["p"] == "1" && tlsOpen?["w"] == "1" && tlsOpen?["p"] == "0")
+    check("TXT: a plain door carries neither p nor w", plainDoor != nil && plainDoor?["w"] == nil && plainDoor?["p"] == nil)
+    check("TXT: a device reads w as taking a password", tlsRequired.map { PasswordTXT.takesPassword($0.dictionary) } == true
+          && plainDoor.map { PasswordTXT.takesPassword($0.dictionary) } == false)
 } else {
     check("require pairing: two P-256 keys and their identities", false)
+}
+
+// MARK: The unattended password's record in the stores (§5.1)
+
+// Its own item beside the trust list: saved, read back, deleted by nil (a delete of nothing is no
+// error), and in the test directory a file of mode 0600. Memory and the test directory only: a check
+// never touches a keychain.
+let verifierRecord = Data("v1.record".utf8)
+let memoryStore = MemoryIdentityStore()
+check("memory store: no password record until one is saved", (try? memoryStore.loadPasswordVerifier()) == .some(nil))
+try? memoryStore.savePasswordVerifier(verifierRecord)
+check("memory store: the record saved reads back", (try? memoryStore.loadPasswordVerifier()) == verifierRecord)
+try? memoryStore.savePasswordVerifier(nil)
+check("memory store: nil deletes it", (try? memoryStore.loadPasswordVerifier()) == .some(nil))
+let storeDir = FileManager.default.temporaryDirectory.appendingPathComponent("home-records-\(getpid())-\(UUID().uuidString)")
+defer { try? FileManager.default.removeItem(at: storeDir) }
+if let fileStore = try? FileIdentityStore(directory: storeDir) {
+    let file = storeDir.appendingPathComponent("password-verifier")
+    check("test directory: no password record until one is saved", (try? fileStore.loadPasswordVerifier()) == .some(nil))
+    let saved = (try? fileStore.savePasswordVerifier(verifierRecord)) != nil
+    let mode = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.posixPermissions] as? Int
+    check("test directory: the record is the file password-verifier, mode 0600, and reads back",
+          saved && mode == 0o600 && (try? fileStore.loadPasswordVerifier()) == verifierRecord)
+    let deleted = (try? fileStore.savePasswordVerifier(nil)) != nil
+    check("test directory: nil deletes the file", deleted && !FileManager.default.fileExists(atPath: file.path)
+          && (try? fileStore.loadPasswordVerifier()) == .some(nil))
+    check("test directory: deleting a record that is not there is no error", (try? fileStore.savePasswordVerifier(nil)) != nil)
+} else {
+    check("test directory: a store in \(storeDir.path)", false)
 }
 
 // MARK: #140: a record paired at the home door keeps the scanned code's addresses and port until a kind 18

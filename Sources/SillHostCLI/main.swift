@@ -13,9 +13,25 @@ setvbuf(stdout, nil, _IOLBF, 0)
 // `HostConfig.app`. Change, rebuild, measure.
 var config = HostConfig.standard
 
+// `SillHost --password-file PATH` (or `--password-file=PATH`): the unattended password for this run
+// (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §5.9), from the first
+// line of a file only you can read (chmod 600), checked against PasswordPolicy's rules; needs --pairing
+// or --remote. A device that types it pairs with this host as with its code. Its K lives only in this
+// run's identity store (memory, or TEST ONLY SILL_TEST_REMOTE_DIR's), and neither is ever printed.
+let passwordFileIndex = CommandLine.arguments.firstIndex(of: "--password-file")
+let passwordFile: String? = passwordFileIndex.map { i in i + 1 < CommandLine.arguments.count ? CommandLine.arguments[i + 1] : "" }
+    ?? CommandLine.arguments.first { $0.hasPrefix("--password-file=") }.map { String($0.dropFirst("--password-file=".count)) }
+
+// `SillHost --one-time-password`: a one-time password for guests (§5.3), printed here each time it is
+// drawn ("One-time password: K7M2‑X9PQ"): at start, after a guest uses it and after five wrong tries.
+// Needs --pairing or --remote.
+let oneTimeFlag = CommandLine.arguments.contains("--one-time-password")
+
 // Optional. Streams the first window whose app name or title matches, before any client asks.
-// Normally left off: the client picks a window from its bar.
-let preselect = CommandLine.arguments.dropFirst().first { !$0.hasPrefix("--") }
+// Normally left off: the client picks a window from its bar. Never --password-file's PATH.
+let preselect = CommandLine.arguments.indices.dropFirst()
+    .first { !CommandLine.arguments[$0].hasPrefix("--") && $0 != passwordFileIndex.map({ $0 + 1 }) }
+    .map { CommandLine.arguments[$0] }
 
 // `SillHost --synthetic`: the Desktop source streams a moving test pattern instead of the screen,
 // so the encoder, its software fallback and the network can be checked without Screen Recording.
@@ -84,6 +100,44 @@ if let remoteFlag {
 // only. Without it the home door stays plain and open, as it always was: a development host.
 let pairingFlag = CommandLine.arguments.contains("--pairing")
 
+/// One line on stderr, then exit with `status`: a flag this run cannot take.
+func refuse(_ line: String, status: Int32 = 2) -> Never {
+    FileHandle.standardError.write(Data((line + "\n").utf8))
+    exit(status)
+}
+
+if oneTimeFlag, !pairingFlag, remoteFlag == nil { refuse("--one-time-password needs --pairing or --remote.") }
+
+// --password-file's password, read and checked before anything starts: never printed.
+let unattendedPassword: String? = passwordFile.map { path in
+    if !pairingFlag, remoteFlag == nil { refuse("--password-file needs --pairing or --remote.") }
+    guard !path.isEmpty else { refuse("--password-file needs a PATH.") }
+    let attributes: [FileAttributeKey: Any]
+    do { attributes = try FileManager.default.attributesOfItem(atPath: path) } catch {
+        refuse("--password-file: \(path) can’t be read (\(error.localizedDescription)).")
+    }
+    guard let mode = attributes[.posixPermissions] as? Int, mode & 0o077 == 0 else {
+        refuse("--password-file: \(path) must be readable by you alone (chmod 600).")
+    }
+    guard let data = FileManager.default.contents(atPath: path), let text = String(data: data, encoding: .utf8) else {
+        refuse("--password-file: \(path) can’t be read as UTF-8 text.")
+    }
+    let line = String(text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
+    let password = line.hasSuffix("\r") ? String(line.dropLast()) : line
+    let report = PasswordPolicy.check(password, macName: Host.current().localizedName ?? "")
+    if let rule = report.broken.first {
+        let why: String
+        switch rule {
+        case .length: why = "it needs 12 or more characters"
+        case .kinds: why = "it needs three of: lowercase, uppercase, number, symbol"
+        case .common: why = "it is a common password, or has the Mac’s name, “password” or “sill” in it"
+        case .shape: why = "it is too much like a one-time password"
+        }
+        refuse("--password-file: the password in \(path) doesn’t follow the rules: \(why).")
+    }
+    return password
+}
+
 // TEST ONLY: SILL_TEST_REQUIRE_PAIRING=0 on a --synthetic host: --pairing's TLS home door lets any
 // device in, still over TLS, as Sill.app's does with Require pairing off (Settings › Devices), so an
 // unpaired device's session can be tried headless. Anywhere else TestHooks says it is ignored (the
@@ -147,6 +201,18 @@ func startHost() {
             await c.start(preselect: preselect)
             if remote != nil, internetFlag {
                 print("Internet access on for this run: the remote door also admits paired devices from outside this Mac's networks and VPNs.")
+            }
+            // --password-file and --one-time-password, where the pairing code is printed (they need the
+            // same identity): "Password: the unattended password was set." and "One-time password: …".
+            if let remote, let unattendedPassword {
+                if let why = await remote.setUnattendedPassword(unattendedPassword) {
+                    print("--password-file: the password couldn’t be kept: \(why.reason)")
+                    exit(1)
+                }
+            }
+            if let remote, oneTimeFlag {
+                remote.passwords.printsOneTime = true
+                remote.setOneTimePassword(true)
             }
             remote?.openPairing(requestedBy: nil)
             if synthetic { print("Synthetic mode: pick Desktop on the device (or from a test client) to stream a test pattern.") }

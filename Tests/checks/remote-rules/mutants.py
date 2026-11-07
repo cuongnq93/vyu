@@ -36,6 +36,8 @@ M = [
     (S, "refresh takes an equal issuedAt", "info.issuedAt > mac.infoIssuedAt", "info.issuedAt >= mac.infoIssuedAt"),
     (S, "refresh with another key", "guard mac.fingerprintData == fingerprint, info.macID == mac.macID", "guard info.macID == mac.macID"),
     (S, "refresh drops typed addresses", "        next.infoIssuedAt = info.issuedAt\n", "        next.infoIssuedAt = info.issuedAt\n        next.typedAddresses = nil\n"),
+    (S, "refresh drops the kind of Mac", "        if let f = info.form { next.form = f }\n", ""),
+    (S, "refresh forgets the kind of Mac when none is named", "        if let f = info.form { next.form = f }\n", "        next.form = info.form\n"),
     (S, "forged records kept", "return list.filter { mac in mac.fingerprintData.map { MacID.make(fingerprint: $0) == mac.macID } ?? false }", "return list"),
     (S, "no (2) suffix", "out[mac.macID] = n == 1 ? mac.name : \"\\(mac.name) (\\(n))\"", "out[mac.macID] = mac.name"),
     (S, "an empty kind 18 list replaces", "if info.remoteAccess, !addresses.isEmpty { next.addresses = addresses }", "next.addresses = addresses"),

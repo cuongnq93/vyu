@@ -179,7 +179,10 @@ extension HostStatusSnapshot.Stream {
 }
 
 /// Both doors' pairing and the remote door as the Mac's panes and menu show them. Never a pairing
-/// code or secret: those reach the app and the CLI only through `RemoteAccess.onPairingOffer`.
+/// code or secret: those reach the app and the CLI only through `RemoteAccess.onPairingOffer`. The
+/// one exception is `password`'s one-time password, which the menu and Settings show by design (it
+/// is how it is used, docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md
+/// §5.7); never the unattended password or its K.
 package struct RemoteStatus: Equatable {
     /// The home door (docs/home-pairing-plan.md §4.10): plain (the CLI without --pairing), TLS with
     /// pairing required or open to any device, or unavailable, with why (no identity: the keychain
@@ -253,15 +256,59 @@ package struct RemoteStatus: Equatable {
     /// DoorPolicy.olderSillTry: a TLS 1.2 client fails the same way, but once), for the menu's
     /// "An iPhone or iPad Needs Sill Updated" (10 minutes from it).
     package var olderDeviceAt: Date?
+    /// Connect with a Password (PasswordAccess.status).
+    package var password: PasswordStatus
 
     package init(remoteAccess: Bool = false, internetAccess: Bool = false, listener: Listener = .off, addresses: [MacAddress] = [],
                  vpnDown: [String] = [], lanAddress: String? = nil, router: Router = .off, addressName: String = "",
                  pairing: Pairing = .closed, paired: [PairedDeviceSummary] = [], identityProblem: String? = nil,
-                 homeDoor: HomeDoor = .plain, pairingRequest: PairingRequest? = nil, olderDeviceAt: Date? = nil) {
+                 homeDoor: HomeDoor = .plain, pairingRequest: PairingRequest? = nil, olderDeviceAt: Date? = nil,
+                 password: PasswordStatus = PasswordStatus()) {
         self.remoteAccess = remoteAccess; self.internetAccess = internetAccess; self.listener = listener
         self.addresses = addresses; self.vpnDown = vpnDown; self.lanAddress = lanAddress; self.router = router
         self.addressName = addressName; self.pairing = pairing; self.paired = paired; self.identityProblem = identityProblem
         self.homeDoor = homeDoor; self.pairingRequest = pairingRequest; self.olderDeviceAt = olderDeviceAt
+        self.password = password
+    }
+}
+
+/// Settings › Devices' "Connect with a Password", the menu's One-Time Password and Guest items and the
+/// card's "(guest)" (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §5.7):
+/// PasswordAccess's state as the app shows it. Never K, never the unattended password.
+package struct PasswordStatus: Equatable {
+    package enum Unattended: Equatable {
+        case notSet
+        case set(Date)
+        /// Stored for this Mac's previous key: set it again.
+        case newKey
+    }
+    package struct Guest: Equatable, Identifiable {
+        /// base64url of its key's fingerprint, as PairedDeviceSummary's.
+        package var id: String
+        /// "Lan’s iPhone (iPhone16,1)".
+        package var name: String
+        /// To the whole second, so a status read again is equal to the last.
+        package var joinedAt: Date
+        package var inSession: Bool
+        package init(id: String, name: String, joinedAt: Date, inSession: Bool) {
+            self.id = id; self.name = name; self.joinedAt = joinedAt; self.inSession = inSession
+        }
+    }
+    package var unattended: Unattended
+    package var oneTimeOn: Bool
+    /// Folded (PasswordPairing.display shows it); nil while off.
+    package var oneTime: String?
+    package var guests: [Guest]
+    /// Password pairing paused after wrong passwords: until when (nil once it has ended), after how
+    /// many, the last one's source.
+    package var pausedUntil: Date?
+    package var pausedAfter: Int
+    package var pausedFrom: String?
+
+    package init(unattended: Unattended = .notSet, oneTimeOn: Bool = false, oneTime: String? = nil, guests: [Guest] = [],
+                 pausedUntil: Date? = nil, pausedAfter: Int = 0, pausedFrom: String? = nil) {
+        self.unattended = unattended; self.oneTimeOn = oneTimeOn; self.oneTime = oneTime; self.guests = guests
+        self.pausedUntil = pausedUntil; self.pausedAfter = pausedAfter; self.pausedFrom = pausedFrom
     }
 }
 

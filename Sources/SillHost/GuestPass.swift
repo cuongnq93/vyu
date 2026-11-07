@@ -1,0 +1,75 @@
+import Foundation
+
+/// The guests the one-time password let in (spec §5.5): a key, its device's name and model, when it joined
+/// and how many sessions it runs. Memory only: never the identity store, never the trust list a store
+/// keeps, so a guest is gone at Quit. A guest with no session for `grace` seconds is gone too (its device
+/// may come back within it after a dropped connection); one that never opens a session goes the same way.
+/// Pure: `now` is passed in (monotonic seconds).
+struct GuestPass: Sendable {
+    struct Guest: Equatable, Sendable {
+        let fingerprint: Data
+        var name: String
+        var model: String?
+        let joinedAt: Double
+        var sessions = 0
+        /// When its last session ended (or when it joined, before its first): nil while one runs.
+        var idleSince: Double?
+
+        /// "Lan’s iPhone (iPhone16,1)", as the paired devices are named in lines and on the card.
+        var displayName: String { model.map { "\(name) (\($0))" } ?? name }
+    }
+
+    static let grace: Double = 60
+    /// `grace`, or SILL_TEST_GUEST_GRACE on a test host.
+    let graceLength: Double
+    private(set) var guests: [Data: Guest] = [:]
+
+    init(grace: Double = Self.grace) { graceLength = grace }
+
+    func isGuest(_ fingerprint: Data) -> Bool { guests[fingerprint] != nil }
+
+    /// Fingerprint → display name, for the TrustSnapshot both doors read.
+    var names: [Data: String] { guests.mapValues(\.displayName) }
+
+    /// A guest let in now (again, if its key was one: it starts afresh).
+    mutating func admit(fingerprint: Data, name: String, model: String?, now: Double) {
+        guests[fingerprint] = Guest(fingerprint: fingerprint, name: name, model: model, joinedAt: now, idleSince: now)
+    }
+
+    /// A session of `fingerprint` started. Whether it is a guest's.
+    @discardableResult
+    mutating func sessionStarted(_ fingerprint: Data) -> Bool {
+        guard var g = guests[fingerprint] else { return false }
+        g.sessions += 1
+        g.idleSince = nil
+        guests[fingerprint] = g
+        return true
+    }
+
+    /// A session of `fingerprint` ended. Whether it was a guest's.
+    @discardableResult
+    mutating func sessionEnded(_ fingerprint: Data, now: Double) -> Bool {
+        guard var g = guests[fingerprint] else { return false }
+        g.sessions = max(0, g.sessions - 1)
+        if g.sessions == 0 { g.idleSince = now }
+        guests[fingerprint] = g
+        return true
+    }
+
+    /// The guests idle for `graceLength` seconds or more: gone now, and returned for their lines.
+    mutating func expire(now: Double) -> [Guest] {
+        let gone = guests.values.filter { g in g.idleSince.map { now - $0 >= graceLength } ?? false }
+        for g in gone { guests[g.fingerprint] = nil }
+        return gone.sorted { $0.joinedAt < $1.joinedAt }
+    }
+
+    /// The Mac's user disconnected this guest: gone at once.
+    mutating func end(_ fingerprint: Data) -> Guest? {
+        guests.removeValue(forKey: fingerprint)
+    }
+
+    /// The soonest a guest idles out, for PasswordAccess's timer; nil when none is idle.
+    func nextExpiry() -> Double? {
+        guests.values.compactMap { $0.idleSince.map { $0 + graceLength } }.min()
+    }
+}

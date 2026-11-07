@@ -1074,13 +1074,20 @@ final class StreamServer {
     /// handed to the network, or 0.25 s. Thread-safe.
     func closeSessions(_ reason: String, matching: @escaping @Sendable (ClientRoute) -> Bool,
                        line: (@Sendable (String, String) -> String)? = nil, done: (@Sendable (Int) -> Void)? = nil) {
+        closeSessions(Goodbye(reason: reason), matching: matching, line: line, done: done)
+    }
+
+    /// The same with a whole goodbye: a reason that carries the Mac's words (`guestEnded`'s message,
+    /// RemoteAccess.disconnectGuest). Thread-safe.
+    func closeSessions(_ goodbye: Goodbye, matching: @escaping @Sendable (ClientRoute) -> Bool,
+                       line: (@Sendable (String, String) -> String)? = nil, done: (@Sendable (Int) -> Void)? = nil) {
         queue.async { [self] in
             let list = clients.values.filter { matching($0.route) }
             for client in list {
                 client.revoked = true
                 onClientRevoked?(client.connection)
                 if let line { print(line(client.route.pairedName ?? client.device ?? "a device", "\(client.connection.endpoint)")) }
-                goodbye(Goodbye(reason: reason), to: client.connection)
+                self.goodbye(goodbye, to: client.connection)
             }
             done?(list.count)
         }
@@ -1560,6 +1567,19 @@ final class StreamServer {
         guard let worst else { return "\(median) ms" }
         if median < 0 { return worst < 0 ? "–" : "–/\(worst) ms" }
         return "\(median)/\(max(worst, median)) ms"
+    }
+
+    /// Kind 18 to every client, a guest's its own (RemoteAccess.broadcastIfChanged: no way in from afar,
+    /// spec §5.5): `isGuest` reads each client's route on `queue`. Sent as `send(each:)` sends, the
+    /// lock's gate included. Thread-safe.
+    func broadcast(_ message: StreamMessage, guests guestMessage: StreamMessage, isGuest: @escaping @Sendable (ClientRoute) -> Bool) {
+        let kind = message.kind, data = message.serialized(), guestData = guestMessage.serialized()
+        queue.async { [self] in
+            for client in clients.values where client.connection.state == .ready {
+                if lockGate.withholds(kind) { withheld(kind, for: ObjectIdentifier(client.connection)); continue }
+                send(isGuest(client.route) ? guestData : data, to: client)
+            }
+        }
     }
 
     /// Thread-safe: hops onto the network queue. `picture`: what a frame or its parameter sets show

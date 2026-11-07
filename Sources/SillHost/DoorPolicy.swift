@@ -34,6 +34,10 @@ enum DoorPolicy {
         /// One the remote door takes proofs for: opened by the Mac's user (or the CLI's --remote),
         /// never one a device opened by asking (§4.6).
         var remotePairingOpen = false
+        /// A password can be judged now (an unattended password is set, or the one-time password is on):
+        /// the remote door takes `sill-pair/1` for it as for a window, but only while Remote Access is on
+        /// (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §5.6).
+        var passwordOpen = false
     }
 
     // MARK: Before the connection starts
@@ -65,18 +69,32 @@ enum DoorPolicy {
     /// The TLS handshake's verify block: trust is the key and the application protocol, nothing
     /// else. `sill/1` for a paired key, and at home for any key while Require pairing is off;
     /// `sill-pair/1` always at home (an ask needs no window), and at the remote door only while a
-    /// window it takes proofs for is open; anything else never.
+    /// window it takes proofs for is open, or a password can be judged with Remote Access on
+    /// (`remotePasswords`); anything else never.
     static func trusts(_ door: Door, alpn: String?, _ t: Trust) -> Bool {
         guard t.hasKey else { return false }
         switch alpn {
         case RemoteTLS.sessionALPN?:
             return door == .home ? t.paired || !t.requirePairing : t.paired
         case RemoteTLS.pairingALPN?:
-            return door == .home ? true : t.remotePairingOpen
+            return door == .home ? true : t.remotePairingOpen || remotePasswords(t)
         default:
             return false
         }
     }
+
+    /// The remote door judges passwords only while Remote Access is on (the final review): a window the
+    /// Mac's user opened keeps its listener up with Remote Access off (RemoteAccess.updateDoor), and a
+    /// one-time password typed through it then would admit a guest the door cuts off at once (`remoteOff`)
+    /// and draw a new one-time password for nothing. This rule is the verify block's and `.ready`'s, for a
+    /// connection no window lets in; `judgesPassword` is the same rule for a request on one a window let in.
+    static func remotePasswords(_ t: Trust) -> Bool { t.passwordOpen && t.remoteAccess }
+
+    /// Whether a password request (kind 19's second generation) is judged at this door now: at home
+    /// always, at the remote door only while Remote Access is on. A connection the remote door read for a
+    /// window the Mac's user opened (Remote Access off) is answered `closed` for one, as a Mac from before
+    /// passwords answers.
+    static func judgesPassword(_ door: Door, remoteAccess: Bool) -> Bool { door == .home || remoteAccess }
 
     // MARK: At `.ready`
 
@@ -96,7 +114,8 @@ enum DoorPolicy {
     /// switches as they are now. Home: `sill/1` is the session while its key is still trusted,
     /// `sill-pair/1` is read. Remote, as before: an unpaired key is refused, a paired one gets
     /// goodbye `remoteOff` while Remote Access is off and `busy` at `maxRemoteSessions`, and
-    /// `sill-pair/1` is read only while a window the remote door takes proofs for is open.
+    /// `sill-pair/1` is read only while a window the remote door takes proofs for is open, or a
+    /// password can be judged with Remote Access on.
     static func atReady(_ door: Door, alpn: String?, _ t: Trust, remoteSessions: Int) -> AtReady {
         guard t.hasKey else { return .refuse("unpaired") }
         switch (door, alpn) {
@@ -110,7 +129,7 @@ enum DoorPolicy {
             guard remoteSessions < maxRemoteSessions else { return .goodbye(Goodbye.busy) }
             return .session
         case (.remote, RemoteTLS.pairingALPN?):
-            return t.remotePairingOpen ? .pairing : .refuse("unpaired")
+            return t.remotePairingOpen || remotePasswords(t) ? .pairing : .refuse("unpaired")
         default:
             return .refuse("unpaired")
         }
@@ -168,16 +187,24 @@ enum DoorPolicy {
         /// The pairing window judges its proof: "qr" and "code", and any other method, which the
         /// window counts as a wrong proof, as the remote door always has.
         case window
+        /// Kind 19's second generation, `password` or `oneTime`: PasswordAccess judges it, at either door.
+        case password
         /// Answered `closed` at once with no try counted: an ask at the remote door, which never
-        /// opens a window or pairs by itself, and at either door a request of another generation
-        /// than this build's (`PairRequest.v` not 1). The window never sees it.
+        /// opens a window or pairs by itself, at either door a method of the second generation other
+        /// than its two, and a request of a generation this build does not know (`PairRequest.v`
+        /// neither 1 nor 2). The window never sees it.
         case closed
     }
 
-    /// `version`: the request's `v`. Any other than `PairRequest.version` is a later generation's
-    /// method or proof format, which this host cannot judge: answered `closed` without a try, never
-    /// counted as one of the window's five wrong codes (the compatibility floor).
+    /// `version`: the request's `v`. The second generation (`PairRequest.passwordVersion`) is a
+    /// password: `password` and `oneTime` go to PasswordAccess, any other method of it is `closed`.
+    /// Any other than 1 and 2 is a later generation's method or proof format, which this host cannot
+    /// judge: answered `closed` without a try, never counted as one of the window's five wrong codes
+    /// (the compatibility floor).
     static func pairing(_ door: Door, method: String, version: Int) -> Pairing {
+        if version == PairRequest.passwordVersion {
+            return method == PairRequest.password || method == PairRequest.oneTime ? .password : .closed
+        }
         guard version == PairRequest.version else { return .closed }
         if method == PairRequest.cancel { return door == .home ? .withdraw : .closed }
         guard method == PairRequest.ask else { return .window }

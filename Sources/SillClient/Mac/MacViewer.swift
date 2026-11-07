@@ -255,7 +255,10 @@ package final class MacViewer: NSObject, NSWindowDelegate {
 
     private func makeConnectWindow(_ c: StreamClient) -> ViewerHostWindow {
         let view = ConnectView(client: c, ownName: { ClientHost.facts.serviceName() })
-        let window = ViewerHostWindow(contentViewController: NSHostingController(rootView: view))
+        let hosting = NSHostingController(rootView: view)
+        // The connect window's + (ConnectView's toolbar) lives in the window's own toolbar (macOS 14+).
+        hosting.sceneBridgingOptions = [.toolbars]
+        let window = ViewerHostWindow(contentViewController: hosting)
         window.title = "Connect to a Mac"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.isReleasedWhenClosed = false
@@ -302,9 +305,9 @@ package final class MacViewer: NSObject, NSWindowDelegate {
 
     /// The bare binary (ClientHost.facts.testHooks), once this Mac's host listens (AppModel):
     /// `-SillConnect host:port` dials as the iOS app's does (StreamClient.connectFromLaunchArgument; with
-    /// `-SillHomeDoor paired` and `-SillHomeCode` an ask and the host's code), `-SillViewerSelfConnect 1`
-    /// dials this Mac's own host at `ownPort` (the session must end "This is this Mac."). Its windows never
-    /// take this Mac's front.
+    /// `-SillHomeDoor paired` and `-SillHomeCode` an ask and the host's code, or with `-SillHomePassword` a
+    /// password typed where it would ask), `-SillViewerSelfConnect 1` dials this Mac's own host at `ownPort`
+    /// (the session must end "This is this Mac."). Its windows never take this Mac's front.
     package func startFromLaunchArguments(ownPort: Int?) {
         guard ClientHost.facts.testHooks else { return }
         let defaults = UserDefaults.standard
@@ -340,9 +343,7 @@ extension StreamClient {
         guard let r = reconnect else { return false }
         if connection != nil || remoteDial != nil { return true }
         let listed = macs.filter { m in
-            (m.route == .network || m.route == .direct) && !pinRefusedRows.contains(m.id)
-                && DiscoveryPolicy.reconnectMatches(savedID: r.macID, bonjourName: r.bonjourName, rowMacID: m.macID,
-                                                    rowName: m.name, rowCarriesTag: m.carriesTag)
+            (m.route == .network || m.route == .direct) && !pinRefusedRows.contains(m.id) && reconnectMatches(m, r)
         }
         if !listed.isEmpty {
             // Only a row the reconnect dials counts (reconnectIfListed: DiscoveryPolicy.reconnectTrust): a Mac

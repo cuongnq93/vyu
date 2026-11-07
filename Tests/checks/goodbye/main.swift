@@ -1,7 +1,7 @@
 import Foundation
 // H3 (GoodbyePolicy): every row of the plan's §7.3 table, the cleaning of a host's message, and the
-// reconnect rule. Compiled with Sources/StreamProtocol and iOSClient/GoodbyePolicy.swift (its
-// `import StreamProtocol` dropped).
+// reconnect rule. Compiled with Sources/StreamProtocol, iOSClient/GoodbyePolicy.swift (its
+// `import StreamProtocol` dropped) and iOSClient/PasswordCopy.swift.
 var failures = 0, checks = 0
 func check(_ ok: Bool, _ what: @autoclosure () -> String, line: Int = #line) {
     checks += 1
@@ -29,7 +29,7 @@ check(!out(g("busy")).remoteAllowed, "busy, unsaved: rows only")
 // The five ignore a message and reconnect a newer host might add: their rules are this build's.
 check(out(g("quit", "x", reconnect: false), saved: true).text.hasPrefix("Mac mini quit Sill") && out(g("quit", reconnect: false)).reconnect, "quit keeps its rule")
 check(!out(g("removed", reconnect: true)).reconnect, "removed never reconnects")
-for r in ["quit", "removed", "remoteOff", "internetOff", "busy", "pairingRequired"] { check(!GoodbyePolicy.isNotice(g(r)), "\(r) is not a notice") }
+for r in ["quit", "removed", "remoteOff", "internetOff", "busy", "pairingRequired", "guestEnded"] { check(!GoodbyePolicy.isNotice(g(r)), "\(r) is not a notice") }
 // "pairingRequired" (pairing at home, docs/home-pairing-plan.md §7.6): Require pairing was turned on
 // while this unpaired device was connected at home. Its own words and no reconnect, whatever the
 // host adds: a tap on the Mac's row asks to pair.
@@ -38,6 +38,17 @@ check(out(g("pairingRequired"), saved: true) == O(text: "Mac mini now asks devic
 check(out(g("pairingRequired", "x", reconnect: true), device: "iPhone") == O(text: "Mac mini now asks devices to pair. Tap it to pair this iPhone.",
                                                                           reconnect: false, remoteAllowed: false, isNotice: false),
       "pairingRequired keeps its rule")
+// "guestEnded" (password access, docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md
+// §4.5): the Mac's user ended this guest's session. Its message when it sends one, else PasswordCopy's
+// words, and never a reconnect, nor the remote door's, whatever the host adds.
+check(out(g("guestEnded", "Mac mini ended your guest session.", reconnect: false), saved: true)
+      == O(text: "Mac mini ended your guest session.", reconnect: false, remoteAllowed: false, isNotice: false), "guestEnded, with its message")
+check(out(g("guestEnded"), saved: true) == O(text: "Your guest session on Mac mini ended.", reconnect: false, remoteAllowed: false, isNotice: false),
+      "guestEnded without a message: PasswordCopy's words")
+check(out(g("guestEnded", " \n\u{202E} "), mac: "Studio").text == "Your guest session on Studio ended.", "guestEnded, a message empty after cleaning")
+check(out(g("guestEnded", "\u{202E}Studio ended\nyour session.")).text == "Studio ended your session.", "guestEnded's message cleaned")
+check(!out(g("guestEnded", "x", reconnect: true), saved: true).reconnect && !out(g("guestEnded", reconnect: true), saved: true).remoteAllowed
+      && !out(g("guestEnded", "x", reconnect: true)).storeLink, "guestEnded never reconnects, even when the host says to")
 // A reason this build does not know: the Mac's words, a reconnect only when asked.
 let later = g("pairAgain", "Pair this iPad with Mac mini again: choose Pair iPhone or iPad… on the Mac.", reconnect: false)
 check(out(later, saved: true) == O(text: "Pair this iPad with Mac mini again: choose Pair iPhone or iPad… on the Mac.", reconnect: false, remoteAllowed: true, isNotice: true), "a later reason, reconnect false")

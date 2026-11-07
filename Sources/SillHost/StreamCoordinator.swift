@@ -285,11 +285,16 @@ package final class StreamCoordinator {
     /// Each admitted connection's route (home and its origin, or the remote door's), from the server.
     private var routes: [ObjectIdentifier: ClientRoute] = [:]
     /// Connections the Mac no longer serves (StreamServer.closeSessions: a pairing removed, Remote
-    /// Access or internet access off, Require pairing on), from the moment the server marks them until
-    /// they leave: nothing they send lands but the up of a key or a button they hold down on the Mac
-    /// (RevokedInput), whether it comes now, waits in the input held for an activation or waits for a
-    /// switch (a gesture). Security scan finding 10.
+    /// Access or internet access off, Require pairing on, a guest disconnected), from the moment the
+    /// server marks them until they leave: nothing they send lands but the up of a key or a button they
+    /// hold down on the Mac (RevokedInput), whether it comes now, waits in the input held for an
+    /// activation or waits for a switch (a gesture). Security scan finding 10.
     private var revoked: Set<ObjectIdentifier> = []
+    /// Sessions whose start RemoteAccess counted (`sessionStarted`: a paired key's, or a guest's), so
+    /// only those end there (`sessionEnded`): a guest's count falls only by a session it rose by, and a
+    /// session cut off as it registered, or one that began before its key was a guest, never starts a
+    /// guest's grace while another of its sessions streams (spec §5.5).
+    private var keySessions: Set<ObjectIdentifier> = []
     /// This Mac's screen locked, or another user, the login window or nobody on its console (LockPolicy,
     /// docs/locked-mac-plan.md, Noah's finding of 2026-10-31): SessionLock's gate has the reading, set the
     /// moment a witness changes it on SessionLock's own queue, and every decision here reads it then
@@ -519,9 +524,11 @@ package final class StreamCoordinator {
                 let cut = self.revoked.contains(id)
                 // A paired key's session, at either door: the pane's "last connected", and over the
                 // cable the iPhone or iPad the key runs on (learned once).
+                // A guest's (named in the snapshot too, "‹name› (guest)"): its session counted instead (§5.5).
                 if !cut, let fp = route.fingerprint, route.pairedName != nil {
                     let words = route.label ?? Self.homeRouteWords(route, link: link)
                     self.remote?.sessionStarted(fingerprint: fp, route: words, cableDevice: route.cableDevice)
+                    self.keySessions.insert(id)
                 }
                 // A device got in from the network while the firewall's verdict said none could:
                 // that verdict is stale (FirewallRule.asksAgain).
@@ -569,6 +576,10 @@ package final class StreamCoordinator {
                 self.gestureArrivals[id] = nil
                 self.keyframeRequestAt[id] = nil
                 self.viewportRefusedLineAt[id] = nil
+                // A guest's last session starts its 60 s (§5.5); only one whose start was counted.
+                if self.keySessions.remove(id) != nil, let fp = self.routes[id]?.fingerprint {
+                    self.remote?.sessionEnded(fingerprint: fp)
+                }
                 self.routes[id] = nil
                 self.lastPairingWanted[id] = nil
                 self.connections[id] = nil
@@ -1281,10 +1292,11 @@ package final class StreamCoordinator {
             // "Show your pairing code" (Pair This iPad…): only from a device near the Mac (the home
             // door, from loopback, this network or peer-to-peer Wi-Fi), once per 30 s per connection.
             // At a TLS home door only from an unpaired session (Require pairing off), which goes
-            // through the ask rule; a paired session's is ignored.
+            // through the ask rule; a paired session's is ignored, and so is a guest's, which is otherwise
+            // handled as a paired device's (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §5.5).
             let id = ObjectIdentifier(connection)
             guard let remote, case .home(let origin, let peer)? = routes[id], [.loopback, .lan, .direct].contains(origin) else { return }
-            if server.homeTLS, peer.map({ remote.isPaired($0.fingerprint) }) ?? true { return }
+            if server.homeTLS, peer.map({ remote.isPaired($0.fingerprint) || remote.isGuest($0.fingerprint) }) ?? true { return }
             let now = CFAbsoluteTimeGetCurrent()
             if let last = lastPairingWanted[id], now - last < 30 { return }
             lastPairingWanted[id] = now
@@ -1321,6 +1333,13 @@ package final class StreamCoordinator {
             }
             recent.append(now)
             settingsArrivals[id] = recent
+            // A guest's session (§5.5): every change refused, the state as it stands sent back, so its
+            // ledger says "kept its setting".
+            if let fp = routes[id]?.fingerprint, remote?.isGuest(fp) == true {
+                print("Settings from \(who) refused: a guest")
+                server.send(settingsMessage(settingsState(for: id, answering: change.token)), to: connection)
+                return
+            }
             // A connection whose route is not known (never: it is set before any message is
             // handled) counts as remote and unpaired, so nothing it sends can widen exposure. Paired:
             // its key on the trust list as the Mac's status has it now (`sessionPaired`).
@@ -3360,8 +3379,10 @@ package final class StreamCoordinator {
         lastPublished[id] = state
         connections[id] = connection
         // Who this Mac is and how to reach it from afar (kind 18, signed), on both doors, only from
-        // a host with an identity. An older device skips it too.
-        if let info = remote?.macInfoMessage() { server.send(info, to: connection) }
+        // a host with an identity. An older device skips it too. A guest's session never learns how
+        // to reach this Mac from afar (§5.5).
+        let guest = routes[id]?.fingerprint.map { remote?.isGuest($0) ?? false } ?? false
+        if let info = remote?.macInfoMessage(guest: guest) { server.send(info, to: connection) }
         // The icons and the installed apps say what runs and what is installed: none while this Mac is
         // locked (LockPolicy); a device that connected then gets them at the unlock
         // (`sendWithheldAppsAndIcons`).

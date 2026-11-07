@@ -322,7 +322,8 @@ extension StreamClient {
     }
 
     /// A browse result's TXT record as its row reads it, as DiscoveryPolicy spells it: its recognition
-    /// tag (`r`) and its home door (`p`, HomeDoorTXT entry by entry: a bare `p` reads as "1"). Nil
+    /// tag (`r`), its home door (`p`, HomeDoorTXT entry by entry: a bare `p` reads as "1") and whether
+    /// its Mac takes a password (`w`, PasswordTXT: a `w` without a value is not "1", so no). Nil
     /// when the result carries none: metadata other than `.bonjour`, or a record without an entry (an
     /// empty TXT record, one zero byte on the wire, reads so). DiscoveryPolicy.rowRecords then keeps
     /// the last record that result carried while its browser listed it: with the USB cable pulled,
@@ -335,7 +336,8 @@ extension StreamClient {
         case .pairingRequired: door = .pairingRequired
         case .open: door = .open
         }
-        return DiscoveryPolicy.RowRecord(tag: txt[RecognitionTag.txtKey], door: door)
+        return DiscoveryPolicy.RowRecord(tag: txt[RecognitionTag.txtKey], door: door,
+                                         takesPassword: PasswordTXT.takesPassword(txt.dictionary))
     }
 
     // MARK: The session gate over TLS
@@ -403,6 +405,13 @@ extension StreamClient {
         case .other:
             return false
         case .removed:
+            if let g = guestMac, s.macID == g.macID {
+                // A guest's key turned away: the Mac forgot its guest (its 60 s ran out, or Sill quit there),
+                // so the guest session is over (spec §6.5), and nothing of it was saved to revoke.
+                forgetGuest()
+                endAtHome(PasswordCopy.guestEnded(mac: name))
+                return true
+            }
             // Revoked only when the saved Mac's own key answered this session (its connections
             // pinned to it): an open session with another key never revokes the real Mac.
             if let mac = saved, DiscoveryPolicy.removalRevokes(remote: false, trust: s.home, savedKey: mac.fingerprintData),
@@ -491,6 +500,15 @@ extension StreamClient {
     }
 
     func startAsk(_ start: HomeAsk, busyRetried: Bool = false) {
+        #if DEBUG
+        // The harness types a password where a tap on a row, or `-SillConnect` with `-SillHomeDoor paired`,
+        // would ask (Scripts/mac-viewer/loopback.sh's password runs): `-SillHomePassword <text>`.
+        if let text = UserDefaults.standard.string(forKey: "SillHomePassword"), !text.isEmpty {
+            print("harness: typing the password instead of asking")
+            pairPassword(text, target: start.target, name: start.name)
+            return
+        }
+        #endif
         guard let identity = deviceIdentity() else { return }
         homeDialer?.cancel()
         pairingDial?.cancel()
@@ -712,6 +730,27 @@ extension StreamClient {
         }
     }
 
+    /// A password typed for a row that pairs first (spec §6.3): `sill-pair/1` to the row as a tap dials it,
+    /// any key (the proofs bind both keys), kind 19 of the second generation with K from the password. One
+    /// field takes both passwords: what was typed says which (PasswordPairing.classify).
+    func pairPassword(_ text: String, row mac: FoundMac) {
+        guard let endpoint = mac.endpoint else { return }
+        let wired = wiredDial(for: mac)
+        let target = HomeDialer.Target(endpoint: wired?.endpoint ?? endpoint, fallback: wired != nil ? endpoint : nil,
+                                       peerToPeer: mac.direct, row: mac.id, label: wired?.via ?? mac.name)
+        pairPassword(text, target: target, name: mac.name)
+    }
+
+    /// The password's proof to `target`, a row's or (DEBUG `-SillConnect`) an address's. Nothing for an
+    /// empty field. K's PBKDF2 (about a second) runs off the main thread, in `homeExchange`.
+    private func pairPassword(_ text: String, target: HomeDialer.Target, name: String) {
+        let typed = PasswordPairing.classify(text)
+        guard let method = typed.method else { return }
+        cancelHomeAsk(idleStatus: false)
+        homeProof(targets: [target], pin: nil, method: method, key: { fp in PasswordPairing.key(typed, macFingerprint: fp) },
+                  name: name, overlay: false, link: nil, scannedSecret: nil, working: PasswordCopy.checking)
+    }
+
     /// The ask's answered endpoint as a target: the same Mac, pinned to the key it showed.
     private func askedTarget(_ ask: HomeAsk, _ answered: NWEndpoint) -> HomeDialer.Target {
         HomeDialer.Target(endpoint: answered, peerToPeer: ask.target.peerToPeer, row: ask.target.row, label: ask.name)
@@ -877,15 +916,17 @@ extension StreamClient {
                   link: link, linkSaved: link, scannedSecret: secret)
     }
 
-    /// A proof at the home door: `sill-pair/1` to each target in turn, pinned to `pin`, kind 19
-    /// `qr` or `code` with proof_D; kind 20 ok with proof_M checked and naming that key: saved
-    /// (`homeTLS`, the Bonjour name), then a pinned session on the row, or over a stream the
-    /// session goes on, now with a saved Mac. No target answering: a link's own addresses
+    /// A proof at the home door: `sill-pair/1` to each target in turn, pinned to `pin` (nil: any key,
+    /// a password's, whose proofs bind both keys), kind 19 `qr`, `code`, `password` or `oneTime` with
+    /// proof_D; kind 20 ok with proof_M checked and naming that key: saved (`homeTLS`, the Bonjour
+    /// name), or kept in memory for a guest (`guestMac`), then a pinned session on the row, or over a
+    /// stream the session goes on, now with a saved Mac. No target answering: a link's own addresses
     /// (`link`), else the words. `linkSaved`: the code's link, whose addresses and port the record
     /// keeps until the session's first kind 18 (SavedMacs.applyingLink). `busy`: one silent retry.
-    private func homeProof(targets: [HomeDialer.Target], pin: Data, method: String, key makeKey: @escaping (Data) -> SymmetricKey?,
+    /// `working`: the card's line meanwhile, "Pairing with ‹Mac›…" unless given.
+    private func homeProof(targets: [HomeDialer.Target], pin: Data?, method: String, key makeKey: @escaping (Data) -> SymmetricKey?,
                            name: String, overlay: Bool, link: PairLink?, linkSaved: PairLink? = nil, scannedSecret: Data?,
-                           busyRetried: Bool = false) {
+                           busyRetried: Bool = false, working: String? = nil) {
         guard let identity = deviceIdentity() else { return }
         lastScannedSecret = scannedSecret
         homeDialer?.cancel()
@@ -894,9 +935,9 @@ extension StreamClient {
         pairingAttempt += 1
         let attempt = pairingAttempt
         if var ask = homeAsk { ask.attempt = attempt; homeAsk = ask }
-        pairing = .working("Pairing with \(name)\u{2026}")
+        pairing = .working(working ?? "Pairing with \(name)\u{2026}")
         #if DEBUG
-        print("home: pairing with \(name) (\(method)) at \(targets.map(\.label)), pinned")
+        print("home: pairing with \(name) (\(method)) at \(targets.map(\.label)), \(pin != nil ? "pinned" : "any key")")
         #endif
         let dialer = HomeDialer(targets: targets, pin: pin, identity: identity, queue: queue)
         homeDialer = dialer
@@ -905,7 +946,7 @@ extension StreamClient {
             DispatchQueue.main.asyncAfter(deadline: .now() + after) {
                 guard let self, self.pairingAttempt == attempt else { return }   // cancelled, or another pairing began
                 self.homeProof(targets: targets, pin: pin, method: method, key: makeKey, name: name, overlay: overlay, link: link,
-                               linkSaved: linkSaved, scannedSecret: scannedSecret, busyRetried: true)
+                               linkSaved: linkSaved, scannedSecret: scannedSecret, busyRetried: true, working: working)
             }
         }
         dialer.onWinner = { [weak self, weak dialer] w in
@@ -950,15 +991,39 @@ extension StreamClient {
                 retry(max(0.2, min(r.retryAfter ?? 1, 10)))      // once, silently
                 return
             }
+            // A password's refusals (spec §7.1), and an older Mac's `closed` to the second generation.
+            if PairRequest.version(for: method) == PairRequest.passwordVersion,
+               let words = PasswordCopy.refusal(reason: r.reason, triesLeft: r.triesLeft, retryAfter: r.retryAfter,
+                                                oneTime: method == PairRequest.oneTime, mac: name) {
+                pairing = .failed(.password(words))
+                return
+            }
             pairing = .failed(Self.homeProblem(for: r, mac: name, overStream: overlay))
             return
         }
         // Nothing is saved unless the Mac proved it knows the same key, for the keys of this very
         // connection, and names itself by that key.
         guard let key, let proofM = r.proof.flatMap(Base64URL.decode),
-              PairingProof.isValidMacProof(proofM, key: key, macFingerprint: w.fingerprint, deviceFingerprint: identity.fingerprint),
+              PairingProof.isValidMacProof(proofM, key: key, macFingerprint: w.fingerprint, deviceFingerprint: identity.fingerprint,
+                                           generation: PairingProof.generation(forMethod: method)),
               r.macID == MacID.make(fingerprint: w.fingerprint), r.recognitionKey.flatMap(Base64URL.decode)?.count == 32 else {
             pairing = .failed(proofFailed)
+            return
+        }
+        if r.access == PairResult.guest, let macID = r.macID, let recognition = r.recognitionKey {
+            // A guest (spec §6.5): this session's Mac in memory alone, never in Sill.savedMacs. Its door
+            // speaks TLS, as a Mac paired at home is known to (`homeTLS`).
+            let label = SafeText.label(r.name ?? name)
+            keepGuest(SavedMac(macID: macID, fingerprint: Base64URL.encode(w.fingerprint), name: label.isEmpty ? "Mac" : label,
+                               recognitionKey: recognition, remotePort: 0, addresses: [], typedAddresses: nil, infoIssuedAt: 0,
+                               bonjourName: Self.bonjourName(w.target.fallback ?? w.target.endpoint), lastWorked: nil,
+                               pairedAt: Date(), method: method, lastConnectedAt: nil, lastRoute: nil, homeTLS: true))
+            pairing = .paired(guestMac?.name ?? name)
+            #if DEBUG
+            print("home: let in as a guest of \(guestMac?.name ?? name) (\(macID)) at the home door, proof_M checked, kept in memory alone")
+            #endif
+            homeAsk = nil
+            sessionAfterHomePairing(macID, target: w.target)
             return
         }
         // Over a stream whose Mac is the one just paired, the session is now with a saved Mac and
@@ -1070,10 +1135,11 @@ extension StreamClient {
     }
 
     /// One pairing connection's exchange at home, on `queue`: kind 19, then kind 20 within 15 s;
-    /// the connection is closed after. `key`, for a proof (`qr`, `code`), is made from the Mac's key
-    /// as this connection saw it, off the network queue, which may be carrying a session's frames
-    /// (the typed path's PBKDF2 takes 90–160 ms); nil for the ask, which carries no proof. `cable`
-    /// only on the ask. `deviceName` is read on the main thread by the caller.
+    /// the connection is closed after. `key`, for a proof (`qr`, `code`, and a password's `password`
+    /// and `oneTime`), is made from the Mac's key as this connection saw it, off the network queue,
+    /// which may be carrying a session's frames (the typed path's PBKDF2 takes 90–160 ms); nil for the
+    /// ask, which carries no proof. `cable` only on the ask. `deviceName` is read on the main thread by
+    /// the caller.
     private func homeExchange(_ w: HomeDialer.Winner, identity: RemoteIdentity, deviceName: String, method: String, cable: Bool?,
                               key makeKey: ((Data) -> SymmetricKey?)?, done: @escaping (HomeExchange) -> Void) {
         let c = w.connection
@@ -1092,7 +1158,11 @@ extension StreamClient {
         queue.asyncAfter(deadline: .now() + RemoteDialPolicy.pairingReplyDeadline) { finish(.noAnswer) }
         let send: (SymmetricKey?) -> Void = { key in
             guard !finished else { return }
-            let proof = key.map { Base64URL.encode(PairingProof.deviceProof(key: $0, deviceFingerprint: fpDevice, macFingerprint: fpMac)) } ?? ""
+            // The proof is made under its method's generation (a password's is the second's), and kind 19
+            // carries that generation as its `v` (PairRequest.version(for:)).
+            let generation = PairingProof.generation(forMethod: method)
+            let proof = key.map { Base64URL.encode(PairingProof.deviceProof(key: $0, deviceFingerprint: fpDevice, macFingerprint: fpMac,
+                                                                            generation: generation)) } ?? ""
             let request = PairRequest(method: method, proof: proof, name: deviceName,
                                       model: ClientStatsReporter.hardwareIdentifier, cable: cable)
             let message = StreamMessage(kind: .pairRequest, timestamp: Date().timeIntervalSince1970, isKeyframe: false,

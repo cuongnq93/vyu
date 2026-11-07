@@ -58,11 +58,13 @@ enum PairingProblem: Equatable {
     /// The Mac refused for a reason this build does not know, and said why in its own words
     /// (PairResult.unknownReasonMessage): shown as they are.
     case macSaid(String)
+    /// A refused password (spec §7.1): PasswordCopy's words for it.
+    case password(String)
 
     var field: Field {
         switch self {
         case .address, .zone, .nothingAnswered, .notSill, .localNetwork: return .address
-        case .codeLength, .codeTypo, .wrongCode, .expired, .stopped, .homeStopped, .homeExpired, .homeClosed: return .code
+        case .codeLength, .codeTypo, .wrongCode, .expired, .stopped, .homeStopped, .homeExpired, .homeClosed, .password: return .code
         case .notPairing, .proofFailed, .notALink, .noKey, .homeProofFailed, .homeNoAnswer, .proofFailedOverStream, .noAnswerOverStream,
              .macSaid:
             return .card
@@ -97,6 +99,7 @@ enum PairingProblem: Equatable {
         case .proofFailedOverStream(let mac): return DiscoveryPolicy.HomeCopy.proofFailedOverStream(mac: mac)
         case .noAnswerOverStream(let mac): return DiscoveryPolicy.HomeCopy.noAnswerOverStream(mac: mac)
         case .macSaid(let words): return words
+        case .password(let words): return words
         }
     }
 }
@@ -160,7 +163,16 @@ extension StreamClient {
 
     // MARK: Saved Macs
 
-    func savedMac(_ macID: String) -> SavedMac? { savedMacs.first { $0.macID == macID } }
+    /// The Mac a dial or a reconnect by Mac ID goes to: a saved one, or the guest's (`guestMac`, spec §6.5),
+    /// which is dialed and reconnected as a saved Mac is, pinned to its key, but never written: what is
+    /// written of a Mac (its last address, its picture, …) goes only to `savedMacs` (`isSaved`).
+    func savedMac(_ macID: String) -> SavedMac? {
+        savedMacs.first { $0.macID == macID } ?? (guestMac?.macID == macID ? guestMac : nil)
+    }
+
+    /// A Mac in Sill.savedMacs, never the guest's: what is kept of a Mac (its tile's picture) is kept
+    /// only for one of these.
+    func isSaved(_ macID: String) -> Bool { savedMacs.contains { $0.macID == macID } }
 
     /// "Mac mini", or "Mac mini (2)" for the second of that name.
     func displayName(_ macID: String) -> String {
@@ -189,6 +201,7 @@ extension StreamClient {
     func forget(_ macID: String) {
         let name = savedMac(macID) != nil ? displayName(macID) : (macs.first { $0.macID == macID }?.name ?? "the Mac")
         if reconnect?.macID == macID { reconnect = nil }
+        if guestMac?.macID == macID { forgetGuest() }
         savedMacs.removeAll { $0.macID == macID }
         savedSightings.since[macID] = nil
         savedSightings.leftAt[macID] = nil
@@ -523,6 +536,7 @@ extension StreamClient {
         reconnect = nil
         cancelHomeAsk(idleStatus: false)      // as at home (markConnected): no ask is left for the connect screen
         connected = true
+        guestSessionConnected()
         remoteRoute = r
         askedNearby = false
         connectedAt = Date()
@@ -588,6 +602,11 @@ extension StreamClient {
         let goodbye = self.goodbye
         firstListDeadline?.cancel()
         firstListDeadline = nil
+        // A guest's session (spec §6.5): the Mac ended it (kind 22 `guestEnded`), and its Mac is forgotten
+        // now; any other loss of a session that ran leaves its reconnect the 60 s the Mac keeps a guest.
+        if let g = guestMac, s?.macID == g.macID {
+            if goodbye?.reason == Goodbye.guestEnded { forgetGuest() } else if connected { startGuestExpiry() }
+        }
         let saved = s?.macID.flatMap { savedMac($0) }
         let name = saved.map { displayName($0.macID) } ?? hostName
         if let goodbye, GoodbyePolicy.isNotice(goodbye) {
@@ -717,9 +736,7 @@ extension StreamClient {
         func matches(_ m: FoundMac) -> Bool {
             // A row whose key was another's when the reconnect took it by name: never again (§7.6).
             if pinRefusedRows.contains(m.id) { return false }
-            // By its tag; else by name, never a row whose tag names another Mac (DiscoveryPolicy.rowMac).
-            return DiscoveryPolicy.reconnectMatches(savedID: r.macID, bonjourName: r.bonjourName, rowMacID: m.macID,
-                                                    rowName: m.name, rowCarriesTag: m.carriesTag)
+            return reconnectMatches(m, r)
         }
         let network = macs.first { $0.route == .network && matches($0) }
         let direct = macs.first { $0.route == .direct && matches($0) }
@@ -841,6 +858,16 @@ extension StreamClient {
             DispatchQueue.main.asyncAfter(deadline: .now() + max(0.01, at - now), execute: work)
         }
         return false
+    }
+
+    /// Whether the automatic reconnect `r` may take the network or Direct row `m`: by its tag, else by name,
+    /// never a row whose tag names another Mac (DiscoveryPolicy.reconnectMatches, rowMac). A guest's Mac
+    /// (`guestMac`, spec §6.5) is in no saved list, so its rows name no saved Mac: they name it by its own
+    /// tag (`guestRows`), and its reconnect dials them pinned to its key (`savedMac(_:)`).
+    func reconnectMatches(_ m: FoundMac, _ r: Reconnect) -> Bool {
+        let guestRow = r.macID != nil && r.macID == guestMac?.macID && guestRows.contains(m.id)
+        return DiscoveryPolicy.reconnectMatches(savedID: r.macID, bonjourName: r.bonjourName,
+                                                rowMacID: m.macID ?? (guestRow ? r.macID : nil), rowName: m.name, rowCarriesTag: m.carriesTag)
     }
 
     /// A tap on a saved Mac's network row menu: Connect Remotely, a remote dial at home, to test
@@ -965,6 +992,28 @@ extension StreamClient {
         }
     }
 
+    /// Add a Mac's Password (spec §6.4): an address and a password, any key (the proofs bind both keys); a
+    /// sill://pair link pasted as the address pairs by its own secret instead, as before.
+    func pairPassword(_ text: String, address addressText: String) {
+        let address: ParsedAddress
+        switch AddressParser.parse(addressText) {
+        case .success(let a): address = a
+        case .failure(.pairingLink):
+            if case .success(let link) = PairLink.parse(addressText) { pair(link: link, overlay: false) } else { pairing = .failed(.notALink) }
+            return
+        case .failure(.zone): pairing = .failed(.zone); return
+        case .failure: pairing = .failed(.address); return
+        }
+        let typed = PasswordPairing.classify(text)
+        guard let method = typed.method else { return }
+        let a = RemoteDialPolicy.address(for: address)
+        let port = address.port ?? HostConfigDefaults.remotePort
+        let candidates = [RemoteDialPolicy.Candidate(host: a.host, port: port, kind: a.kind, via: a.via)]
+        startPairing(candidates: candidates, pin: nil, key: { fp in PasswordPairing.key(typed, macFingerprint: fp) },
+                     method: method, macName: a.host, port: port, addresses: [], typed: a,
+                     overlay: false, scannedSecret: nil, busyRetried: false, working: PasswordCopy.checking)
+    }
+
     /// A code the scanner read, in the card or the overlay, found or tapped: a pairing starts only
     /// when RemoteDialPolicy.scanStartsPairing says so (never over one that runs; after a failure,
     /// the same code only from a tap).
@@ -1014,9 +1063,11 @@ extension StreamClient {
 
     // swiftlint-free by hand: the steps of one pairing, kept together. `scannedSecret`: the code's
     // secret when the scanner started it (see `scanned`), nil for a typed code or a confirmed link.
+    // `working`: the card's line meanwhile, "Pairing with ‹Mac›…" unless given (a password's: "Checking
+    // the password…").
     private func startPairing(candidates: [RemoteDialPolicy.Candidate], pin: Data?, key: @escaping (Data) -> SymmetricKey?,
                               method: String, macName: String?, port: Int, addresses: [MacAddress], typed: MacAddress?,
-                              overlay: Bool, scannedSecret: Data?, busyRetried: Bool) {
+                              overlay: Bool, scannedSecret: Data?, busyRetried: Bool, working: String? = nil) {
         lastScannedSecret = scannedSecret
         pairingAttempt += 1
         let attempt = pairingAttempt
@@ -1027,7 +1078,7 @@ extension StreamClient {
         }
         pairingDial?.cancel()
         let shown = macName ?? candidates.first?.display ?? "your Mac"
-        pairing = .working("Pairing with \(shown)…")
+        pairing = .working(working ?? "Pairing with \(shown)…")
         #if DEBUG
         print("remote: pairing with \(shown) (\(method)) at \(candidates.map(\.key))")
         #endif
@@ -1037,7 +1088,8 @@ extension StreamClient {
             DispatchQueue.main.asyncAfter(deadline: .now() + after) {
                 guard let self, self.pairingAttempt == attempt else { return }   // cancelled, or another pairing began
                 self.startPairing(candidates: candidates, pin: pin, key: key, method: method, macName: macName, port: port,
-                                  addresses: addresses, typed: typed, overlay: overlay, scannedSecret: scannedSecret, busyRetried: true)
+                                  addresses: addresses, typed: typed, overlay: overlay, scannedSecret: scannedSecret, busyRetried: true,
+                                  working: working)
             }
         }
         // On `queue`: the exchange runs there; its outcome hops to the main thread.
@@ -1054,6 +1106,13 @@ extension StreamClient {
                     case .refused(let r):
                         if r.reason == PairResult.busy, !busyRetried {
                             retry(max(0.2, min(r.retryAfter ?? 1, 10)))      // once, silently
+                            return
+                        }
+                        // A password's refusals (spec §7.1), and an older Mac's `closed` to the second generation.
+                        if PairRequest.version(for: method) == PairRequest.passwordVersion,
+                           let words = PasswordCopy.refusal(reason: r.reason, triesLeft: r.triesLeft, retryAfter: r.retryAfter,
+                                                            oneTime: method == PairRequest.oneTime, mac: macName ?? w.candidate.display) {
+                            self.pairing = .failed(.password(words))
                             return
                         }
                         self.pairing = .failed(Self.problem(for: r, mac: macName ?? w.candidate.display))
@@ -1115,7 +1174,9 @@ extension StreamClient {
             guard let key = makeKey(fpMac) else { queue.async { finish(.noProof) }; return }
             queue.async {
                 guard !finished else { return }
-                let proof = PairingProof.deviceProof(key: key, deviceFingerprint: fpDevice, macFingerprint: fpMac)
+                // Under its method's generation: a password's proofs are the second's (spec §4.3).
+                let generation = PairingProof.generation(forMethod: method)
+                let proof = PairingProof.deviceProof(key: key, deviceFingerprint: fpDevice, macFingerprint: fpMac, generation: generation)
                 let request = PairRequest(method: method, proof: Base64URL.encode(proof), name: ClientPlatform.deviceName,
                                           model: ClientStatsReporter.hardwareIdentifier)
                 let message = StreamMessage(kind: .pairRequest, timestamp: Date().timeIntervalSince1970, isKeyframe: false,
@@ -1136,7 +1197,8 @@ extension StreamClient {
                         // Nothing is saved unless the Mac proved it knows the same key, for the
                         // keys of this very session, and names itself by that key.
                         guard let proofM = result.proof.flatMap(Base64URL.decode),
-                              PairingProof.isValidMacProof(proofM, key: key, macFingerprint: fpMac, deviceFingerprint: fpDevice),
+                              PairingProof.isValidMacProof(proofM, key: key, macFingerprint: fpMac, deviceFingerprint: fpDevice,
+                                                           generation: generation),
                               result.macID == MacID.make(fingerprint: fpMac),
                               result.recognitionKey.flatMap(Base64URL.decode)?.count == 32 else {
                             finish(.noProof)
@@ -1163,8 +1225,8 @@ extension StreamClient {
         }
     }
 
-    /// Kind 20 ok and proof_M checked: the Mac is saved, then a session is dialed (except from the
-    /// overlay, where the home session simply goes on).
+    /// Kind 20 ok and proof_M checked: the Mac is saved (a guest's is kept in memory alone: `guestMac`),
+    /// then a session is dialed (except from the overlay, where the home session simply goes on).
     private func paired(_ r: PairResult, key: SymmetricKey, winner w: RemoteConnector.Winner, identity: RemoteIdentity, method: String,
                         linkName: String?, port: Int, addresses: [MacAddress], typed: MacAddress?, overlay: Bool) {
         guard let macID = r.macID, let recognition = r.recognitionKey else { return }
@@ -1188,11 +1250,18 @@ extension StreamClient {
             mac = SavedMacs.refreshed(mac, info: v.info, fingerprint: v.fingerprint, allowLoopback: Self.keepsLoopback) ?? mac
             session?.macID = macID
         }
-        savedMacs = SavedMacs.adding(mac, to: savedMacs)
-        persistSavedMacs()
+        let guest = r.access == PairResult.guest
+        if guest {
+            // A guest (spec §6.5): this session's Mac in memory alone, never in Sill.savedMacs.
+            keepGuest(mac)
+        } else {
+            savedMacs = SavedMacs.adding(mac, to: savedMacs)
+            persistSavedMacs()
+        }
         pairing = .paired(displayName(macID))
         #if DEBUG
-        print("remote: paired with \(name) (\(macID)), proof_M checked, pin saved\(overlay ? (sameMac ? "; this session's Mac" : "; not this session's Mac") : "")")
+        print("remote: \(guest ? "let in as a guest of" : "paired with") \(name) (\(macID)), proof_M checked, "
+              + "\(guest ? "kept in memory alone" : "pin saved")\(overlay ? (sameMac ? "; this session's Mac" : "; not this session's Mac") : "")")
         #endif
         if overlay {
             if sameMac { macInfoSaved = true }

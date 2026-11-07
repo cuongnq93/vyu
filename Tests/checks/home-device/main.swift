@@ -730,6 +730,10 @@ check("rowRecords: a name in two domains is two results, each with its own recor
       && records([[(k("Mac", 1, "local."), r1), (k("Mac", 1, "example.com."), nil)], [(k("Mac", 1, "example.com."), nil), (k("Mac", 1, "local."), nil)]])
          == [k("Mac", 1, "local."): r1]
       && records([[(k("Mac", 1, "local."), r1)], [(k("Mac", 1, "example.com."), nil)]]) == [:])
+check("rowRecords: a record keeps what it says of a password (`w`), kept or replaced as a whole; none says so unless told",
+      Rec(tag: "TAG", door: .pairingRequired).takesPassword == false
+      && records([[(mac, Rec(tag: "TAG", door: .pairingRequired, takesPassword: true))], [(mac, nil)]])[mac]?.takesPassword == true
+      && records([[(mac, Rec(tag: "TAG", door: .pairingRequired, takesPassword: true))], [(mac, r1)]])[mac]?.takesPassword == false)
 check("rowRecords: a key listed twice is read by its first entry",
       P.rowRecords([:], listed: [(mac, r1), (mac, rOpen)]) == [mac: r1] && P.rowRecords([:], listed: [(mac, nil), (mac, rOpen)]) == [:]
       && P.rowRecords([mac: r1], listed: [(mac, nil), (mac, rOpen)]) == [mac: r1])

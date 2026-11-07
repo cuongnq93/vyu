@@ -50,6 +50,9 @@ struct SavedMac: Codable, Hashable, Identifiable {
     /// asks with any key, the Mac proving itself with its code; the pairing that follows replaces
     /// this record (`replacingNewKey`). Optional, so a record from before it decodes.
     var newKey: Bool?
+    /// The kind of Mac its kind 18 named (MacForm on the host: "laptop", "mini", …), for the connect window's
+    /// symbol. Nil until its first kind 18 with one, and for a record from before.
+    var form: String?
 
     var id: String { macID }
     var fingerprintData: Data? { Base64URL.decode(fingerprint).flatMap { $0.count == 32 ? $0 : nil } }
@@ -127,11 +130,12 @@ enum SavedMacs {
     }
 
     /// A verified kind 18 laid over `mac`: nil unless the signing key is the pin, the Mac ID is the
-    /// saved one and it is newer than the last taken. Refreshes the name, the port and the Mac's
-    /// addresses; typed addresses and the one that last worked stay. An empty list, or one from a
-    /// Mac with Remote Access off, leaves the saved addresses alone: the Mac sends none while off
-    /// (and none before its first look at its networks), and a device that took that at home had
-    /// nothing to dial once away, after Remote Access came back on.
+    /// saved one and it is newer than the last taken. Refreshes the name, the port, the Mac's
+    /// addresses and the kind of Mac it is (`form`, kept when a kind 18 names none); typed addresses
+    /// and the one that last worked stay. An empty list, or one from a Mac with Remote Access off,
+    /// leaves the saved addresses alone: the Mac sends none while off (and none before its first look
+    /// at its networks), and a device that took that at home had nothing to dial once away, after
+    /// Remote Access came back on.
     static func refreshed(_ mac: SavedMac, info: MacInfo, fingerprint: Data, allowLoopback: Bool) -> SavedMac? {
         guard mac.fingerprintData == fingerprint, info.macID == mac.macID, info.issuedAt > mac.infoIssuedAt else { return nil }
         var next = mac
@@ -140,6 +144,7 @@ enum SavedMacs {
         if (1...65535).contains(info.remotePort) { next.remotePort = info.remotePort }
         let addresses = filtered(info.addresses, allowLoopback: allowLoopback)
         if info.remoteAccess, !addresses.isEmpty { next.addresses = addresses }
+        if let f = info.form { next.form = f }
         next.infoIssuedAt = info.issuedAt
         return next
     }

@@ -30,6 +30,10 @@ import Security
 /// - Require pairing: a generic password, same service, account `require-pairing`: "1", or "0."
 ///   and a signature by the Mac's key (RequirePairingValue, docs/home-pairing-plan.md §4.8). A
 ///   missing item, or one without that signature, reads as on, so deleting it only turns pairing on.
+/// - The unattended password: a generic password, same service, account `password-verifier`: K,
+///   never the password, and a signature by the Mac's key (PasswordVerifierValue,
+///   docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §5.1). A missing
+///   item, or one without that signature, reads as no password, so deleting it only turns it off.
 ///
 /// **No migration from the login keychain — by design (the security review, 2026-09-27).** An
 /// earlier draft copied a Mac's existing legacy items into the data-protection keychain on the first
@@ -64,6 +68,7 @@ package final class KeychainIdentityStore: IdentityStore {
     static let recognitionAccount = "recognition-key"
     static let pairedAccount = "paired-devices"
     static let requirePairingAccount = "require-pairing"
+    static let passwordVerifierAccount = "password-verifier"
 
     /// The data-protection access group, or nil for the legacy login keychain. Immutable.
     let accessGroup: String?
@@ -177,6 +182,15 @@ package final class KeychainIdentityStore: IdentityStore {
         try write(record, account: Self.requirePairingAccount, label: "\(Self.label) (require pairing)")
     }
 
+    package func loadPasswordVerifier() throws -> Data? {
+        try read(Self.passwordVerifierAccount)
+    }
+
+    package func savePasswordVerifier(_ record: Data?) throws {
+        guard let record else { try delete(Self.passwordVerifierAccount); return }
+        try write(record, account: Self.passwordVerifierAccount, label: "\(Self.label) (unattended password)")
+    }
+
     // MARK: Generic passwords
 
     /// The item's bytes, or nil when it does not exist yet; anything else throws (see the type). In
@@ -216,6 +230,18 @@ package final class KeychainIdentityStore: IdentityStore {
         if let accessible { add[kSecAttrAccessible as String] = accessible }
         let added = SecItemAdd(add as CFDictionary, nil)
         guard added == errSecSuccess else { throw Self.error("\(account) couldn’t be saved", added) }
+    }
+
+    /// Deletes the item; one that does not exist is no error.
+    private func delete(_ account: String) throws {
+        var query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.service,
+            kSecAttrAccount as String: account,
+        ]
+        query.merge(scope()) { _, new in new }
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw Self.error("\(account) couldn’t be deleted", status) }
     }
 
     private static func error(_ what: String, _ status: OSStatus) -> IdentityStoreError {

@@ -111,6 +111,10 @@ final class AppModel {
                 // unavailable, not the app (docs/home-pairing-plan.md §6.1).
                 let remote = makeRemoteAccess()
                 settings.config.requirePairing = launchRequirePairing(remote)
+                // The one-time password's switch, before the host starts (RemoteAccess takes it before attach)
+                // and again at each change.
+                remote.setOneTimePassword(settings.oneTimePassword)
+                settings.onOneTimePasswordChange = { [settings, weak remote] in remote?.setOneTimePassword(settings.oneTimePassword) }
                 // The window lists carry this Sill's version, when it has one (the bare binary's
                 // "dev" does not parse): later devices can tell which Mac to update.
                 let c = try StreamCoordinator(config: settings.config, synthetic: synthetic, appKitLoop: true, remote: remote,
@@ -343,6 +347,21 @@ final class AppModel {
     /// The host's remote access, once the coordinator is up.
     var remote: RemoteAccess? { coordinator?.remote }
 
+    /// Settings' Save of the unattended password: nil when kept, else why not (the sheet shows it).
+    func setUnattendedPassword(_ password: String) async -> PasswordAccess.SaveProblem? {
+        guard let remote else { return .other("Sill isn’t ready yet.") }
+        return await remote.setUnattendedPassword(password)
+    }
+
+    /// Settings' Remove: nil when done, else why not.
+    func removeUnattendedPassword() -> String? { remote?.removeUnattendedPassword() }
+
+    /// New One-Time Password (the menu, Settings).
+    func renewOneTimePassword() { remote?.renewOneTimePassword() }
+
+    /// The menu's Disconnect ‹guest›.
+    func disconnectGuest(_ id: String) { remote?.disconnectGuest(id) }
+
     /// Pair iPhone or iPad… (the menu, the panes, -SillPairAfter): opens a pairing window, or
     /// brings the open one forward with its code (one a device opened becomes the remote door's too).
     func pairDevice() {
@@ -426,7 +445,11 @@ final class AppModel {
     /// need change: work the presentation out again then. (The "Wants to Pair" item's 5 minutes end
     /// in the host, which publishes.)
     private func scheduleExpiry() {
-        let end = coordinator?.status.snapshot.remote?.olderDeviceAt?.addingTimeInterval(StatusText.olderDeviceShownFor)
+        let remote = coordinator?.status.snapshot.remote
+        // The older-device item's 10 minutes, or the password pause's end (its menu item goes with it).
+        let ends = [remote?.olderDeviceAt?.addingTimeInterval(StatusText.olderDeviceShownFor), remote?.password.pausedUntil]
+            .compactMap { $0 }.filter { $0.timeIntervalSinceNow > 0 }
+        let end = ends.min()
         guard end != presentationExpiryAt else { return }       // the once-a-second stats change nothing here
         presentationExpiryAt = end
         presentationExpiry?.cancel()

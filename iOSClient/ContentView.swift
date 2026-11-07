@@ -412,8 +412,11 @@ struct ContentView: View {
 ///   plainly again); `-SillCableTest 1` (this device's path counts as the USB cable for the ask);
 ///   and for the gates, which drive no UI: `-SillTapRow <name prefix>` (taps that row once, as soon
 ///   as it is listed), `-SillHomeCode <digits>` and `-SillHomeLink <sill://pair…>` (typed into, or
-///   scanned by, the home card once the Mac shows its code), `-SillOverlayCode <digits>` (Pair This
-///   iPad… with that code, once, over a session at home over TLS).
+///   scanned by, the home card once the Mac shows its code), `-SillHomePassword <text>` (a password,
+///   the Mac's unattended one or its one-time one, typed where a tap or such an address would ask:
+///   kind 19's second generation, docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md
+///   §6.3), `-SillOverlayCode <digits>` (Pair This iPad… with that code, once, over a session at home
+///   over TLS).
 /// * Real pairing, in the normal app and under `-SillLive 1` (not the mock): `-SillPairURL
 ///   '<sill://pair…>'` pairs with that link at launch, without the confirmation, at the link's own
 ///   addresses only, as Add a Mac… does (a link with none, a home-only one, pairs nothing): a
