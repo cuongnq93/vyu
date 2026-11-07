@@ -39,8 +39,9 @@ iPhone and iPad (phase 2) and Android (phase 3) screens come later; the iOS app'
   with only its baseline's errors (no simulator platform here for the iOS build: CI builds it); each task's
   live runs on loopback test hosts with a test client of StreamProtocol's own TLS (this Mac's Python has no
   TLS 1.3), now `Scripts/mac-viewer/pwclient.swift`, against this host and one from before (`closed`); the
-  previews. `Scripts/mac-viewer/loopback.sh` has the five password runs (pwpair, pwpause, guest,
-  guestsettings, oldhost); the plan's Results say whether they have run.
+  previews. `Scripts/mac-viewer/loopback.sh` has the six password runs (pwpair, pwpause, guest,
+  guestsettings, oldhost, and otp, where the one-time password changes after a guest, after five wrong
+  tries and not for a paired device); the plan's Results say whether they have run.
 - **Untested, for the user** (the plan's Results; docs/DEVELOPMENT.md, "Testing with two Macs", 22 to 28):
   pairing from Mac B with nobody at Mac A, A's screen locked too; the one-time password through Tailscale;
   Disconnect ‹guest›; a guest's reconnect within its 60 s; VoiceOver on the Connect window and the sheet;
@@ -8519,8 +8520,9 @@ samples. The client (Sill.app's bare binary, the iOS harness) takes `-SillHomePa
 password where it would ask ("harness: typing the password instead of asking"; a refusal prints "pairing:
 failed: ‹words›", a guest's end "guest: no session with ‹Mac› for 60 s; forgotten"); with `-SillConnect` and
 `-SillHomeDoor paired`, only while no Mac or two are saved (one saved is dialled pinned).
-`Scripts/mac-viewer/loopback.sh`'s runs 6 to 10 do all of it, oldhost against a host from `git archive
-4796b20`. The unattended password's K is the keychain item of service `me.saffer.sill.remote`, account
+`Scripts/mac-viewer/loopback.sh`'s runs 6 to 11 do all of it, oldhost against a host from `git archive
+4796b20`, otp with pwclient against a host whose one-time password is not fixed (`pwclient … --pairing-wanted@T`
+sends a guest's kind 21, which the host ignores). The unattended password's K is the keychain item of service `me.saffer.sill.remote`, account
 `password-verifier`; deleting it removes the password.
 The Mac's menus, headless: `swiftc -O Scripts/menufixture.swift -o
 $T/menufixture -framework AppKit`, then `$T/menufixture serve $T/fixture.log
