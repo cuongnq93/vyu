@@ -9,7 +9,8 @@ import java.net.InetAddress
  * beside the PTR, so every record of the answer, authority and additional sections counts. A packet is
  * read whole or not at all: anything malformed (a name or a record past the end, a pointer that does
  * not point back, more than [MAX_JUMPS] of them, a name over 255 bytes) gives no instance, and nothing
- * here throws. Addresses are made from the record's bytes, never looked up.
+ * here throws. Addresses are made from the record's bytes, never looked up. A packet gives at most
+ * [MAX_INSTANCES] instances: a Mac's reply names one, and anyone on the network can send more.
  */
 object DnsMessage {
     /**
@@ -37,11 +38,14 @@ object DnsMessage {
     private const val MAX_NAME = 255
     private const val MAX_JUMPS = 64
 
+    /** The instances one packet gives at most, the first in its PTRs' order (the security review of 2026-11-08, A3). */
+    const val MAX_INSTANCES = 16
+
     /**
      * Every instance of [serviceType] ("_sill._tcp") the response names: a PTR record owned by
      * "‹serviceType›.local" (any case) naming "‹label›.‹serviceType›.local", and that instance's SRV
      * record with a port other than 0. Its TXT record and its target's addresses may be missing. A
-     * query (the QR bit clear) or another opcode gives none.
+     * query (the QR bit clear) or another opcode gives none, and more than [MAX_INSTANCES] give their first.
      */
     fun instances(packet: ByteArray, serviceType: String): List<Instance> = try {
         Reader(packet).instances((serviceType.split('.') + "local").map { it.lowercase() })
@@ -95,7 +99,7 @@ object DnsMessage {
                     TYPE_AAAA -> if (end - data == 16) v6.getOrPut(key) { ArrayList() }.add(InetAddress.getByAddress(p.copyOfRange(data, end)))
                 }
             }
-            return ptrs.mapNotNull { (key, ptr) ->
+            return ptrs.asSequence().mapNotNull { (key, ptr) ->
                 val srv = srvs[key]?.takeIf { it.port != 0 } ?: return@mapNotNull null
                 Instance(
                     name = ptr.first,
@@ -104,7 +108,7 @@ object DnsMessage {
                     addresses = v4[srv.target].orEmpty() + v6[srv.target].orEmpty(),
                     ttlSeconds = minOf(ptr.second, srv.ttl),
                 )
-            }
+            }.take(MAX_INSTANCES).toList()
         }
 
         /** The labels of the name at [start], and the offset just past where it is written (its first pointer, else its root label). */

@@ -32,7 +32,9 @@ the hardware encoder, its input logged and never posted.
 The app finds Macs running Sill on this network (NSD, and a unicast mDNS query for networks that
 keep multicast from the phone), lists the Macs it paired with that the network does not show
 ("Saved"), or connects to an address (`host:port`; 7455 when the port is left out). An unpaired Mac
-shows its 12-digit code when asked; type it on the pairing card.
+shows its 12-digit code when asked; type it on the pairing card. The unicast query reads replies only
+from this network's own subnets or a link-local address, at most 16 Macs a reply and 32 at a time
+(`UnicastReplies`).
 
 The stream screen takes one of four arrangements, from the window's size and the fold (`StreamLayout`;
 the design is in `design/android/`):

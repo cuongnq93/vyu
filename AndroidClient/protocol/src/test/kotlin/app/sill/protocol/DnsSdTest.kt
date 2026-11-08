@@ -111,6 +111,23 @@ class DnsSdTest {
         assertEquals(listOf("Mini", "Studio"), DnsMessage.instances(packet, "_sill._tcp").map { it.name })
     }
 
+    @Test fun aPacketGivesAtMostSixteenInstancesTheFirstInItsPtrsOrder() {
+        val names = (1..40).map { "Mac$it" }
+        val records = names.map { ptr("$it._sill._tcp.local") } + names.map { srv("$it._sill._tcp.local", 7455, "$it.local") }
+        val instances = DnsMessage.instances(response(*records.toTypedArray()), "_sill._tcp")
+        assertEquals(DnsMessage.MAX_INSTANCES, instances.size)
+        assertEquals(16, DnsMessage.MAX_INSTANCES)
+        assertEquals(names.take(16), instances.map { it.name })
+    }
+
+    @Test fun aPtrWithoutItsSrvTakesNoPlaceAmongTheSixteen() {
+        // Ten PTRs with no SRV, then twenty whole instances: the sixteen are the first whole ones.
+        val bare = (1..10).map { ptr("Bare$it._sill._tcp.local") }
+        val names = (1..20).map { "Mac$it" }
+        val records = bare + names.map { ptr("$it._sill._tcp.local") } + names.map { srv("$it._sill._tcp.local", 7455, "$it.local") }
+        assertEquals(names.take(16), DnsMessage.instances(response(*records.toTypedArray()), "_sill._tcp").map { it.name })
+    }
+
     // A response of whole records, every name written out.
 
     private fun response(vararg records: ByteArray): ByteArray {
