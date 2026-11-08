@@ -1,6 +1,5 @@
 package app.sill.android.session
 
-import android.graphics.BitmapFactory
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
@@ -12,6 +11,7 @@ import app.sill.protocol.input.PointerPresence
 import app.sill.protocol.input.PointerSprite
 import app.sill.protocol.model.InputEvent
 import app.sill.protocol.model.MacPointer
+import app.sill.protocol.policy.ImageLimits
 import app.sill.protocol.video.FrameMapping
 import app.sill.protocol.wire.CursorShapeBlob
 import java.util.Locale
@@ -26,12 +26,12 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 data class CursorShapeUi(val image: ImageBitmap, val hotspotX: Float, val hotspotY: Float, val width: Float, val height: Float) {
     companion object {
-        /** Kind 14's payload as an image; null for one that does not decode. It decodes a PNG: the reader thread calls it, never main. */
+        /** Kind 14's payload as an image; null for one that does not decode or is too large (ImageLimits). It decodes a PNG: the reader thread calls it, never main. */
         fun decode(payload: ByteArray): CursorShapeUi? {
             val shape = CursorShapeBlob.decode(payload) ?: return null
             val finite = shape.hotspotX.isFinite() && shape.hotspotY.isFinite() && shape.width.isFinite() && shape.height.isFinite()
             if (!finite || !(shape.width > 0f && shape.height > 0f)) return null
-            val image = BitmapFactory.decodeByteArray(shape.png, 0, shape.png.size)?.asImageBitmap() ?: return null
+            val image = MacImages.decode(shape.png, ImageLimits.Kind.CURSOR)?.asImageBitmap() ?: return null
             return CursorShapeUi(image, shape.hotspotX, shape.hotspotY, shape.width, shape.height)
         }
     }

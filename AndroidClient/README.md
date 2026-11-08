@@ -154,3 +154,7 @@ no Fold8 Ultra size, and `DeckGeometryTest` and `BookLayoutTest` check the Ultra
 
 The app logs with the tag `Sill` (`adb logcat -s Sill:I`); a line never holds a pairing code, a proof
 or a key.
+
+An image from the Mac is decoded only when its header's size is within a cap (`ImageLimits`: a
+thumbnail 1024 px a side, an icon or the cursor 256 px); a larger one, or one with no size, is dropped,
+not scaled down, and a session keeps at most 256 thumbnails, the oldest going first.

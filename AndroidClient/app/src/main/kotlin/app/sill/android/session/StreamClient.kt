@@ -1,7 +1,6 @@
 package app.sill.android.session
 
 import android.content.Context
-import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.SystemClock
@@ -43,6 +42,8 @@ import app.sill.protocol.policy.AutoDesktop
 import app.sill.protocol.policy.ConnectRows
 import app.sill.protocol.policy.FoundRow
 import app.sill.protocol.policy.GoodbyePolicy
+import app.sill.protocol.policy.ImageLimits
+import app.sill.protocol.policy.KeepNewest
 import app.sill.protocol.policy.OpenDoorKeys
 import app.sill.protocol.policy.RowStatus
 import app.sill.protocol.policy.RowStatuses
@@ -690,13 +691,13 @@ class StreamClient(
                 Kind.PARAMETER_SETS -> ParameterSets.decode(message.payload)?.let(video::parameterSets)
                 Kind.THUMBNAIL -> {
                     val t = ImageBlob.decodeThumbnail(message.payload) ?: return
-                    val image = BitmapFactory.decodeByteArray(t.jpeg, 0, t.jpeg.size)?.asImageBitmap() ?: return
+                    val image = MacImages.decode(t.jpeg, ImageLimits.Kind.THUMBNAIL)?.asImageBitmap() ?: return
                     scope.launch { thumbnail(l, t.windowID, image) }
                 }
                 // Decoded here, as a thumbnail is: a hundred or so come at once when a session starts.
                 Kind.APP_ICON -> {
                     val icon = ImageBlob.decodeIcon(message.payload) ?: return
-                    val image = BitmapFactory.decodeByteArray(icon.png, 0, icon.png.size)?.asImageBitmap() ?: return
+                    val image = MacImages.decode(icon.png, ImageLimits.Kind.ICON)?.asImageBitmap() ?: return
                     scope.launch { appIcon(l, icon.bundleID, image) }
                 }
                 Kind.CURSOR_SHAPE -> {
@@ -775,7 +776,10 @@ class StreamClient(
 
     private fun thumbnail(l: Live, windowID: Long, image: ImageBitmap) {
         if (live !== l) return
-        _state.update { s -> s.stream?.let { st -> s.copy(stream = st.copy(thumbnails = st.thumbnails + (windowID to image))) } ?: s }
+        // At most ImageLimits.MAX_THUMBNAILS: the one that came longest ago goes first.
+        _state.update { s ->
+            s.stream?.let { st -> s.copy(stream = st.copy(thumbnails = KeepNewest.plus(st.thumbnails, windowID, image, ImageLimits.MAX_THUMBNAILS))) } ?: s
+        }
     }
 
     private fun appIcon(l: Live, bundleID: String, image: ImageBitmap) {
