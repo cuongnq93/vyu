@@ -68,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.sill.android.R
 import app.sill.android.session.DevicePrefs
 import app.sill.android.input.MainScheduler
+import app.sill.android.input.NoPersonalizedLearning
 import app.sill.android.session.RowUi
 import app.sill.android.session.StreamClient
 import app.sill.android.session.UiState
@@ -200,17 +201,20 @@ private fun Status(state: UiState, client: StreamClient, modifier: Modifier = Mo
 private fun AddressForm(address: MutableState<String>, client: StreamClient) {
     val colors = MaterialTheme.colorScheme
     var text by address
-    OutlinedTextField(
-        value = text,
-        onValueChange = { text = it },
-        label = { Text(stringResource(R.string.address_label)) },
-        placeholder = { Text(stringResource(R.string.address_placeholder)) },
-        singleLine = true,
-        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = colors.surfaceContainerLowest, unfocusedContainerColor = colors.surfaceContainerLowest),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-        keyboardActions = KeyboardActions(onGo = { client.connectAddress(text) }),
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-    )
+    // The keyboard learns nothing from a Mac's address.
+    NoPersonalizedLearning {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            label = { Text(stringResource(R.string.address_label)) },
+            placeholder = { Text(stringResource(R.string.address_placeholder)) },
+            singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = colors.surfaceContainerLowest, unfocusedContainerColor = colors.surfaceContainerLowest),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { client.connectAddress(text) }),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
+    }
     Button(onClick = { client.connectAddress(text) }, enabled = text.isNotBlank(), modifier = Modifier.padding(top = 12.dp).heightIn(min = 48.dp)) {
         Text(stringResource(R.string.connect))
     }

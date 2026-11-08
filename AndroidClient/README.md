@@ -160,3 +160,6 @@ or a key.
 An image from the Mac is decoded only when its header's size is within a cap (`ImageLimits`: a
 thumbnail 1024 px a side, an icon or the cursor 256 px); a larger one, or one with no size, is dropped,
 not scaled down, and a session keeps at most 256 thumbnails, the oldest going first.
+
+The keyboard is asked to learn nothing from what is typed in Sill (`IME_FLAG_NO_PERSONALIZED_LEARNING`,
+`ImeFlags`): what goes to the Mac, the address field and the pairing code.

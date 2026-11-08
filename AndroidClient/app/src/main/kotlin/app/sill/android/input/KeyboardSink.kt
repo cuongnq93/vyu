@@ -60,7 +60,7 @@ class KeyboardSink(context: Context, private val send: (List<InputEvent>) -> Uni
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
         // No suggestions and no full-screen editor: the text goes to the Mac as it is typed.
         outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_ACTION_NONE
+        outAttrs.imeOptions = ImeFlags.KEYBOARD_SINK
         val mine = ++generation
         // The input method starts a new connection with no region: none is kept from the last.
         edits.newConnection()
