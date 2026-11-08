@@ -28,9 +28,9 @@ class SoftwareCredentials private constructor(
             return SoftwareCredentials(privateKey, SelfSignedCertificate.make(privateKey, point), Spki.fingerprint(point))
         }
 
-        /** The key kept in [dir] (device-key.pk8 and device-key.spki, owner-only), made on first use. */
+        /** The key kept in [dir] (device-key.pk8 and device-key.spki, owner-only from their creation: OwnerOnlyFiles), made on first use. */
         fun loadOrCreate(dir: File): SoftwareCredentials {
-            dir.mkdirs()
+            OwnerOnlyFiles.directory(dir)
             val privateFile = File(dir, "device-key.pk8")
             val publicFile = File(dir, "device-key.spki")
             if (privateFile.exists() && publicFile.exists()) {
@@ -41,13 +41,7 @@ class SoftwareCredentials private constructor(
                 )
             }
             val pair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
-            for ((file, bytes) in listOf(privateFile to pair.private.encoded, publicFile to pair.public.encoded)) {
-                file.writeBytes(bytes)
-                file.setReadable(false, false)
-                file.setReadable(true, true)
-                file.setWritable(false, false)
-                file.setWritable(true, true)
-            }
+            for ((file, bytes) in listOf(privateFile to pair.private.encoded, publicFile to pair.public.encoded)) OwnerOnlyFiles.write(file, bytes)
             return from(pair.private, pair.public)
         }
     }

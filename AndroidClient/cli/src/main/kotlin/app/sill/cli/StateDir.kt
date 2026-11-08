@@ -1,6 +1,7 @@
 package app.sill.cli
 
 import app.sill.protocol.model.WireJson
+import app.sill.protocol.tls.OwnerOnlyFiles
 import app.sill.protocol.tls.SoftwareCredentials
 import java.io.File
 import kotlinx.serialization.Serializable
@@ -19,7 +20,7 @@ data class SavedMacRecord(
     val port: Int,
 )
 
-/** The client's own key and saved Macs, in one folder. */
+/** The client's own key and saved Macs, in one folder only its owner reads (OwnerOnlyFiles: the folder 0700, each file 0600). */
 class StateDir(val dir: File) {
     val credentials: SoftwareCredentials by lazy { SoftwareCredentials.loadOrCreate(dir) }
     private val macsFile = File(dir, "macs.json")
@@ -29,10 +30,11 @@ class StateDir(val dir: File) {
         if (macsFile.exists()) WireJson.decode(serializer, macsFile.readBytes()) ?: emptyList() else emptyList()
 
     fun save(record: SavedMacRecord) {
-        dir.mkdirs()
+        OwnerOnlyFiles.directory(dir)
         val all = macs().filter { it.macID != record.macID } + record
+        // Owner-only too: each record holds a recognition key.
         val temp = File(dir, "macs.json.tmp")
-        temp.writeBytes(WireJson.encode(serializer, all))
+        OwnerOnlyFiles.write(temp, WireJson.encode(serializer, all))
         if (!temp.renameTo(macsFile)) error("could not save $macsFile")
     }
 }
