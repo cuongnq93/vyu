@@ -69,7 +69,9 @@ close, minimize and full-screen buttons; Aa slides between five text sizes, appl
 go; Settings has Quality, Resolution, Frame Rate and Disconnect. The Mac's pointer shows over the
 picture while the Mac moves it. Keyboard brings up the soft keyboard, and a Bluetooth keyboard types
 too (Ctrl is ⌃, Alt ⌥, the Meta key ⌘). Back closes a panel, else disconnects. Leaving the app
-closes the session; coming back reconnects. Lost at home, it reconnects by itself.
+closes the session; coming back reconnects. Lost at home, it reconnects by itself, and only to the key it
+connected to: a Mac that lets any device in (Open) included, whose reconnect ends when another key answers
+(a tap on its row connects again).
 
 ## Checking on a device
 

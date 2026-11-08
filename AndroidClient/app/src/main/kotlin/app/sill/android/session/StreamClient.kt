@@ -43,6 +43,7 @@ import app.sill.protocol.policy.AutoDesktop
 import app.sill.protocol.policy.ConnectRows
 import app.sill.protocol.policy.FoundRow
 import app.sill.protocol.policy.GoodbyePolicy
+import app.sill.protocol.policy.OpenDoorKeys
 import app.sill.protocol.policy.RowStatus
 import app.sill.protocol.policy.RowStatuses
 import app.sill.protocol.policy.StatusAction
@@ -138,7 +139,10 @@ class StreamClient(
         val byKey: Boolean = false,
         /** Where else the saved Mac was reached, tried in turn when [address] fails before its key answers (ConnectRows.dialList). */
         val fallbacks: List<Pair<String, Int>> = emptyList(),
-    )
+    ) {
+        /** What the dial is, as far as its pin goes: a saved Mac's, a typed address's key set, or an open door's. */
+        val door: OpenDoorKeys.Door get() = OpenDoorKeys.door(saved = mac != null, byKey = byKey)
+    }
 
     /** One session, from its dial to its end. */
     private class Live(
@@ -204,6 +208,9 @@ class StreamClient(
 
     /** Macs that may no longer know this device: the next connection to one asks first. */
     private val suspected = HashSet<String>()
+
+    /** The key each open door's session saw, which its automatic redials pin (the security review's A1). */
+    private val openKeys = OpenDoorKeys()
 
     private var reconnect: Reconnect? = null
 
@@ -285,6 +292,7 @@ class StreamClient(
                 }
             }
             is RowLabel.NotPaired -> ask(Target(address, label, f.name, l.revoked, l.revoked?.fingerprintBytes, f.name))
+            // A tap takes any key at an open door; the session keeps the key that answers, and its reconnect pins it (OpenDoorKeys).
             RowLabel.Open -> open(Target(address, label, f.name, null, null, f.name))
             RowLabel.NeedsUpdate -> status(res.getString(R.string.status_needs_update, f.name))
         }
@@ -604,6 +612,12 @@ class StreamClient(
             if (target.byKey && d.target.mac != null) Log.i(TAG, "session: ${target.label} answered with the key of ${d.target.name} (${d.target.mac.macID})")
             val s = d.session ?: return@launch ended(l, d.error)
             l.session = s
+            // An open door's session keeps the key it saw: every automatic redial of it is pinned to that key.
+            val kept = openKeys.sessionUp(l.target.door, l.target.pin, l.target.rowName, s.macFingerprint)
+            if (kept !== l.target.pin) {
+                l.target = l.target.copy(pin = kept)
+                Log.i(TAG, "session: ${l.target.name} lets any device in; its reconnect pins the key this session saw")
+            }
             s.start()
             l.noAnswer = scope.launch {
                 delay(FIRST_LIST_MS)
@@ -856,6 +870,12 @@ class StreamClient(
         }
         if (error is PinMismatchException) {
             stopReconnect()
+            // An open door's redial, pinned to the key its last session saw, met another key: whatever took the
+            // Mac's name or address gets nothing, and a tap on the row connects with any key, as a tap always has.
+            if (t.door == OpenDoorKeys.Door.OPEN) {
+                Log.i(TAG, "reconnect: another key answered as ${t.name}; not reconnected")
+                return toConnect(res.getString(R.string.status_other_key, _state.value.stream?.macName ?: t.name))
+            }
             return toConnect(res.getString(R.string.status_not_that_mac, t.name))
         }
         val dropped = !connected && l.goodbye == null && t.mac != null &&
@@ -943,10 +963,13 @@ class StreamClient(
 
     private fun reconnectDial(r: Reconnect) {
         if (reconnect !== r || live != null || !foreground) return
-        val target = currentTarget(r.target)
+        val row = currentTarget(r.target)
+        // Never with any key once a session under the row's name saw one (OpenDoorKeys): another key ends the reconnect.
+        val target = row.copy(pin = openKeys.redial(row.door, row.pin, row.rowName))
         r.dials++
         r.lastDialAt = SystemClock.elapsedRealtime()
-        Log.i(TAG, "reconnect: dial ${r.dials} to ${target.name} at ${target.label}")
+        val pinned = if (target.door == OpenDoorKeys.Door.OPEN && target.pin != null) ", pinned to the key its last session saw" else ""
+        Log.i(TAG, "reconnect: dial ${r.dials} to ${target.name} at ${target.label}$pinned")
         open(target, reconnecting = true)
     }
 

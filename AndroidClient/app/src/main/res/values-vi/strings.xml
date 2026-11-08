@@ -20,6 +20,7 @@
     <string name="status_unreachable">Không kết nối được với %1$s.</string>
     <string name="status_no_answer">%1$s không phản hồi.</string>
     <string name="status_not_that_mac">Đây không phải là %1$s mà thiết bị này đã ghép đôi.</string>
+    <string name="status_other_key">%1$s trả lời bằng một khoá khác, nên máy này không kết nối lại. Chạm để kết nối.</string>
     <string name="status_may_not_know">%1$s có thể không còn nhận ra thiết bị này. Kết nối lại để ghép đôi.</string>
     <string name="status_disconnected">Đã ngắt kết nối với %1$s.</string>
 
