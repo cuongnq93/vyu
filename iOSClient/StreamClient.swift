@@ -1049,6 +1049,23 @@ final class StreamClient: ObservableObject {
     /// DEBUG: Mac groups seeded for this run by `-Sill.macGroups '<JSON>'`; nothing is written back.
     private(set) var macGroupsSeeded = false
 
+    /// What this app saved under `key`, for the saved Macs (the keys they are pinned to) and their groups. On a
+    /// Mac (Sill.app's client) only its own defaults domain, never the argument domain: any app that can start
+    /// Sill.app could otherwise hand it a quoted `-Sill.savedMacs '"[…]"'`, a Mac with the attacker's key under
+    /// the person's Mac's name, which the next `persistSavedMacs` made permanent (the security review of
+    /// 2026-11-08; another unsandboxed app of the same user can still `defaults write` it: SECURITY.md). No app
+    /// starts an iOS app with arguments, so there the whole of UserDefaults is read, as before. Release only:
+    /// DEBUG reads its seeds from the command line.
+    static func savedString(_ key: String) -> String? {
+        #if os(macOS)
+        // The bare binary has no bundle identifier; UserDefaults.standard then keeps its process name's domain.
+        let domain = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName
+        return UserDefaults.standard.persistentDomain(forName: domain)?[key] as? String
+        #else
+        return UserDefaults.standard.string(forKey: key)
+        #endif
+    }
+
     init() {
         // The hello is built here, on the main thread: it reads UIDevice (the device's name), which
         // the network queue, where connections become ready and send it, must not be first to touch.
@@ -1079,8 +1096,8 @@ final class StreamClient: ObservableObject {
             UserDefaults.standard.register(defaults: [key: arguments[i + 1]])
         }
         #else
-        savedMacs = SavedMacs.decode(UserDefaults.standard.string(forKey: SavedMacs.defaultsKey))
-        macGroups = ConnectionList.decodeGroups(UserDefaults.standard.string(forKey: ConnectionList.groupsKey))
+        savedMacs = SavedMacs.decode(Self.savedString(SavedMacs.defaultsKey))
+        macGroups = ConnectionList.decodeGroups(Self.savedString(ConnectionList.groupsKey))
         #endif
         syncPreviews(to: connectionStyle)
         // Back from the background: the pings stopped while the app was suspended, which is no loss;
