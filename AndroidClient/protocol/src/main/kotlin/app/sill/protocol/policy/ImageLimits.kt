@@ -8,22 +8,46 @@ package app.sill.protocol.policy
  * inJustDecodeBounds), and one with no size or a side over its kind's cap is dropped, never decoded
  * nor scaled down: no Mac sends anything near the caps (a thumbnail fits 208×132 px, an icon is
  * 64 px, a cursor twice its size in points), so one past them is no Sill's, and decoding even a
- * sampled copy of it would still read every pixel. A session keeps at most [MAX_THUMBNAILS]
- * thumbnails ([KeepNewest]).
+ * sampled copy of it would still read every pixel. And what a session keeps is bounded in all: the
+ * thumbnails of the windows in its latest window list and at most [MAX_UNLISTED_THUMBNAILS] more
+ * ([thumbnails]), and at most [MAX_ICONS] app icons ([KeepNewest]).
  */
 object ImageLimits {
     /** The images a Mac sends, each with the most pixels a side it may have. */
     enum class Kind(val maxSide: Int) {
-        THUMBNAIL(1024),
+        THUMBNAIL(512),
         ICON(256),
         CURSOR(256),
     }
 
-    /** The thumbnails a session keeps; past that, the one that came longest ago goes. */
-    const val MAX_THUMBNAILS = 256
+    /** The thumbnails a session keeps of windows its latest window list does not name; past that, the one that came longest ago goes. */
+    const val MAX_UNLISTED_THUMBNAILS = 64
+
+    /** The app icons a session keeps; past that, the one that came longest ago goes. */
+    const val MAX_ICONS = 512
 
     /** Whether an image of [width] × [height] px, as its header gives them (-1: none), may be decoded as a [kind]. */
     fun fits(kind: Kind, width: Int, height: Int): Boolean = width in 1..kind.maxSide && height in 1..kind.maxSide
+
+    /**
+     * [thumbnails] (unchanged) with [id]'s [image] as its newest entry: every window [listed] in the
+     * latest window list keeps its thumbnail, and of the rest (a thumbnail ahead of its window's list,
+     * or one whose window has gone) at most [MAX_UNLISTED_THUMBNAILS] stay, the oldest going first.
+     */
+    fun <K, V> thumbnails(thumbnails: Map<K, V>, id: K, image: V, listed: Set<K>): Map<K, V> {
+        val out = LinkedHashMap(thumbnails)
+        out.remove(id)
+        out[id] = image
+        var unlisted = out.keys.count { it !in listed }
+        val oldest = out.keys.iterator()
+        while (unlisted > MAX_UNLISTED_THUMBNAILS && oldest.hasNext()) {
+            if (oldest.next() !in listed) {
+                oldest.remove()
+                unlisted--
+            }
+        }
+        return out
+    }
 }
 
 /** A map that keeps its newest entries: an entry set again moves to the end, and the oldest go first once there are more than a cap. */

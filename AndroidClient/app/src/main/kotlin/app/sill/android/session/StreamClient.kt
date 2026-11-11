@@ -776,15 +776,17 @@ class StreamClient(
 
     private fun thumbnail(l: Live, windowID: Long, image: ImageBitmap) {
         if (live !== l) return
-        // At most ImageLimits.MAX_THUMBNAILS: the one that came longest ago goes first.
+        // The latest list's windows' thumbnails, and at most ImageLimits.MAX_UNLISTED_THUMBNAILS others.
+        val listed = l.windowList?.windows?.mapTo(HashSet()) { it.id }.orEmpty()
         _state.update { s ->
-            s.stream?.let { st -> s.copy(stream = st.copy(thumbnails = KeepNewest.plus(st.thumbnails, windowID, image, ImageLimits.MAX_THUMBNAILS))) } ?: s
+            s.stream?.let { st -> s.copy(stream = st.copy(thumbnails = ImageLimits.thumbnails(st.thumbnails, windowID, image, listed))) } ?: s
         }
     }
 
     private fun appIcon(l: Live, bundleID: String, image: ImageBitmap) {
         if (live !== l) return
-        _state.update { s -> s.stream?.let { st -> s.copy(stream = st.copy(icons = st.icons + (bundleID to image))) } ?: s }
+        // At most ImageLimits.MAX_ICONS: the one that came longest ago goes first.
+        _state.update { s -> s.stream?.let { st -> s.copy(stream = st.copy(icons = KeepNewest.plus(st.icons, bundleID, image, ImageLimits.MAX_ICONS))) } ?: s }
     }
 
     /**
