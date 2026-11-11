@@ -270,9 +270,11 @@ package final class StreamCoordinator {
     private let macName = Host.current().localizedName ?? "Mac"
     /// In every window list (`WindowList.launchID`): a device moving its session from AWDL to the
     /// network checks that the new connection reaches this same running host, since the Bonjour
-    /// name it found it by can belong to another Mac too. Per launch, so nothing is stored.
-    /// Sill.app's own client reads it too: a session whose window list carries this ID reached this very
-    /// host, and is refused (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md §8).
+    /// name it found it by can belong to another Mac too. Per launch, so nothing is stored: OwnCopy's,
+    /// made once per process, which also marks what Sill writes on the pasteboard (a device's text, a
+    /// password copied in Sill.app). Sill.app's own client reads it too: a session whose window list
+    /// carries this ID reached this very host, and is refused
+    /// (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md §8).
     package let launchID: String
     /// In every window list (`WindowList.hostVersion`, with `protocol`): Sill.app's version; nil
     /// from the CLI, which has no bundle. For later devices, which can then say which Mac to update.
@@ -430,7 +432,7 @@ package final class StreamCoordinator {
         displayWake = DisplayWake(testHost: synthetic)     // nor declares user activity (issue #134)
         testHotKeys = synthetic ? Self.testHotKeyTable() : nil
         menus = MenuMirror(server: server)
-        let launch = UUID().uuidString
+        let launch = OwnCopy.launchID
         launchID = launch
         // A synthetic host shares a pasteboard of its own, never this Mac's clipboard.
         clipboard = HostClipboard(server: server, enabled: config.shareClipboard, launchID: launch, synthetic: synthetic)

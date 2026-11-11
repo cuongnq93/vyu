@@ -386,10 +386,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         case .disconnectViewer: MacViewer.shared.disconnect()
         case .copyOneTimePassword:
             // The person clicked it: the clipboard is theirs to fill (Sill.app only; the previews and
-            // the bare app never get here).
+            // the bare app never get here), for this Mac only and marked as Sill's own, so it never
+            // goes to a device that shares the clipboard, a guest's included (OwnCopy).
             if let oneTime = model.coordinator?.status.snapshot.remote?.password.oneTime {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(oneTime, forType: .string)
+                OwnCopy.copyOnThisMacOnly(oneTime)
             }
         case .renewOneTimePassword: model.renewOneTimePassword()
         case .disconnectGuest(let id): model.disconnectGuest(id)

@@ -124,7 +124,6 @@ final class AppModel {
                 coordinator = c
                 // What Sill.app's client needs of this host (ClientHostFacts, the viewer spec's §4.6).
                 ClientHost.facts.postedEventTag = PostedEvents.tag
-                ClientHost.facts.launchID = c.launchID
                 ClientHost.facts.serviceName = { [weak c] in
                     if case .advertising(let name)? = c?.status.snapshot.network { return name }
                     return nil
@@ -174,6 +173,10 @@ final class AppModel {
         ClientHost.facts.log = { line in print(line) }
         ClientHost.facts.testHooks = !Self.bundled
         ClientHost.facts.viewerOffered = viewerOffered
+        // The host's launch ID is the process's (OwnCopy.launchID, StreamCoordinator.launchID): known before the
+        // host starts, so the client's clipboard looks never take a password Sill.app copied (OwnCopy) for a copy
+        // to send, however early it was made.
+        ClientHost.facts.launchID = OwnCopy.launchID
         // The clipboard's access and its Settings button need no coordinator, and only Sill.app's own run may
         // reach this Mac's real clipboard (R7): the bare binary keeps the defaults, and its board is a test board.
         if Self.bundled {
