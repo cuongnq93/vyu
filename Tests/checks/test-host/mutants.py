@@ -46,6 +46,15 @@ MUTANTS = [
      "guard let id = d[kSecCodeInfoIdentifier as String] as? String else { return (nil, .unsigned) }",
      "guard let id = d[kSecCodeInfoIdentifier as String] as? String else { return (nil, .unreadable) }"),
     ("the bundle's identifier unread", "bundleIdentifier: Bundle.main.bundleIdentifier", "bundleIdentifier: nil"),
+    # A switch that bears on who gets in, at launch (the one-time password's; the security review of 2026-11-08).
+    ("Sill.app takes the launch argument (the bug before it)", "        guard bundled else { return (merged, false) }\n        return (saved ?? false, argumentGiven)\n",
+     "        return (merged, false)\n"),
+    ("the bare binary held to what it saved, with a line", "        guard bundled else { return (merged, false) }\n", ""),
+    ("Sill.app takes the argument over what it saved", "        return (saved ?? false, argumentGiven)\n", "        return (argumentGiven ? merged : saved ?? false, argumentGiven)\n"),
+    ("Sill.app on when it never saved", "        return (saved ?? false, argumentGiven)\n", "        return (saved ?? true, argumentGiven)\n"),
+    ("Sill.app ignores the argument without a line", "        return (saved ?? false, argumentGiven)\n", "        return (saved ?? false, false)\n"),
+    ("a line for the bare binary's argument", "        guard bundled else { return (merged, false) }\n", "        guard bundled else { return (merged, argumentGiven) }\n"),
+    ("the bare binary takes only what it saved", "        guard bundled else { return (merged, false) }\n", "        guard bundled else { return (saved ?? false, false) }\n"),
 ]
 caught = 0
 for name, old, new in MUTANTS:

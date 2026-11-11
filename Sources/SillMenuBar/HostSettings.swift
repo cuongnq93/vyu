@@ -114,7 +114,9 @@ final class HostSettings {
     @ObservationIgnored var onPairingWindowSharingChange: (@MainActor () -> Void)?
 
     /// The one-time password's switch (Settings › Devices, spec §5.1): off by default. The Mac's alone; a
-    /// device never sets it. The app hands it to the host as it changes (AppModel).
+    /// device never sets it. The app hands it to the host as it changes (AppModel). Sill.app reads it at
+    /// launch from its own saved defaults alone: `-oneTimePassword YES`, which any process that starts
+    /// Sill.app could give it, is ignored with a line (AppIdentity.switchAtLaunch); the bare binary takes it.
     var oneTimePassword: Bool {
         didSet {
             guard oneTimePassword != oldValue else { return }
@@ -126,7 +128,9 @@ final class HostSettings {
 
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    /// `bundled`: Sill.app itself (AppModel.bundled), which takes no launch argument for a setting that bears
+    /// on who gets in.
+    init(defaults: UserDefaults = .standard, bundled: Bool = AppModel.bundled) {
         self.defaults = defaults
         let base = HostConfig.app
         defaults.register(defaults: [
@@ -177,7 +181,16 @@ final class HostSettings {
         remoteAddressName = defaults.string(forKey: Key.remoteAddressName) ?? ""
         updateCheck = defaults.bool(forKey: Key.updateCheck)
         showPairingWindowToScreenSharing = defaults.bool(forKey: Key.showPairingWindowToScreenSharing)
-        oneTimePassword = defaults.bool(forKey: Key.oneTimePassword)
+        // Its own domain, never the argument domain, in Sill.app (the security review of 2026-11-08). No
+        // bundle identifier (Sill.app's executable through a link) reads as never saved: off.
+        let saved = Bundle.main.bundleIdentifier.flatMap { defaults.persistentDomain(forName: $0) }?[Key.oneTimePassword] as? Bool
+        let given = defaults.volatileDomain(forName: UserDefaults.argumentDomain)[Key.oneTimePassword] != nil
+        let oneTime = AppIdentity.switchAtLaunch(bundled: bundled, saved: saved, argumentGiven: given,
+                                                 merged: defaults.bool(forKey: Key.oneTimePassword))
+        oneTimePassword = oneTime.on
+        if oneTime.argumentIgnored {
+            print("oneTimePassword ignored: Sill.app takes the one-time password’s switch only from Settings › Devices, never from its arguments.")
+        }
         settingsTab = defaults.string(forKey: Key.settingsTab).flatMap(SettingsTab.init(rawValue:)) ?? .general
         permissionsOnboardingDismissed = defaults.bool(forKey: Key.permissionsOnboardingDismissed)
         askedScreenRecording = defaults.bool(forKey: Key.askedScreenRecording)
