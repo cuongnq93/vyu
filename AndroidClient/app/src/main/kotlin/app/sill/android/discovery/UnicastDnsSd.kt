@@ -92,30 +92,46 @@ class UnicastDnsSd(
 
         /**
          * The default network can be cellular while the Wi-Fi has no internet, and the query would go
-         * out the wrong interface: bind to the Wi-Fi network (the active one if it is Wi-Fi, else the
-         * first), or leave the socket as it is when there is none or binding fails. Gives the network
-         * bound to, or null.
+         * out the wrong interface: bind to the Wi-Fi network ([wifiNetwork]), or leave the socket as it
+         * is when there is none or binding fails. Gives the network bound to, or null.
          */
-        @Suppress("DEPRECATION") // allNetworks has no replacement for "any Wi-Fi network"
         private fun bindToWifi(s: DatagramSocket): Network? = try {
-            val cm = context.getSystemService(ConnectivityManager::class.java)
-            fun isWifi(n: Network) = cm?.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-            val wifi = cm?.activeNetwork?.takeIf { isWifi(it) } ?: cm?.allNetworks?.firstOrNull { isWifi(it) }
-            wifi?.bindSocket(s)
-            wifi
+            wifiNetwork()?.also { it.bindSocket(s) }
         } catch (e: Exception) {
             Log.i(TAG, "mdns: could not bind to the Wi-Fi network (${e.message}); using the default network")
             null
         }
 
         /**
-         * This device's addresses, with their prefix lengths, on [network] (else the active network):
-         * the subnets a reply may come from. None when they cannot be read: then only a link-local
-         * source is read until the next query reads them again.
+         * This device's Wi-Fi network that is not a VPN (UnicastReplies.wifiNetwork): the active one if
+         * it is, else the first. A VPN's network carries its underlying Wi-Fi's transport too, and with
+         * one on (Tailscale) it is the active network.
+         */
+        @Suppress("DEPRECATION") // allNetworks has no replacement for "any Wi-Fi network"
+        private fun wifiNetwork(): Network? = try {
+            val cm = context.getSystemService(ConnectivityManager::class.java)
+            val networks = cm?.let { (listOfNotNull(it.activeNetwork) + it.allNetworks).distinct() }.orEmpty()
+            val facts = networks.map { n ->
+                val caps = cm?.getNetworkCapabilities(n)
+                UnicastReplies.NetworkFacts(
+                    wifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true,
+                    vpn = caps == null || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+                        !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN),
+                )
+            }
+            UnicastReplies.wifiNetwork(facts)?.let { networks[it] }
+        } catch (e: Exception) {
+            null
+        }
+
+        /**
+         * This device's addresses, with their prefix lengths, on [network] (else the Wi-Fi network that
+         * is not a VPN): the subnets a reply may come from. None when they cannot be read: then only a
+         * link-local source is read until the next query reads them again.
          */
         private fun subnets(network: Network?): List<UnicastReplies.Subnet> = try {
             val cm = context.getSystemService(ConnectivityManager::class.java)
-            val n = network ?: cm?.activeNetwork
+            val n = network ?: wifiNetwork()
             n?.let { cm?.getLinkProperties(it) }?.linkAddresses.orEmpty().map { UnicastReplies.Subnet(it.address, it.prefixLength) }
         } catch (e: Exception) {
             emptyList()

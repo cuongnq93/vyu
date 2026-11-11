@@ -113,4 +113,22 @@ class UnicastRepliesTest {
         assertEquals(UnicastReplies.MAX_HEARD, heard.size)
         assertEquals((9_969..10_000).map { "Fake$it" }, heard.keys.toList())
     }
+
+    private val wifi = UnicastReplies.NetworkFacts(wifi = true, vpn = false)
+    private val vpnOverWifi = UnicastReplies.NetworkFacts(wifi = true, vpn = true)
+    private val cellular = UnicastReplies.NetworkFacts(wifi = false, vpn = false)
+
+    @Test fun theActiveWifiWhenItIsOne() = assertEquals(0, UnicastReplies.wifiNetwork(listOf(wifi, cellular)))
+
+    @Test fun aVpnOverWifiIsNeverChosenTheWifiUnderItIs() {
+        // Tailscale on: the active network is the VPN, which reports Wi-Fi as its transport.
+        assertEquals(1, UnicastReplies.wifiNetwork(listOf(vpnOverWifi, wifi, cellular)))
+        assertEquals(2, UnicastReplies.wifiNetwork(listOf(vpnOverWifi, cellular, wifi)))
+    }
+
+    @Test fun noWifiThatIsNotAVpnIsNone() {
+        assertNull(UnicastReplies.wifiNetwork(listOf(vpnOverWifi, cellular)))
+        assertNull(UnicastReplies.wifiNetwork(listOf(cellular)))
+        assertNull(UnicastReplies.wifiNetwork(emptyList()))
+    }
 }

@@ -13,6 +13,18 @@ object UnicastReplies {
     /** The names heard at a time; a new one past that takes the place of the one heard longest ago. */
     const val MAX_HEARD = 32
 
+    /** What the query needs to know of one of this device's networks (Android's NetworkCapabilities). */
+    data class NetworkFacts(val wifi: Boolean, val vpn: Boolean)
+
+    /**
+     * The network the query goes out on and reads its subnets from: of [networks] (the active one
+     * first, then the rest), the first that is Wi-Fi and not a VPN. A VPN reports its underlying
+     * transports, so with Tailscale on the active network says Wi-Fi too; bound to it, the query read
+     * the VPN's own 100.x/32 and fd7a…/128 as this network's subnets and dropped the Mac's reply.
+     * Null when no network is both; the index into [networks] otherwise.
+     */
+    fun wifiNetwork(networks: List<NetworkFacts>): Int? = networks.indexOfFirst { it.wifi && !it.vpn }.takeIf { it >= 0 }
+
     /** One of this device's addresses on the network the query goes out on, and its prefix length (Android's LinkAddress). */
     class Subnet(val address: InetAddress, val prefixLength: Int)
 
