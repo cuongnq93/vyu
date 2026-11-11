@@ -614,8 +614,7 @@ class StreamClient(
             val s = d.session ?: return@launch ended(l, d.error)
             l.session = s
             // An open door's session keeps the key it saw: every automatic redial of it is pinned to that key.
-            val kept = openKeys.sessionUp(l.target.door, l.target.pin, l.target.rowName, s.macFingerprint)
-            if (kept !== l.target.pin) {
+            openKeys.sessionUp(l.target.door, l.target.pin, l.target.rowName, s.macFingerprint)?.let { kept ->
                 l.target = l.target.copy(pin = kept)
                 Log.i(TAG, "session: ${l.target.name} lets any device in; its reconnect pins the key this session saw")
             }
@@ -868,21 +867,22 @@ class StreamClient(
         val why = error?.let { "${it::class.simpleName}: ${it.message}" } ?: l.goodbye?.let { "goodbye ${it.reason}" } ?: "closed by the Mac"
         Log.i(TAG, "session: ended ($why)")
         val r = reconnect
-        // A typed address answered with a key no trusted saved Mac has: it asks, as an unknown Mac's address always has (spec §6).
-        if (error is PinMismatchException && t.byKey) {
-            stopReconnect()
-            Log.i(TAG, "session: no saved Mac's key answered at ${t.label}; asking")
-            return ask(t.copy(byKey = false))
-        }
         if (error is PinMismatchException) {
             stopReconnect()
-            // An open door's redial, pinned to the key its last session saw, met another key: whatever took the
-            // Mac's name or address gets nothing, and a tap on the row connects with any key, as a tap always has.
-            if (t.door == OpenDoorKeys.Door.OPEN) {
-                Log.i(TAG, "reconnect: another key answered as ${t.name}; not reconnected")
-                return toConnect(res.getString(R.string.status_other_key, _state.value.stream?.macName ?: t.name))
+            return when (OpenDoorKeys.pinRefused(t.door)) {
+                // A typed address answered with a key no trusted saved Mac has: it asks, as an unknown Mac's address always has (spec §6).
+                OpenDoorKeys.PinRefused.ASK -> {
+                    Log.i(TAG, "session: no saved Mac's key answered at ${t.label}; asking")
+                    ask(t.copy(byKey = false))
+                }
+                // An open door's redial, pinned to the key its last session saw, met another key: whatever took the
+                // Mac's name or address gets nothing, and a tap on the row connects with any key, as a tap always has.
+                OpenDoorKeys.PinRefused.OTHER_KEY -> {
+                    Log.i(TAG, "reconnect: another key answered as ${t.name}; not reconnected")
+                    toConnect(res.getString(R.string.status_other_key, _state.value.stream?.macName ?: t.name))
+                }
+                OpenDoorKeys.PinRefused.NOT_THAT_MAC -> toConnect(res.getString(R.string.status_not_that_mac, t.name))
             }
-            return toConnect(res.getString(R.string.status_not_that_mac, t.name))
         }
         val dropped = !connected && l.goodbye == null && t.mac != null &&
             (error is ClosedAfterHandshakeException || (l.session != null && error !is NoAnswerException))

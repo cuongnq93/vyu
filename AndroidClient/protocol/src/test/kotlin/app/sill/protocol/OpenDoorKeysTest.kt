@@ -18,7 +18,8 @@ class OpenDoorKeysTest {
 
     @Test fun theDoorFollowsWhatTheDialIs() {
         assertEquals(Door.SAVED, OpenDoorKeys.door(saved = true, byKey = false))
-        assertEquals(Door.SAVED, OpenDoorKeys.door(saved = true, byKey = true))
+        // A key-set dial before its key named a Mac, whatever else it carries: it asks when the pin refuses.
+        assertEquals(Door.BY_KEY, OpenDoorKeys.door(saved = true, byKey = true))
         assertEquals(Door.BY_KEY, OpenDoorKeys.door(saved = false, byKey = true))
         assertEquals(Door.OPEN, OpenDoorKeys.door(saved = false, byKey = false))
     }
@@ -34,13 +35,16 @@ class OpenDoorKeysTest {
 
     @Test fun anOpenSessionAlreadyPinnedKeepsItsPin() {
         val keys = OpenDoorKeys()
-        assertArrayEquals(a, keys.sessionUp(Door.OPEN, a, "Studio", a))
+        // Null: the target keeps the pin it has, judged by content, not by which array it is.
+        assertNull(keys.sessionUp(Door.OPEN, a, "Studio", a))
+        assertNull(keys.sessionUp(Door.OPEN, a.copyOf(), "Studio", a.copyOf()))
         assertArrayEquals(a, keys.last("Studio"))
     }
 
     @Test fun aSavedMacsPinIsUnchanged() {
         val keys = OpenDoorKeys()
-        assertSame(saved, keys.sessionUp(Door.SAVED, saved, "Studio", saved))
+        assertNull(keys.sessionUp(Door.SAVED, saved, "Studio", saved))
+        assertNull(keys.sessionUp(Door.SAVED, saved, "Studio", saved.copyOf()))
         assertSame(saved, keys.redial(Door.SAVED, saved, "Studio"))
         // Nothing is remembered for a saved Mac: an open door under its name later still takes any key on a tap.
         assertNull(keys.last("Studio"))
@@ -69,6 +73,9 @@ class OpenDoorKeysTest {
         keys.sessionUp(Door.OPEN, null, "Studio", a)
         // A tap took any key, and another key answered: that session's key is the one its reconnect pins.
         assertArrayEquals(b, keys.sessionUp(Door.OPEN, null, "Studio", b))
+        assertArrayEquals(b, keys.last("Studio"))
+        // Its reconnect, pinned to b, comes up with b: nothing to change, b still the name's.
+        assertNull(keys.sessionUp(Door.OPEN, b.copyOf(), "Studio", b.copyOf()))
         assertArrayEquals(b, keys.last("Studio"))
         assertArrayEquals(b, keys.redial(Door.OPEN, null, "Studio"))
     }
@@ -117,8 +124,8 @@ class OpenDoorKeysTest {
                     // The last dial's session comes up with some key: the pin it keeps, if it had none.
                     1 -> if (name in targetPin) {
                         val pin = targetPin[name]
-                        val answered = pin ?: fingerprints[r.nextInt(fingerprints.size)]
-                        targetPin[name] = keys.sessionUp(Door.OPEN, pin, name, answered)
+                        val answered = pin?.copyOf() ?: fingerprints[r.nextInt(fingerprints.size)]
+                        targetPin[name] = keys.sessionUp(Door.OPEN, pin, name, answered) ?: pin
                         sawAKey.add(name)
                     }
                     // An automatic redial of that name's target.
@@ -131,5 +138,15 @@ class OpenDoorKeysTest {
                 }
             }
         }
+    }
+
+    @Test fun whatFollowsWhenThePinRefusesTheKey() {
+        assertEquals(OpenDoorKeys.PinRefused.ASK, OpenDoorKeys.pinRefused(Door.BY_KEY))
+        assertEquals(OpenDoorKeys.PinRefused.OTHER_KEY, OpenDoorKeys.pinRefused(Door.OPEN))
+        assertEquals(OpenDoorKeys.PinRefused.NOT_THAT_MAC, OpenDoorKeys.pinRefused(Door.SAVED))
+        // As StreamClient's targets come to it: a tap on an Open row, a typed address, a saved Mac.
+        assertEquals(OpenDoorKeys.PinRefused.OTHER_KEY, OpenDoorKeys.pinRefused(OpenDoorKeys.door(saved = false, byKey = false)))
+        assertEquals(OpenDoorKeys.PinRefused.ASK, OpenDoorKeys.pinRefused(OpenDoorKeys.door(saved = false, byKey = true)))
+        assertEquals(OpenDoorKeys.PinRefused.NOT_THAT_MAC, OpenDoorKeys.pinRefused(OpenDoorKeys.door(saved = true, byKey = false)))
     }
 }
