@@ -8,6 +8,8 @@ import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -58,5 +60,45 @@ class OwnerOnlyFilesTest {
         OwnerOnlyFiles.write(f, byteArrayOf(9), posix = false)
         assertEquals("rw-------", mode(f))
         assertArrayEquals(byteArrayOf(9), f.readBytes())
+    }
+
+    @Test fun aLinkAtTheNameIsReplacedAndWhatItPointsToIsLeftAlone() {
+        val elsewhere = temp.newFile("elsewhere")
+        elsewhere.writeBytes(byteArrayOf(5, 5))
+        Files.setPosixFilePermissions(elsewhere.toPath(), PosixFilePermissions.fromString("rw-r--r--"))
+        val dir = temp.newFolder("state")
+        val key = File(dir, "device-key.pk8")
+        Files.createSymbolicLink(key.toPath(), elsewhere.toPath())
+        OwnerOnlyFiles.write(key, byteArrayOf(1, 2, 3))
+        assertFalse(Files.isSymbolicLink(key.toPath()))
+        assertEquals("rw-------", mode(key))
+        assertArrayEquals(byteArrayOf(1, 2, 3), key.readBytes())
+        assertArrayEquals(byteArrayOf(5, 5), elsewhere.readBytes())
+        assertEquals("rw-r--r--", mode(elsewhere))
+    }
+
+    @Test fun noTemporaryFileIsLeftBehind() {
+        val dir = temp.newFolder("state")
+        OwnerOnlyFiles.write(File(dir, "macs.json"), byteArrayOf(1))
+        OwnerOnlyFiles.write(File(dir, "macs.json"), ByteArray(70_000) { 2 })
+        OwnerOnlyFiles.write(File(dir, "key"), byteArrayOf(3), posix = false)
+        assertEquals(listOf("key", "macs.json"), dir.list()!!.sorted())
+        assertEquals(70_000, File(dir, "macs.json").length())
+    }
+
+    @Test fun aFailedWriteLeavesTheOldFileAndNoTemporaryOne() {
+        val dir = temp.newFolder("state")
+        val f = File(dir, "macs.json")
+        OwnerOnlyFiles.write(f, byteArrayOf(1, 2))
+        // A folder where the file is: the move fails, the old bytes elsewhere untouched, the temporary file gone.
+        val blocked = File(dir, "blocked").also { it.mkdir(); File(it, "inside").writeText("x") }
+        try {
+            OwnerOnlyFiles.write(blocked, byteArrayOf(9))
+            fail("a write over a folder that is not empty succeeded")
+        } catch (e: java.io.IOException) {
+            // As expected.
+        }
+        assertArrayEquals(byteArrayOf(1, 2), f.readBytes())
+        assertEquals(listOf("blocked", "macs.json"), dir.list()!!.sorted())
     }
 }

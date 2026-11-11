@@ -32,9 +32,7 @@ class StateDir(val dir: File) {
     fun save(record: SavedMacRecord) {
         OwnerOnlyFiles.directory(dir)
         val all = macs().filter { it.macID != record.macID } + record
-        // Owner-only too: each record holds a recognition key.
-        val temp = File(dir, "macs.json.tmp")
-        OwnerOnlyFiles.write(temp, WireJson.encode(serializer, all))
-        if (!temp.renameTo(macsFile)) error("could not save $macsFile")
+        // Owner-only too, each record holding a recognition key; written whole and moved into place at once.
+        OwnerOnlyFiles.write(macsFile, WireJson.encode(serializer, all))
     }
 }
