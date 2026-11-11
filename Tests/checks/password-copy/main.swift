@@ -27,6 +27,13 @@ check("durations", C.duration(0.2) == "1 second" && C.duration(40) == "40 second
       && C.duration(60) == "1 minute" && C.duration(61) == "2 minutes" && C.duration(300) == "5 minutes"
       && C.duration(3600) == "1 hour" && C.duration(3601) == "2 hours")
 
+// The security review of 2026-11-08: retryAfter is whatever answered chose; 1e300 trapped in Int().
+check("a pause of 1e300 s: a day at most, no trap", C.duration(1e300) == "24 hours" && refusal("paused", after: 1e300) == "Too many wrong passwords. Try again in 24 hours.")
+check("a pause of -1e300 s, 0 and 60: a second, a second, a minute", C.duration(-1e300) == "1 second" && C.duration(0) == "1 second" && C.duration(60) == "1 minute")
+check("past a day, infinity and NaN held too", C.duration(86_401) == "24 hours" && C.duration(.infinity) == "24 hours"
+      && C.duration(-.infinity) == "1 second" && C.duration(.nan) == "1 second" && C.duration(.greatestFiniteMagnitude) == "24 hours")
+check("a day itself", C.duration(86_400) == "24 hours" && C.duration(86_399.5) == "24 hours" && C.duration(82_800) == "23 hours")
+
 let now = Date(timeIntervalSince1970: 1_800_000_000)
 check("a saved Mac's line", C.savedSubtitle(route: "Wi\u{2011}Fi", lastConnected: now.addingTimeInterval(-7200), now: now) == "Wi\u{2011}Fi · Connected 2 hours ago")
 check("just now", C.savedSubtitle(route: "Wired", lastConnected: now.addingTimeInterval(-30), now: now) == "Wired · Connected just now")
