@@ -117,11 +117,11 @@ package struct ConnectListView: View {
         }
         .onChange(of: selection) { _, new in
             // Another row: whatever was under way for the last one stops, and the new one starts on
-            // Password when its Mac takes one, else on Code.
+            // Password when its Mac takes one and one may go to it, else on Code (Row.opensOnCode).
             actions.selected(new)
             actions.cancelPairing()
             password = ""; code = ""
-            tab = selected?.takesPassword == false ? .code : .password
+            tab = selected?.opensOnCode == true ? .code : .password
         }
     }
 
@@ -187,7 +187,10 @@ package struct ConnectListView: View {
             .labelsHidden()
             switch tab {
             case .password:
-                if r.takesPassword {
+                if let note = r.passwordNote {
+                    // A Mac with a new key: no field, so no password goes to whatever key answers as it.
+                    Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else if r.takesPassword {
                     SecureField(PasswordCopy.tabPassword, text: $password)
                         .textFieldStyle(.roundedBorder)
                         .focused($passwordFocused)
@@ -359,7 +362,8 @@ struct ConnectView: View {
     private var groups: (mine: [ConnectRows.Row], network: [ConnectRows.Row]) {
         let found = client.macs.map { m in
             ConnectRows.Found(id: m.id, name: m.name, remote: m.route == .remote, macID: m.macID, savedByName: m.savedByName,
-                              word: Self.word(m.homeWord), route: m.method?.word, takesPassword: m.takesPassword)
+                              word: Self.word(m.homeWord), route: m.method?.word, takesPassword: m.takesPassword,
+                              codeOnly: client.passwordPin(for: m) == .codeOnly)
         }
         let saved = client.savedMacs.map { s in
             ConnectRows.Saved(macID: s.macID, name: client.displayName(s.macID), form: s.form, lastConnected: s.lastConnectedAt)

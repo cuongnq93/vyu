@@ -1,9 +1,10 @@
 import Foundation
 
 /// Every word of password pairing on a device (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md
-/// §7.1), and which words a refused password gets. Shared by Sill.app's connect window, and by the iPhone,
-/// iPad and Android screens of the next two phases. Pure (Foundation only; English, as every word in the
-/// app), so it is checked on its own (Tests/checks/password-copy).
+/// §7.1), which words a refused password gets, and which key a typed password's proof may go to
+/// (`passwordPin`). Shared by Sill.app's connect window, and by the iPhone, iPad and Android screens of the
+/// next two phases. Pure (Foundation only; English, as every word in the app), so it is checked on its own
+/// (Tests/checks/password-copy).
 enum PasswordCopy {
     static let sectionMine = "My Macs"
     static let sectionNetwork = "On This Network"
@@ -26,6 +27,39 @@ enum PasswordCopy {
     static let addText = "Type the other Mac’s address, and its password or the code it shows."
     static let guestSession = "Guest session"
     static func guestEnded(mac: String) -> String { "Your guest session on \(mac) ended." }
+    /// A row whose Mac answered with a new key (`PasswordPin.codeOnly`): its Password tab's one line, and a
+    /// password's refusal there.
+    static func newKey(mac: String) -> String { "\(mac) has a new key. Pair with the code it shows." }
+
+    /// Where a password typed for a row may go (the security review of 2026-11-08). The spec's §11 accepts a
+    /// password's proof sent to whatever key answers only at a first pairing, an unsaved Mac's row: the proofs
+    /// bind both keys, and a guess offline is the price of pairing with nobody at the Mac. Never for a Mac this
+    /// device knows, whose look-alike (replaying its tag, or under its name) would get a proof to guess from.
+    enum PasswordPin: Equatable {
+        /// An unsaved Mac's row: any key.
+        case anyKey
+        /// A Mac this device knows: this key alone.
+        case key(Data)
+        /// No key to pin: no password. The code, which the Mac shows and which proves it, pairs it.
+        case codeOnly
+    }
+
+    /// - `saved`: the saved Mac the row names, by its tag or its Bonjour name (FoundMac.savedID), with its key
+    ///   and whether it answered with a new key since (SavedMac.newKey). Its key, a Mac that removed this device
+    ///   included, as the ask pins one (DiscoveryPolicy.homeDial); none for a new key, nor for a record without
+    ///   a key.
+    /// - `guestKey`: the guest's Mac (`guestMac`, in memory) when the row's tag names it: its key.
+    /// - `otherTagUnderSavedName`: the row carries a tag that names no saved Mac under a saved Mac's Bonjour
+    ///   name (DiscoveryPolicy.otherTagUnderSavedName): that Mac set up again with a new key, or a look-alike
+    ///   that made up a tag; no key to pin, as for a new key.
+    static func passwordPin(saved: (key: Data?, newKey: Bool)?, guestKey: Data?, otherTagUnderSavedName: Bool) -> PasswordPin {
+        if let saved {
+            guard !saved.newKey, let key = saved.key else { return .codeOnly }
+            return .key(key)
+        }
+        if let guestKey { return .key(guestKey) }
+        return otherTagUnderSavedName ? .codeOnly : .anyKey
+    }
 
     /// A saved Mac's second line: "Wi‑Fi · Connected 2 hours ago", or the route alone before its first
     /// session. In English whatever the Mac's language, as every word here.

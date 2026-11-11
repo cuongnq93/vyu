@@ -39,10 +39,14 @@ package enum ConnectRows {
         package var route: String?
         /// Its TXT record says `w` (PasswordTXT): it takes a password.
         package var takesPassword: Bool
+        /// No password may go to it (StreamClient.passwordPin, PasswordCopy.PasswordPin.codeOnly): a saved Mac
+        /// that answered with a new key, or another tag under a saved Mac's name. Its code pairs it.
+        package var codeOnly: Bool
 
-        package init(id: String, name: String, remote: Bool, macID: String?, savedByName: String?, word: Word, route: String?, takesPassword: Bool) {
+        package init(id: String, name: String, remote: Bool, macID: String?, savedByName: String?, word: Word, route: String?,
+                     takesPassword: Bool, codeOnly: Bool = false) {
             self.id = id; self.name = name; self.remote = remote; self.macID = macID; self.savedByName = savedByName
-            self.word = word; self.route = route; self.takesPassword = takesPassword
+            self.word = word; self.route = route; self.takesPassword = takesPassword; self.codeOnly = codeOnly
         }
     }
 
@@ -73,12 +77,20 @@ package enum ConnectRows {
         /// The saved Mac its Forget removes; nil for none.
         package let forgetID: String?
         package let takesPassword: Bool
+        /// The Password tab's one line in place of its field, for a row no password may go to (Found.codeOnly:
+        /// "‹Mac› has a new key. Pair with the code it shows."); nil where the field shows.
+        package let passwordNote: String?
 
         package init(id: String, name: String, kind: Kind, subtitle: String, trailing: String?, symbol: String,
-                     foundID: String?, forgetID: String?, takesPassword: Bool) {
+                     foundID: String?, forgetID: String?, takesPassword: Bool, passwordNote: String? = nil) {
             self.id = id; self.name = name; self.kind = kind; self.subtitle = subtitle; self.trailing = trailing
             self.symbol = symbol; self.foundID = foundID; self.forgetID = forgetID; self.takesPassword = takesPassword
+            self.passwordNote = passwordNote
         }
+
+        /// A row that pairs first opens on Code, not Password, when its Mac takes no password (an older Sill) or
+        /// no password may go to it (`passwordNote`).
+        package var opensOnCode: Bool { !takesPassword || passwordNote != nil }
     }
 
     /// The two groups, each by name. `own`: the name this Mac's own host is listed under, whose network
@@ -95,17 +107,21 @@ package enum ConnectRows {
                 // cable's pairing) as DiscoveryPolicy.rowWord says: Connect would only ask for its code, which
                 // nothing here could type (the final review). It pairs first, as an unsaved Mac does, its row
                 // opened on Password and Code, and stays in My Macs with its Forget.
+                // One that answered with a new key opens on Code, its Password tab a line saying why (the security
+                // review of 2026-11-08: a look-alike replaying its tag gets it marked so, and a password typed there
+                // would go to the look-alike's key).
                 let pairsAgain = f.word == .notPaired || f.word == .pairsOverCable
                 mine.append(Row(id: f.id, name: f.name, kind: pairsAgain ? .needsPairing : .saved, subtitle: subtitle,
                                 trailing: pairsAgain ? PasswordCopy.notPaired : nil, symbol: symbol(form: s.form),
-                                foundID: f.id, forgetID: f.macID == savedID ? savedID : nil, takesPassword: f.takesPassword))
+                                foundID: f.id, forgetID: f.macID == savedID ? savedID : nil, takesPassword: f.takesPassword,
+                                passwordNote: pairsAgain ? note(f) : nil))
                 continue
             }
             let generic = symbol(form: nil)
             switch f.word {
             case .notPaired:
                 network.append(Row(id: f.id, name: f.name, kind: .needsPairing, subtitle: f.route ?? "", trailing: PasswordCopy.notPaired,
-                                   symbol: generic, foundID: f.id, forgetID: nil, takesPassword: f.takesPassword))
+                                   symbol: generic, foundID: f.id, forgetID: nil, takesPassword: f.takesPassword, passwordNote: note(f)))
             case .updateSill:
                 network.append(Row(id: f.id, name: f.name, kind: .needsUpdate, subtitle: f.route ?? "", trailing: PasswordCopy.updateSill,
                                    symbol: generic, foundID: f.id, forgetID: nil, takesPassword: false))
@@ -127,6 +143,11 @@ package enum ConnectRows {
             return c == .orderedSame ? a.id < b.id : c == .orderedAscending
         }
         return (mine.sorted(by: order), network.sorted(by: order))
+    }
+
+    /// The Password tab's line for a row no password may go to; nil for the rest.
+    private static func note(_ f: Found) -> String? {
+        f.codeOnly ? PasswordCopy.newKey(mac: f.name) : nil
     }
 
     /// The row's symbol for kind 18's `form` (MacForm, on the host).

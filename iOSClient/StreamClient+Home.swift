@@ -505,7 +505,8 @@ extension StreamClient {
         // would ask (Scripts/mac-viewer/loopback.sh's password runs): `-SillHomePassword <text>`.
         if let text = UserDefaults.standard.string(forKey: "SillHomePassword"), !text.isEmpty {
             print("harness: typing the password instead of asking")
-            pairPassword(text, target: start.target, name: start.name)
+            // Pinned as the ask would be: to a saved Mac that removed this device.
+            pairPassword(text, target: start.target, name: start.name, pin: start.savedID.flatMap { savedMac($0)?.fingerprintData })
             return
         }
         #endif
@@ -731,23 +732,50 @@ extension StreamClient {
     }
 
     /// A password typed for a row that pairs first (spec §6.3): `sill-pair/1` to the row as a tap dials it,
-    /// any key (the proofs bind both keys), kind 19 of the second generation with K from the password. One
-    /// field takes both passwords: what was typed says which (PasswordPairing.classify).
+    /// kind 19 of the second generation with K from the password. One field takes both passwords: what was
+    /// typed says which (PasswordPairing.classify). The key it may go to is `passwordPin(for:)`'s: any key
+    /// only for an unsaved Mac's row (the proofs bind both keys); a Mac this device knows, its key alone; and
+    /// none for a Mac with a new key, which pairs with its code (the security review of 2026-11-08: a
+    /// look-alike replaying a saved Mac's tag got the proof, to guess the password from offline). The connect
+    /// window offers no password field there either (ConnectRows.Row.passwordNote); this refuses all the same.
     func pairPassword(_ text: String, row mac: FoundMac) {
         guard let endpoint = mac.endpoint else { return }
+        let pin: Data?
+        switch passwordPin(for: mac) {
+        case .anyKey: pin = nil
+        case .key(let key): pin = key
+        case .codeOnly:
+            cancelHomeAsk(idleStatus: false)
+            pairing = .failed(.password(PasswordCopy.newKey(mac: mac.name)))
+            return
+        }
         let wired = wiredDial(for: mac)
         let target = HomeDialer.Target(endpoint: wired?.endpoint ?? endpoint, fallback: wired != nil ? endpoint : nil,
                                        peerToPeer: mac.direct, row: mac.id, label: wired?.via ?? mac.name)
-        pairPassword(text, target: target, name: mac.name)
+        pairPassword(text, target: target, name: mac.name, pin: pin)
     }
 
-    /// The password's proof to `target`, a row's or (DEBUG `-SillConnect`) an address's. Nothing for an
-    /// empty field. K's PBKDF2 (about a second) runs off the main thread, in `homeExchange`.
-    private func pairPassword(_ text: String, target: HomeDialer.Target, name: String) {
+    /// Which key a password typed for `mac`'s row may go to (PasswordCopy.passwordPin): the saved Mac the row
+    /// names, by its tag or its Bonjour name; else the guest's Mac when the row's tag names it (`guestRows`);
+    /// else whether the row carries another tag under a saved Mac's name.
+    func passwordPin(for mac: FoundMac) -> PasswordCopy.PasswordPin {
+        let saved = mac.savedID.flatMap { id in savedMacs.first { $0.macID == id } }
+        let guest = guestRows.contains(mac.id) ? guestMac : nil
+        let byName = savedMacs.map { (macID: $0.macID, bonjourName: $0.bonjourName) }
+        return PasswordCopy.passwordPin(saved: saved.map { (key: $0.fingerprintData, newKey: $0.newKey == true) },
+                                        guestKey: guest?.fingerprintData,
+                                        otherTagUnderSavedName: DiscoveryPolicy.otherTagUnderSavedName(
+                                            tagged: mac.macID, carriesTag: mac.carriesTag, name: mac.name, saved: byName))
+    }
+
+    /// The password's proof to `target`, a row's or (DEBUG `-SillConnect`) an address's, pinned to `pin` when
+    /// it is a Mac this device knows. Nothing for an empty field. K's PBKDF2 (about a second) runs off the main
+    /// thread, in `homeExchange`.
+    private func pairPassword(_ text: String, target: HomeDialer.Target, name: String, pin: Data?) {
         let typed = PasswordPairing.classify(text)
         guard let method = typed.method else { return }
         cancelHomeAsk(idleStatus: false)
-        homeProof(targets: [target], pin: nil, method: method, key: { fp in PasswordPairing.key(typed, macFingerprint: fp) },
+        homeProof(targets: [target], pin: pin, method: method, key: { fp in PasswordPairing.key(typed, macFingerprint: fp) },
                   name: name, overlay: false, link: nil, scannedSecret: nil, working: PasswordCopy.checking)
     }
 

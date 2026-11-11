@@ -30,5 +30,20 @@ M = [
      'let pairsAgain = f.word == .notPaired'),
     ('a saved Mac that pairs again says nothing', ROWS, 'trailing: pairsAgain ? PasswordCopy.notPaired : nil',
      'trailing: nil'),
+    # The security review of 2026-11-08: no password field for a Mac with a new key.
+    ("a saved Mac with a new key offers the password field", ROWS, 'passwordNote: pairsAgain ? note(f) : nil))',
+     'passwordNote: nil))'),
+    ("another tag under a saved Mac's name offers the password field", ROWS,
+     'symbol: generic, foundID: f.id, forgetID: nil, takesPassword: f.takesPassword, passwordNote: note(f)))',
+     'symbol: generic, foundID: f.id, forgetID: nil, takesPassword: f.takesPassword))'),
+    ("the note for every row", ROWS, 'f.codeOnly ? PasswordCopy.newKey(mac: f.name) : nil', 'PasswordCopy.newKey(mac: f.name)'),
+    ("the note on a row that connects", ROWS, 'passwordNote: pairsAgain ? note(f) : nil))', 'passwordNote: note(f)))'),
+    ("a code-only row opens on Password", ROWS, 'package var opensOnCode: Bool { !takesPassword || passwordNote != nil }',
+     'package var opensOnCode: Bool { !takesPassword }'),
+    ("every row opens on Code", ROWS, 'package var opensOnCode: Bool { !takesPassword || passwordNote != nil }',
+     'package var opensOnCode: Bool { true }'),
+    ("the note's words without the code", "iOSClient/PasswordCopy.swift",
+     'static func newKey(mac: String) -> String { "\\(mac) has a new key. Pair with the code it shows." }',
+     'static func newKey(mac: String) -> String { "\\(mac) has a new key." }'),
 ]
 sys.exit(0 if module.mutate("connect-rows", M, sys.argv[1]) else 1)

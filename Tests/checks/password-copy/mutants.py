@@ -22,5 +22,20 @@ M = [
      ''),
     ('never just now', COPY, 'now.timeIntervalSince(lastConnected) < 60 ? "just now"',
      'now.timeIntervalSince(lastConnected) < 0 ? "just now"'),
+    # Where a password may go (the security review of 2026-11-08).
+    ("a known Mac's row takes any key (the bug before it)", COPY,
+     '        if let saved {\n            guard !saved.newKey, let key = saved.key else { return .codeOnly }\n            return .key(key)\n        }\n',
+     ''),
+    ("a saved Mac with a new key takes any key", COPY, 'guard !saved.newKey, let key = saved.key else { return .codeOnly }',
+     'if saved.newKey { return .anyKey }\n            guard let key = saved.key else { return .codeOnly }'),
+    ("a saved Mac with a new key pinned to its old key", COPY, 'guard !saved.newKey, let key = saved.key else { return .codeOnly }',
+     'guard let key = saved.key else { return .codeOnly }'),
+    ("a saved record without a key takes any key", COPY, 'guard !saved.newKey, let key = saved.key else { return .codeOnly }',
+     'guard !saved.newKey else { return .codeOnly }\n            guard let key = saved.key else { return .anyKey }'),
+    ("the guest's Mac takes any key", COPY, '        if let guestKey { return .key(guestKey) }\n', ''),
+    ("another tag under a saved Mac's name takes any key", COPY, 'return otherTagUnderSavedName ? .codeOnly : .anyKey',
+     'return .anyKey'),
+    ("an unsaved row gets no password", COPY, 'return otherTagUnderSavedName ? .codeOnly : .anyKey', 'return .codeOnly'),
+    ("the new key's words without the code", COPY, 'Pair with the code it shows."', 'Pair again."'),
 ]
 sys.exit(0 if module.mutate("password-copy", M, sys.argv[1]) else 1)

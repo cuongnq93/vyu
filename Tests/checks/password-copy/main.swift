@@ -1,6 +1,6 @@
 // password-copy (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §7.1): every word
-// of password pairing on a device, and which a refused password gets. Compiled with PasswordCopy as one
-// module (../module.py).
+// of password pairing on a device, which a refused password gets, and which key a typed password may go to
+// (passwordPin, the security review of 2026-11-08). Compiled with PasswordCopy as one module (../module.py).
 import Foundation
 var fails = 0, passes = 0
 func check(_ name: String, _ ok: Bool) { if ok { passes += 1; print("ok   \(name)") } else { fails += 1; print("FAIL \(name)") }; fflush(stdout) }
@@ -38,6 +38,45 @@ check("the words", C.tabCode(mac: mac) == "Code on Studio-M2" && C.askButton(mac
       && C.caption(mac: mac) == "The password set in Sill on Studio-M2, or the one-time password its menu shows."
       && C.guestEnded(mac: mac) == "Your guest session on Studio-M2 ended." && C.checking == "Checking the password…"
       && C.sectionMine == "My Macs" && C.sectionNetwork == "On This Network")
+
+// The security review of 2026-11-08: a password's proof goes to any key only at a first pairing, an unsaved
+// Mac's row; a Mac this device knows gets it pinned to its key, and one with no key to pin gets none.
+let k1 = Data(repeating: 1, count: 32), k2 = Data(repeating: 2, count: 32)
+typealias Pin = C.PasswordPin
+func pin(saved: (key: Data?, newKey: Bool)? = nil, guest: Data? = nil, other: Bool = false) -> Pin {
+    C.passwordPin(saved: saved, guestKey: guest, otherTagUnderSavedName: other)
+}
+check("an unsaved Mac's row: any key (a first pairing)", pin() == .anyKey)
+check("a saved Mac's row (by its tag or its Bonjour name): its key alone", pin(saved: (k1, false)) == .key(k1))
+check("a saved Mac that removed this device: its key, as the ask pins it", pin(saved: (k1, false), other: true) == .key(k1))
+check("a saved Mac with a new key: no password (the look-alike that replays its tag)", pin(saved: (k1, true)) == .codeOnly)
+check("a saved Mac with a new key and no key at all: none either", pin(saved: (nil, true)) == .codeOnly)
+check("a saved record without a key: none (never any key)", pin(saved: (nil, false)) == .codeOnly)
+check("the guest's Mac: its key", pin(guest: k2) == .key(k2))
+check("a saved Mac's key wins over a guest's", pin(saved: (k1, false), guest: k2) == .key(k1))
+check("the guest's Mac under a saved Mac's name: its own key still", pin(guest: k2, other: true) == .key(k2))
+check("another tag under a saved Mac's name: no key to pin, no password", pin(other: true) == .codeOnly)
+check("the new key's words", C.newKey(mac: mac) == "Studio-M2 has a new key. Pair with the code it shows.")
+var pinGrid = 0
+for savedCase in 0..<4 {        // none, a key, a key that changed, no key
+    for guest in [nil, k2] as [Data?] {
+        for other in [false, true] {
+            let saved: (key: Data?, newKey: Bool)? = savedCase == 0 ? nil : savedCase == 1 ? (k1, false) : savedCase == 2 ? (k1, true) : (nil, false)
+            let got = pin(saved: saved, guest: guest, other: other)
+            // The oracle: any key only when nothing about the row is known; a key only ever a known Mac's own.
+            let known = saved != nil || guest != nil || other
+            let ok: Bool
+            switch got {
+            case .anyKey: ok = !known
+            case .key(let k): ok = (savedCase == 1 && k == k1) || (saved == nil && guest == k)
+            case .codeOnly: ok = known && savedCase != 1 && !(saved == nil && guest != nil)
+            }
+            if !ok { print("FAIL pin grid: saved \(savedCase) guest \(guest != nil) other \(other): \(got)") }
+            pinGrid += ok ? 0 : 1
+        }
+    }
+}
+check("every combination: any key only for a row nothing is known of, a key only a known Mac's", pinGrid == 0)
 
 print("\(passes) passed, \(fails) failed")
 exit(fails == 0 ? 0 : 1)

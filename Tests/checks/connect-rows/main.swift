@@ -1,6 +1,7 @@
 // connect-rows (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §6.2): the
 // connect window's two groups, each row's kind, second line, trailing word, symbol and Forget, this Mac's own
-// row left out, a saved Mac that pairs again opened on Password and Code, and the order. Compiled with
+// row left out, a saved Mac that pairs again opened on Password and Code (on Code alone, with one line, for a Mac
+// no password may go to: the security review of 2026-11-08), and the order. Compiled with
 // ConnectRows and PasswordCopy as one module (../module.py).
 import Foundation
 var fails = 0, passes = 0
@@ -9,8 +10,9 @@ typealias R = ConnectRows
 let now = Date(timeIntervalSince1970: 1_800_000_000)
 let wifi = "Wi\u{2011}Fi"
 func found(_ id: String, _ name: String, remote: Bool = false, macID: String? = nil, byName: String? = nil,
-           word: R.Word = .method, route: String? = wifi, password: Bool = true) -> R.Found {
-    R.Found(id: id, name: name, remote: remote, macID: macID, savedByName: byName, word: word, route: route, takesPassword: password)
+           word: R.Word = .method, route: String? = wifi, password: Bool = true, codeOnly: Bool = false) -> R.Found {
+    R.Found(id: id, name: name, remote: remote, macID: macID, savedByName: byName, word: word, route: route, takesPassword: password,
+            codeOnly: codeOnly)
 }
 let saved = [
     R.Saved(macID: "M1", name: "Mac mini (Office)", form: "mini", lastConnected: now.addingTimeInterval(-7200)),
@@ -71,6 +73,32 @@ check("a saved Mac pairing again over the cable pairs first too", cabled?.kind =
 let byNameAgain = again.mine.first { $0.name == "Mac (2)" }
 check("one taken by name alone that reads Not paired: pairs first, still no Forget", byNameAgain?.kind == .needsPairing && byNameAgain?.forgetID == nil)
 check("a saved Mac's own row stays Connect", mini.trailing == nil && away.trailing == nil)
+check("a row that pairs first opens on Password, with no note, while its Mac takes a password",
+      studio.passwordNote == nil && !studio.opensOnCode && removed?.passwordNote == nil && removed?.opensOnCode == false)
+check("an older Sill's row, and a saved one pairing again over the cable without a password, open on Code",
+      old.opensOnCode && cabled?.opensOnCode == true && cabled?.passwordNote == nil)
+// The security review of 2026-11-08: a look-alike replaying a saved Mac's tag has its pinned dial refused, and the
+// Mac is marked as having a new key, its row Not paired in My Macs. No password may go there (StreamClient's
+// passwordPin: no key to pin), so the row opens on Code and its Password tab says why, with no field.
+let newKeyed = R.rows(found: [
+    found("network:Mac mini (Office)", "Mac mini (Office)", macID: "M1", word: .notPaired, codeOnly: true),
+    found("network:Lookalike", "MacBook Pro", word: .notPaired, codeOnly: true),
+    found("network:Mac (2)", "Mac (2)", byName: "M3", word: .notPaired, codeOnly: true),
+], saved: saved, own: nil, now: now)
+let marked = newKeyed.mine.first { $0.name == "Mac mini (Office)" }
+check("a saved Mac with a new key: pairs first in My Macs, opens on Code, its Password tab one line",
+      marked?.kind == .needsPairing && marked?.forgetID == "M1" && marked?.opensOnCode == true
+      && marked?.passwordNote == "Mac mini (Office) has a new key. Pair with the code it shows." && marked?.takesPassword == true)
+let underName = newKeyed.network.first { $0.foundID == "network:Lookalike" }
+check("another tag under a saved Mac's name: On This Network, opens on Code with the same line",
+      underName?.kind == .needsPairing && underName?.opensOnCode == true
+      && underName?.passwordNote == "MacBook Pro has a new key. Pair with the code it shows.")
+check("one taken by name alone with a new key too", newKeyed.mine.first { $0.name == "Mac (2)" }?.passwordNote
+      == "Mac (2) has a new key. Pair with the code it shows.")
+let rest = R.rows(found: [found("network:Mac mini (Office)", "Mac mini (Office)", macID: "M1", codeOnly: true),
+                          found("network:Open Mac", "Open Mac", word: .openDoor, codeOnly: true)], saved: saved, own: nil, now: now)
+check("a row that connects never carries the note (it shows no password tab)",
+      (rest.mine + rest.network).allSatisfy { $0.passwordNote == nil } && rest.mine.first { $0.name == "Mac mini (Office)" }?.kind == .saved)
 check("a tag naming no saved Mac is not saved", R.rows(found: [found("n:X", "X", macID: "GONE", word: .notPaired)], saved: [], own: nil, now: now).network.first?.kind == .needsPairing)
 check("symbols", R.symbol(form: "laptop") == "laptopcomputer" && R.symbol(form: "mini") == "macmini" && R.symbol(form: "studio") == "macstudio"
       && R.symbol(form: "pro") == "macpro.gen3" && R.symbol(form: "imac") == "desktopcomputer" && R.symbol(form: "desktop") == "desktopcomputer"
