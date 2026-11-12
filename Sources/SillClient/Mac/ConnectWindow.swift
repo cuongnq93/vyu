@@ -363,7 +363,7 @@ struct ConnectView: View {
         let found = client.macs.map { m in
             ConnectRows.Found(id: m.id, name: m.name, remote: m.route == .remote, macID: m.macID, savedByName: m.savedByName,
                               word: Self.word(m.homeWord), route: m.method?.word, takesPassword: m.takesPassword,
-                              codeOnly: client.passwordPin(for: m) == .codeOnly)
+                              codeOnly: client.passwordPin(for: m).codeOnlyReason.map(ConnectRows.CodeOnly.init))
         }
         let saved = client.savedMacs.map { s in
             ConnectRows.Saved(macID: s.macID, name: client.displayName(s.macID), form: s.form, lastConnected: s.lastConnectedAt)

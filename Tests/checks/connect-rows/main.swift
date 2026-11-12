@@ -10,7 +10,7 @@ typealias R = ConnectRows
 let now = Date(timeIntervalSince1970: 1_800_000_000)
 let wifi = "Wi\u{2011}Fi"
 func found(_ id: String, _ name: String, remote: Bool = false, macID: String? = nil, byName: String? = nil,
-           word: R.Word = .method, route: String? = wifi, password: Bool = true, codeOnly: Bool = false) -> R.Found {
+           word: R.Word = .method, route: String? = wifi, password: Bool = true, codeOnly: R.CodeOnly? = nil) -> R.Found {
     R.Found(id: id, name: name, remote: remote, macID: macID, savedByName: byName, word: word, route: route, takesPassword: password,
             codeOnly: codeOnly)
 }
@@ -81,22 +81,25 @@ check("an older Sill's row, and a saved one pairing again over the cable without
 // Mac is marked as having a new key, its row Not paired in My Macs. No password may go there (StreamClient's
 // passwordPin: no key to pin), so the row opens on Code and its Password tab says why, with no field.
 let newKeyed = R.rows(found: [
-    found("network:Mac mini (Office)", "Mac mini (Office)", macID: "M1", word: .notPaired, codeOnly: true),
-    found("network:Lookalike", "MacBook Pro", word: .notPaired, codeOnly: true),
-    found("network:Mac (2)", "Mac (2)", byName: "M3", word: .notPaired, codeOnly: true),
+    found("network:Mac mini (Office)", "Mac mini (Office)", macID: "M1", word: .notPaired, codeOnly: .newKey),
+    found("network:Lookalike", "MacBook Pro", word: .notPaired, codeOnly: .otherMac),
+    found("network:Mac (2)", "Mac (2)", byName: "M3", word: .notPaired, codeOnly: .newKey),
 ], saved: saved, own: nil, now: now)
 let marked = newKeyed.mine.first { $0.name == "Mac mini (Office)" }
 check("a saved Mac with a new key: pairs first in My Macs, opens on Code, its Password tab one line",
       marked?.kind == .needsPairing && marked?.forgetID == "M1" && marked?.opensOnCode == true
       && marked?.passwordNote == "Mac mini (Office) has a new key. Pair with the code it shows." && marked?.takesPassword == true)
 let underName = newKeyed.network.first { $0.foundID == "network:Lookalike" }
-check("another tag under a saved Mac's name: On This Network, opens on Code with the same line",
+check("another tag under a saved Mac's name: On This Network, opens on Code, and says it isn't the Mac paired with (another Mac may share the name)",
       underName?.kind == .needsPairing && underName?.opensOnCode == true
-      && underName?.passwordNote == "MacBook Pro has a new key. Pair with the code it shows.")
+      && underName?.passwordNote == "This isn’t the MacBook Pro this Mac paired with. Pair with the code it shows.")
 check("one taken by name alone with a new key too", newKeyed.mine.first { $0.name == "Mac (2)" }?.passwordNote
       == "Mac (2) has a new key. Pair with the code it shows.")
-let rest = R.rows(found: [found("network:Mac mini (Office)", "Mac mini (Office)", macID: "M1", codeOnly: true),
-                          found("network:Open Mac", "Open Mac", word: .openDoor, codeOnly: true)], saved: saved, own: nil, now: now)
+let keyless = R.rows(found: [found("network:iMac (Home)", "iMac (Home)", macID: "M3", word: .notPaired, codeOnly: .noKey)],
+                     saved: saved, own: nil, now: now).mine.first { $0.name == "iMac (Home)" }
+check("a saved record without a key: its own line", keyless?.passwordNote == "This Mac keeps no key for iMac (Home). Pair with the code it shows.")
+let rest = R.rows(found: [found("network:Mac mini (Office)", "Mac mini (Office)", macID: "M1", codeOnly: .newKey),
+                          found("network:Open Mac", "Open Mac", word: .openDoor, codeOnly: .otherMac)], saved: saved, own: nil, now: now)
 check("a row that connects never carries the note (it shows no password tab)",
       (rest.mine + rest.network).allSatisfy { $0.passwordNote == nil } && rest.mine.first { $0.name == "Mac mini (Office)" }?.kind == .saved)
 check("a tag naming no saved Mac is not saved", R.rows(found: [found("n:X", "X", macID: "GONE", word: .notPaired)], saved: [], own: nil, now: now).network.first?.kind == .needsPairing)
@@ -105,6 +108,8 @@ check("symbols", R.symbol(form: "laptop") == "laptopcomputer" && R.symbol(form: 
       && R.symbol(form: nil) == "desktopcomputer" && R.symbol(form: "toaster") == "desktopcomputer")
 let same = R.rows(found: [found("network:B", "Mac"), found("direct:A", "Mac")], saved: [], own: nil, now: now).network
 check("one name twice: by id", same.map(\.id) == ["direct:A", "network:B"])
+check("each reason maps both ways", [R.CodeOnly.newKey, .otherMac, .noKey].allSatisfy { R.CodeOnly($0.reason) == $0 }
+      && Set([R.CodeOnly.newKey, .otherMac, .noKey].map { "\($0.reason)" }).count == 3)
 check("names sort as Finder does", R.rows(found: [found("a", "Mac 10"), found("b", "Mac 9")], saved: [], own: nil, now: now).network.map(\.name) == ["Mac 9", "Mac 10"])
 
 print("\(passes) passed, \(fails) failed")

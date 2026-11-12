@@ -15,7 +15,8 @@ ID (`OwnCopy`, one per process), so no device sharing the clipboard gets them (`
 F2 `-oneTimePassword` ignored by Sill.app with a line, its saved domain alone (`AppIdentity.switchAtLaunch`;
 `test-host` 551, 31 of 31). F3 a password typed for a known Mac's row pinned to its key (a saved Mac by tag or
 name, a removed one, the guest's), none for a new key or another tag under a saved name: the connect window
-opens such a row on Code with "‹Mac› has a new key. Pair with the code it shows." (`PasswordCopy.passwordPin`;
+opens such a row on Code with "‹Mac› has a new key. Pair with the code it shows." (another tag under the name: "This
+isn’t the ‹Mac› this Mac paired with. …"; `PasswordCopy.passwordPin`;
 `password-copy`, `connect-rows` 28 and 20 of 20). F4 kind 20's `retryAfter` held to 1 s…24 h (`password-copy`
 35, 22 of 22). F5 a cursor shape no layer can take refused (`viewport-bounds` 100, 37 of 37), a frame stamp a
 day off the sound's ignored and `behindMs` held (`audio-playout` 224, 44 of 44). F6 Sill.app's saved Macs and

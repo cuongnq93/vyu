@@ -56,14 +56,21 @@ func pin(saved: (key: Data?, newKey: Bool)? = nil, guest: Data? = nil, other: Bo
 check("an unsaved Mac's row: any key (a first pairing)", pin() == .anyKey)
 check("a saved Mac's row (by its tag or its Bonjour name): its key alone", pin(saved: (k1, false)) == .key(k1))
 check("a saved Mac that removed this device: its key, as the ask pins it", pin(saved: (k1, false), other: true) == .key(k1))
-check("a saved Mac with a new key: no password (the look-alike that replays its tag)", pin(saved: (k1, true)) == .codeOnly)
-check("a saved Mac with a new key and no key at all: none either", pin(saved: (nil, true)) == .codeOnly)
-check("a saved record without a key: none (never any key)", pin(saved: (nil, false)) == .codeOnly)
+check("a saved Mac with a new key: no password (the look-alike that replays its tag)", pin(saved: (k1, true)) == .codeOnly(.newKey))
+check("a saved Mac with a new key and no key at all: none either", pin(saved: (nil, true)) == .codeOnly(.newKey))
+check("a saved record without a key: none (never any key)", pin(saved: (nil, false)) == .codeOnly(.noKey))
 check("the guest's Mac: its key", pin(guest: k2) == .key(k2))
 check("a saved Mac's key wins over a guest's", pin(saved: (k1, false), guest: k2) == .key(k1))
 check("the guest's Mac under a saved Mac's name: its own key still", pin(guest: k2, other: true) == .key(k2))
-check("another tag under a saved Mac's name: no key to pin, no password", pin(other: true) == .codeOnly)
-check("the new key's words", C.newKey(mac: mac) == "Studio-M2 has a new key. Pair with the code it shows.")
+check("another tag under a saved Mac's name: no key to pin, no password", pin(other: true) == .codeOnly(.otherMac))
+check("the new key's words", C.newKey(mac: mac) == "Studio-M2 has a new key. Pair with the code it shows."
+      && C.codeOnly(.newKey, mac: mac, device: "iPad") == C.newKey(mac: mac))
+check("another tag under the name: not this Mac, no claim of a new key",
+      C.codeOnly(.otherMac, mac: mac, device: "iPad") == "This isn’t the Studio-M2 this iPad paired with. Pair with the code it shows.")
+check("a record without a key: its own words",
+      C.codeOnly(.noKey, mac: mac, device: "Mac") == "This Mac keeps no key for Studio-M2. Pair with the code it shows.")
+check("each reason its own words", Set([C.PasswordPin.CodeOnly.newKey, .otherMac, .noKey].map { C.codeOnly($0, mac: mac, device: "iPad") }).count == 3)
+check("codeOnlyReason", Pin.codeOnly(.otherMac).codeOnlyReason == .otherMac && Pin.anyKey.codeOnlyReason == nil && Pin.key(k1).codeOnlyReason == nil)
 var pinGrid = 0
 for savedCase in 0..<4 {        // none, a key, a key that changed, no key
     for guest in [nil, k2] as [Data?] {
@@ -76,7 +83,9 @@ for savedCase in 0..<4 {        // none, a key, a key that changed, no key
             switch got {
             case .anyKey: ok = !known
             case .key(let k): ok = (savedCase == 1 && k == k1) || (saved == nil && guest == k)
-            case .codeOnly: ok = known && savedCase != 1 && !(saved == nil && guest != nil)
+            case .codeOnly(let why):
+                ok = known && savedCase != 1 && !(saved == nil && guest != nil)
+                    && why == (savedCase == 2 ? .newKey : savedCase == 3 ? .noKey : .otherMac)
             }
             if !ok { print("FAIL pin grid: saved \(savedCase) guest \(guest != nil) other \(other): \(got)") }
             pinGrid += ok ? 0 : 1

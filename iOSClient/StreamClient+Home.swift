@@ -748,9 +748,9 @@ extension StreamClient {
         switch passwordPin(for: mac) {
         case .anyKey: pin = nil
         case .key(let key): pin = key
-        case .codeOnly:
+        case .codeOnly(let why):
             cancelHomeAsk(idleStatus: false)
-            pairing = .failed(.password(PasswordCopy.newKey(mac: mac.name)))
+            pairing = .failed(.password(PasswordCopy.codeOnly(why, mac: mac.name, device: Self.deviceWord)))
             return
         }
         let wired = wiredDial(for: mac)

@@ -39,14 +39,37 @@ package enum ConnectRows {
         package var route: String?
         /// Its TXT record says `w` (PasswordTXT): it takes a password.
         package var takesPassword: Bool
-        /// No password may go to it (StreamClient.passwordPin, PasswordCopy.PasswordPin.codeOnly): a saved Mac
-        /// that answered with a new key, or another tag under a saved Mac's name. Its code pairs it.
-        package var codeOnly: Bool
+        /// Why no password may go to it (StreamClient.passwordPin, PasswordCopy.PasswordPin.codeOnly): a saved
+        /// Mac that answered with a new key, another tag under a saved Mac's name, a saved record without a key;
+        /// nil when one may. Its code pairs it.
+        package var codeOnly: CodeOnly?
 
         package init(id: String, name: String, remote: Bool, macID: String?, savedByName: String?, word: Word, route: String?,
-                     takesPassword: Bool, codeOnly: Bool = false) {
+                     takesPassword: Bool, codeOnly: CodeOnly? = nil) {
             self.id = id; self.name = name; self.remote = remote; self.macID = macID; self.savedByName = savedByName
             self.word = word; self.route = route; self.takesPassword = takesPassword; self.codeOnly = codeOnly
+        }
+    }
+
+    /// Why no password may go to a row: PasswordCopy.PasswordPin.CodeOnly, for this module's callers (Sill.app's
+    /// previews) to name.
+    package enum CodeOnly: Equatable, Sendable {
+        case newKey, otherMac, noKey
+
+        init(_ why: PasswordCopy.PasswordPin.CodeOnly) {
+            switch why {
+            case .newKey: self = .newKey
+            case .otherMac: self = .otherMac
+            case .noKey: self = .noKey
+            }
+        }
+
+        var reason: PasswordCopy.PasswordPin.CodeOnly {
+            switch self {
+            case .newKey: return .newKey
+            case .otherMac: return .otherMac
+            case .noKey: return .noKey
+            }
         }
     }
 
@@ -78,7 +101,8 @@ package enum ConnectRows {
         package let forgetID: String?
         package let takesPassword: Bool
         /// The Password tab's one line in place of its field, for a row no password may go to (Found.codeOnly:
-        /// "‹Mac› has a new key. Pair with the code it shows."); nil where the field shows.
+        /// "‹Mac› has a new key. Pair with the code it shows.", or "This isn’t the ‹Mac› this Mac paired with.
+        /// …"); nil where the field shows.
         package let passwordNote: String?
 
         package init(id: String, name: String, kind: Kind, subtitle: String, trailing: String?, symbol: String,
@@ -147,7 +171,7 @@ package enum ConnectRows {
 
     /// The Password tab's line for a row no password may go to; nil for the rest.
     private static func note(_ f: Found) -> String? {
-        f.codeOnly ? PasswordCopy.newKey(mac: f.name) : nil
+        f.codeOnly.map { PasswordCopy.codeOnly($0.reason, mac: f.name, device: "Mac") }
     }
 
     /// The row's symbol for kind 18's `form` (MacForm, on the host).

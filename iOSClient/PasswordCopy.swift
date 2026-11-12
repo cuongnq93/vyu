@@ -27,9 +27,25 @@ enum PasswordCopy {
     static let addText = "Type the other Mac’s address, and its password or the code it shows."
     static let guestSession = "Guest session"
     static func guestEnded(mac: String) -> String { "Your guest session on \(mac) ended." }
-    /// A row whose Mac answered with a new key (`PasswordPin.codeOnly`): its Password tab's one line, and a
-    /// password's refusal there.
+    /// A row whose Mac answered with a new key (`PasswordPin.codeOnly(.newKey)`): its Password tab's one line,
+    /// and a password's refusal there.
     static func newKey(mac: String) -> String { "\(mac) has a new key. Pair with the code it shows." }
+    /// A row under a saved Mac's name whose tag names no Mac this device paired with
+    /// (`PasswordPin.codeOnly(.otherMac)`): another Mac that shares the name, or that Mac set up again; nothing
+    /// says which, so the words claim neither.
+    static func otherMac(mac: String, device: String) -> String {
+        "This isn’t the \(mac) this \(device) paired with. Pair with the code it shows."
+    }
+    /// A saved Mac whose record keeps no key (`PasswordPin.codeOnly(.noKey)`).
+    static func noKey(mac: String, device: String) -> String { "This \(device) keeps no key for \(mac). Pair with the code it shows." }
+    /// The Password tab's line (and a password's refusal) for a row no password may go to.
+    static func codeOnly(_ why: PasswordPin.CodeOnly, mac: String, device: String) -> String {
+        switch why {
+        case .newKey: return newKey(mac: mac)
+        case .otherMac: return otherMac(mac: mac, device: device)
+        case .noKey: return noKey(mac: mac, device: device)
+        }
+    }
 
     /// Where a password typed for a row may go (the security review of 2026-11-08). The spec's §11 accepts a
     /// password's proof sent to whatever key answers only at a first pairing, an unsaved Mac's row: the proofs
@@ -41,7 +57,20 @@ enum PasswordCopy {
         /// A Mac this device knows: this key alone.
         case key(Data)
         /// No key to pin: no password. The code, which the Mac shows and which proves it, pairs it.
-        case codeOnly
+        case codeOnly(CodeOnly)
+
+        /// Why no password may go to a row: its words (PasswordCopy.codeOnly).
+        enum CodeOnly: Equatable {
+            /// A saved Mac that answered with a new key since (SavedMac.newKey).
+            case newKey
+            /// A tag that names no saved Mac, under a saved Mac's Bonjour name.
+            case otherMac
+            /// A saved record without a key.
+            case noKey
+        }
+
+        /// The reason, for a row no password may go to; nil for the rest.
+        var codeOnlyReason: CodeOnly? { if case .codeOnly(let why) = self { return why }; return nil }
     }
 
     /// - `saved`: the saved Mac the row names, by its tag or its Bonjour name (FoundMac.savedID), with its key
@@ -54,11 +83,12 @@ enum PasswordCopy {
     ///   that made up a tag; no key to pin, as for a new key.
     static func passwordPin(saved: (key: Data?, newKey: Bool)?, guestKey: Data?, otherTagUnderSavedName: Bool) -> PasswordPin {
         if let saved {
-            guard !saved.newKey, let key = saved.key else { return .codeOnly }
+            if saved.newKey { return .codeOnly(.newKey) }
+            guard let key = saved.key else { return .codeOnly(.noKey) }
             return .key(key)
         }
         if let guestKey { return .key(guestKey) }
-        return otherTagUnderSavedName ? .codeOnly : .anyKey
+        return otherTagUnderSavedName ? .codeOnly(.otherMac) : .anyKey
     }
 
     /// A saved Mac's second line: "Wi‑Fi · Connected 2 hours ago", or the route alone before its first
