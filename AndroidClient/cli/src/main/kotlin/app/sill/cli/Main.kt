@@ -125,6 +125,7 @@ class Cli(private val args: List<String>) {
         val (host, port) = hostPort(args.getOrNull(1) ?: return usage())
         val state = state()
         val typed: CharArray = option("--password-file")?.let(::firstLine)
+            // --one-time TEXT is visible in `ps`: acceptable for this single-use test CLI only.
             ?: option("--one-time")?.toCharArray()
             ?: return usage()
         val address = InetSocketAddress(InetAddress.getByName(host), port)
