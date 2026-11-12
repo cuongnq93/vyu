@@ -180,7 +180,7 @@ class RemoteRowsTest {
         // R2: the code proves the Mac, so a Mac with no key to pin (suspected, shared with the guest) takes the code with any key.
         val digits = List(11) { it }.map { it % 10 }
         val code = (digits + PairingCode.checkDigit(digits)).joinToString("")
-        assertEquals(AddMacPlan.Code("100.64.0.1", 7455, code, PasswordPin.AnyKey), decide("100.64.0.1", PairingTab.CODE, false, code, suspected = setOf("A")))
+        assertEquals(AddMacPlan.Code("100.64.0.1", 7455, code, PasswordPin.AnyKey, replaces = "A"), decide("100.64.0.1", PairingTab.CODE, false, code, suspected = setOf("A")))
         val g = GuestMac("G", Random.nextBytes(32), "Lab", "Lab", "100.64.0.1:5000")
         assertEquals(PasswordPin.AnyKey, (decide("100.64.0.1", PairingTab.CODE, false, code, guest = g) as AddMacPlan.Code).pin)
         // A known Mac's address keeps its key for the code too.

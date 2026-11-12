@@ -199,4 +199,5 @@
     <string name="add_mac_bad_link">Đây không phải link ghép đôi của Sill.</string>
     <string name="pair_and_connect">Ghép đôi và kết nối</string>
     <string name="status_pairing_link">Đang ghép đôi với %1$s…</string>
+    <string name="add_mac_link_hidden">Một link ghép đôi</string>
 </resources>

@@ -48,6 +48,8 @@ import app.sill.protocol.pairing.RecognitionTag
 import app.sill.protocol.pairing.SafeText
 import app.sill.protocol.policy.AddMacPlan
 import app.sill.protocol.policy.AddMacPlans
+import app.sill.protocol.policy.AddMacStep
+import app.sill.protocol.policy.LinkPairing
 import app.sill.protocol.policy.AutoDesktop
 import app.sill.protocol.policy.CodeOnlyReason
 import app.sill.protocol.policy.ConnectRows
@@ -277,7 +279,21 @@ class StreamClient(
      * for a Code"): where it dials and the key a password may go to. [fromSheet]: the Add a Mac sheet's
      * password or code, whose steps and words go to the sheet ([UiState.addMac]) rather than the card.
      */
-    private class Pending(val target: Target, val pin: PasswordPin, val fromSheet: Boolean = false)
+    private class Pending(
+        val target: Target,
+        val pin: PasswordPin,
+        val fromSheet: Boolean = false,
+        /** The sheet's: what the pin rules say at the address a typed name resolves to ([recheck]). */
+        val recheck: ((InetSocketAddress) -> Recheck)? = null,
+    )
+
+    /** The pin rules at a looked-up address: its pin, the one saved Mac there (for the words), the suspected record a code there replaces. */
+    private class Recheck(val pin: PasswordPin, val mac: String?, val replaces: String?)
+
+    /** A typed name's address left no key a password may go to: nothing was sent. */
+    private class CodeOnlyHere(val why: CodeOnlyReason, val mac: String) : Exception("no key to pin at this address")
+
+    private class SheetCodeAnswer(val address: InetSocketAddress, val answer: PairingClient.Answer, val replaces: String?)
 
     @Volatile private var live: Live? = null
     private var asked: Asked? = null
@@ -499,40 +515,43 @@ class StreamClient(
     }
 
     /**
-     * The sheet's button (spec Q6, R2, R4): [password] is zeroed here, whatever happens. A pasted link
-     * pairs through its addresses (the button was the confirmation); an address alone connects; with a
-     * password, its proof goes only to the key [AddMacPlans.decide] allows (a known Mac's, else the key a
-     * probe sees); with the code, the code proves the Mac.
+     * The sheet's button (spec Q6, R2, R4): [password] is zeroed here, whatever happens
+     * ([AddMacPlans.consume]). What it does is [AddMacPlans.route]'s: a pasted link pairs through its
+     * addresses (the button was the confirmation); an address alone connects; a password's proof goes only
+     * to the key the rules pin (a known Mac's, the key a first try probed, else any key a probe sees), and
+     * none where no key may be pinned; the code proves the Mac.
      */
-    fun addMac(address: String, tab: PairingTab, password: CharArray, code: String) {
-        try {
-            val sheet = _state.value.addMac ?: return
-            if (sheet.step == AddMacUi.Step.CHECKING) return
-            val typed = AddMacPlans.passwordTyped(password)
-            when (val plan = AddMacPlans.decide(address, tab, typed, code, saved, suspected, guest)) {
-                is AddMacPlan.Link -> {
-                    closeAddMac()
-                    pairLink(plan.link)
-                }
-                is AddMacPlan.Connect -> {
-                    closeAddMac()
-                    dialHost(plan.host, plan.port, macID = null)
-                }
-                is AddMacPlan.Password -> sheetPassword(plan, password, sheet.retryAtMs)
-                is AddMacPlan.Code -> sheetCode(plan)
-                is AddMacPlan.Invalid -> sheetError(
-                    res.getString(
-                        when (plan.why) {
-                            AddMacPlan.Why.ADDRESS -> R.string.status_bad_address
-                            AddMacPlan.Why.LINK -> R.string.add_mac_bad_link
-                            AddMacPlan.Why.CODE_LENGTH -> R.string.pair_code_length
-                            AddMacPlan.Why.CODE_TYPO -> R.string.pair_code_typo
-                        },
-                    ),
-                )
+    fun addMac(address: String, tab: PairingTab, password: CharArray, code: String) = AddMacPlans.consume(password) { typed ->
+        val sheet = _state.value.addMac ?: return@consume
+        if (sheet.step == AddMacUi.Step.CHECKING) return@consume
+        val plan = AddMacPlans.decide(address, tab, typed, code, saved, suspected, guest)
+        val probed = pending?.takeIf { it.fromSheet }?.let { p -> (p.pin as? PasswordPin.Key)?.let { AddMacPlans.Probed(p.target.label, it) } }
+        when (val step = AddMacPlans.route(plan, sheet.retryAtMs, SystemClock.elapsedRealtime(), probed)) {
+            is AddMacStep.PairByLink -> {
+                closeAddMac()
+                pairLink(step.link)
             }
-        } finally {
-            password.fill('\u0000')
+            is AddMacStep.Connect -> {
+                closeAddMac()
+                dialHost(step.host, step.port, macID = null)
+            }
+            is AddMacStep.SendPassword -> sheetPassword(step, password)
+            is AddMacStep.SendCode -> sheetCode(step)
+            is AddMacStep.CodeOnly -> {
+                val label = (plan as? AddMacPlan.Password)?.let { hostPort(it.host, it.port) }
+                sheetToCode(step.why, label?.let { PasswordCopy.macAt(it, saved)?.name } ?: (plan as? AddMacPlan.Password)?.host.orEmpty())
+            }
+            is AddMacStep.Invalid -> sheetError(
+                res.getString(
+                    when (step.why) {
+                        AddMacPlan.Why.ADDRESS -> R.string.status_bad_address
+                        AddMacPlan.Why.LINK -> R.string.add_mac_bad_link
+                        AddMacPlan.Why.CODE_LENGTH -> R.string.pair_code_length
+                        AddMacPlan.Why.CODE_TYPO -> R.string.pair_code_typo
+                    },
+                ),
+            )
+            AddMacStep.Waiting -> Unit
         }
     }
 
@@ -809,7 +828,17 @@ class StreamClient(
     }
 
     /** Paired for good (the code, or the unattended password): saved, then its session, pinned to its key. */
-    private fun paired(target: Target, answer: PairingClient.Answer.Paired, remotePort: Int? = null, addresses: List<MacAddress> = emptyList()) {
+    /**
+     * [replaces]: the record of a Mac set up again (suspected at the address a code paired at), which this
+     * pairing replaces (SavedMacs.pairing); what is still true of the Mac comes over, its suspicion goes.
+     */
+    private fun paired(
+        target: Target,
+        answer: PairingClient.Answer.Paired,
+        remotePort: Int? = null,
+        addresses: List<MacAddress> = emptyList(),
+        replaces: String? = null,
+    ) {
         val mac = SavedMac(
             macID = answer.macID,
             fingerprint = Base64Url.encode(answer.macFingerprint),
@@ -820,11 +849,15 @@ class StreamClient(
             // A link's: where the Mac said it may be reached from afar, until its first kind 18.
             remotePort = remotePort,
             addresses = addresses,
-            // Pairing again (the Mac ID is its key's): where that key was reached before still reaches it.
-            worked = saved.byMacID(answer.macID)?.reached.orEmpty(),
         ).reachedAt(target.label)
-        save(saved.paired(mac))
+        // Pairing again (the Mac ID is its key's), or in place of a Mac set up again: what was known of it stays.
+        val list = saved.pairing(mac, replaces)
+        save(list)
         suspected.remove(mac.macID)
+        if (replaces != null && replaces != mac.macID && list.byMacID(replaces) == null) {
+            suspected.remove(replaces)
+            Log.i(TAG, "pairing: ${mac.name} (${mac.macID}) replaces the record of $replaces, set up again")
+        }
         // A guest of this very Mac is one no longer: it is saved now.
         if (guest?.macID == mac.macID) forgetGuest("paired for good")
         asked = null
@@ -833,7 +866,7 @@ class StreamClient(
         _state.update { it.copy(pairing = null, addMac = null) }
         Log.i(TAG, "pairing: paired with ${mac.name} (${mac.macID})")
         _paired.tryEmit(Unit)
-        open(target.copy(name = mac.name, mac = mac, pin = answer.macFingerprint, guest = false))
+        open(target.copy(name = mac.name, mac = list.byMacID(mac.macID) ?: mac, pin = answer.macFingerprint, guest = false))
     }
 
     /**
@@ -855,11 +888,13 @@ class StreamClient(
             val result = try {
                 runCatching {
                     val address = withContext(Dispatchers.IO) { resolved(p.target.address) }
-                    val macKey = when (val pin = p.pin) {
+                    // A name typed in the sheet matches no saved address as text: its address decides the pin now.
+                    val pin = p.recheck?.let { check -> recheckPin(p, check(address)) } ?: p.pin
+                    val macKey = when (pin) {
                         is PasswordPin.Key -> pin.fingerprint.copyOf()
                         PasswordPin.AnyKey -> withContext(Dispatchers.IO) { pairing.probeKey(address, dial) }.also { probed ->
                             // The card's key from here on: the next try pins it and probes no more.
-                            if (pending === p) pending = Pending(p.target, PasswordPin.Key(probed.copyOf()), p.fromSheet)
+                            if (pending === p) pending = Pending(p.target, PasswordPin.Key(probed.copyOf()), p.fromSheet, p.recheck)
                         }
                         is PasswordPin.CodeOnly -> throw IllegalStateException("no key to pin")
                     }
@@ -878,50 +913,77 @@ class StreamClient(
             pairingDial = null
             // The password path is over, whichever way: a code the Code tab asked the Mac for comes down.
             dropAsked()
-            result.fold({ (answer, address) -> onPasswordAnswer(p, method, answer, address) }, { onPairingError(p.target, it) })
+            result.fold(
+                { (answer, address) -> onPasswordAnswer(p, method, answer, address) },
+                { if (it is CodeOnlyHere) sheetToCode(it.why, it.mac) else onPairingError(p.target, it) },
+            )
         }
     }
 
     /**
-     * The sheet's password (spec Q6, R4): pinned to [AddMacPlan.Password.pin], a known Mac's key, else the
-     * key a probe sees; a pin the rules leave none of (a Mac with a new key, an address two Macs or the
-     * guest share) sends nothing and the sheet goes to its Code tab with why. A second try at the same
-     * address keeps the key its first probe saw (R11). [typed] is the caller's to zero.
+     * [p]'s pin once its address was looked up ([Pending.recheck]): a known Mac's key there is pinned (no probe),
+     * and the code alone there (a suspected Mac's address, one the guest shares) ends the try before anything
+     * is sent. Runs on the coroutine; the rules are pure, over a snapshot taken on main.
      */
-    private fun sheetPassword(plan: AddMacPlan.Password, typed: CharArray, retryAtMs: Long?) {
-        val label = hostPort(plan.host, plan.port)
+    private fun recheckPin(p: Pending, there: Recheck): PasswordPin {
+        val pin = PasswordCopy.afterResolve(p.pin, there.pin)
+        if (pin is PasswordPin.CodeOnly) throw CodeOnlyHere(pin.why, there.mac ?: p.target.name)
+        if (pin != p.pin) Log.i(TAG, "pairing: ${p.target.label} resolved to a known Mac's address; its key is pinned")
+        return pin
+    }
+
+    /**
+     * The sheet's password (spec Q6, R4): to [AddMacStep.SendPassword.pin], a known Mac's key, the key a first
+     * try probed (R11), else the key a probe sees, unless the name typed resolves to an address whose rules
+     * say otherwise ([recheckPin]). [typed] is the caller's to zero.
+     */
+    private fun sheetPassword(step: AddMacStep.SendPassword, typed: CharArray) {
+        val label = hostPort(step.host, step.port)
         val mac = saved.byAddress(label)
-        val name = mac?.name ?: plan.host
-        val codeOnly = plan.pin as? PasswordPin.CodeOnly
-        if (codeOnly != null) {
-            val words = codeOnlyWords(codeOnly.why, name) ?: res.getString(R.string.status_bad_address)
-            return _state.update { s -> s.addMac?.let { s.copy(addMac = it.copy(step = AddMacUi.Step.EDITING, tab = PairingTab.CODE, error = words)) } ?: s }
-        }
-        if (!PasswordCopy.mayTry(plan.pin, retryAtMs, SystemClock.elapsedRealtime())) return
-        val probed = pending?.takeIf { it.fromSheet && it.target.label == label && plan.pin == PasswordPin.AnyKey }?.pin as? PasswordPin.Key
-        cancelPairing(quietly = true)
-        stopReconnect()
-        // A dial a row's tap left under way must never open a session under the sheet.
-        stopLive()
-        val target = Target(InetSocketAddress.createUnresolved(plan.host, plan.port), label, name, mac, pin = null)
-        val p = Pending(target, probed ?: plan.pin, fromSheet = true)
+        startSheet()
+        val target = Target(InetSocketAddress.createUnresolved(step.host, step.port), label, mac?.name ?: step.host, mac, pin = null)
+        val p = Pending(target, step.pin, fromSheet = true, recheck = recheck())
         pending = p
         passwordPairing(p, PasswordPairing.classify(typed))
     }
 
-    /**
-     * The sheet's code (spec Q6, R2): the code proves the Mac, so it goes to a known Mac's key, else to the
-     * key a probe sees; its K is made before the pinned connection opens (pairWithCode, off the main thread).
-     */
-    private fun sheetCode(plan: AddMacPlan.Code) {
-        val label = hostPort(plan.host, plan.port)
-        val mac = saved.byAddress(label)
+    /** What the sheet's pin rules say at a looked-up address, over this moment's saved Macs, suspicions and guest (a snapshot: read off main). */
+    private fun recheck(): (InetSocketAddress) -> Recheck {
+        val snapshot = saved
+        val sus = suspected.toSet()
+        val g = guest
+        return { a ->
+            val hp = hostPort(a.address?.hostAddress ?: a.hostString, a.port)
+            Recheck(PasswordCopy.pinForAddress(hp, snapshot, sus, g), PasswordCopy.macAt(hp, snapshot)?.name, AddMacPlans.replacedAt(hp, snapshot, sus, g))
+        }
+    }
+
+    /** Before the sheet sends anything: nothing else under way, no dial a row's tap left running (it must never open a session under the sheet), no old status line. */
+    private fun startSheet() {
         cancelPairing(quietly = true)
         stopReconnect()
-        // A dial a row's tap left under way must never open a session under the sheet.
         stopLive()
-        val target = Target(InetSocketAddress.createUnresolved(plan.host, plan.port), label, mac?.name ?: plan.host, mac, pin = null)
-        val p = Pending(target, plan.pin, fromSheet = true)
+        status(null)
+    }
+
+    /** No password may go to this Mac ([CodeOnlyReason]): nothing was sent; the sheet's Code tab, with why. */
+    private fun sheetToCode(why: CodeOnlyReason, mac: String) {
+        val words = codeOnlyWords(why, mac) ?: res.getString(R.string.status_bad_address)
+        _state.update { s -> s.addMac?.let { s.copy(addMac = it.copy(step = AddMacUi.Step.EDITING, tab = PairingTab.CODE, error = words, retryAtMs = null)) } ?: s }
+    }
+
+    /**
+     * The sheet's code (spec Q6, R2): the code proves the Mac, so it goes to a known Mac's key (also one the name
+     * typed resolves to), else to the key a probe sees; its K is made before the pinned connection opens
+     * (pairWithCode, off the main thread). Paired in place of a suspected Mac there, it replaces that record.
+     */
+    private fun sheetCode(step: AddMacStep.SendCode) {
+        val label = hostPort(step.host, step.port)
+        val mac = saved.byAddress(label)
+        startSheet()
+        val target = Target(InetSocketAddress.createUnresolved(step.host, step.port), label, mac?.name ?: step.host, mac, pin = null)
+        val check = recheck()
+        val p = Pending(target, step.pin, fromSheet = true, recheck = check)
         pending = p
         _state.update { s -> s.addMac?.let { s.copy(addMac = it.copy(step = AddMacUi.Step.CHECKING, tab = PairingTab.CODE, error = null, retryAtMs = null)) } ?: s }
         Log.i(TAG, "pairing: the code typed for ${target.label}")
@@ -930,23 +992,27 @@ class StreamClient(
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val address = resolved(target.address)
-                    val macKey = when (val pin = p.pin) {
+                    val there = check(address)
+                    // A name's address may be a known Mac's: its key, no probe; code-only there is any key (the code proves it).
+                    val pin = AddMacPlans.codePin(PasswordCopy.afterResolve(p.pin, there.pin))
+                    val replaces = step.replaces ?: there.replaces?.takeIf { p.pin == PasswordPin.AnyKey }
+                    val macKey = when (pin) {
                         is PasswordPin.Key -> pin.fingerprint.copyOf()
                         else -> pairing.probeKey(address, dial)
                     }
-                    Triple(address, macKey, pairing.pairWithCode(address, macKey, plan.code, dial))
+                    SheetCodeAnswer(address, pairing.pairWithCode(address, macKey, step.code, dial), replaces)
                 }
             }
             if (pairingDial !== dial) return@launch
             pairingDial = null
-            result.fold({ (address, _, answer) -> onSheetCodeAnswer(p, address, answer) }, { onPairingError(target, it) })
+            result.fold({ onSheetCodeAnswer(p, it.address, it.answer, it.replaces) }, { onPairingError(target, it) })
         }
     }
 
-    private fun onSheetCodeAnswer(p: Pending, address: InetSocketAddress, answer: PairingClient.Answer) {
+    private fun onSheetCodeAnswer(p: Pending, address: InetSocketAddress, answer: PairingClient.Answer, replaces: String?) {
         val target = p.target.copy(address = address)
         when (answer) {
-            is PairingClient.Answer.Paired -> paired(target, answer)
+            is PairingClient.Answer.Paired -> paired(target, answer, replaces = replaces)
             // The 12-digit code never lets a guest in (only the one-time password does).
             is PairingClient.Answer.Guest -> endPairing(res.getString(R.string.pair_incomplete))
             is PairingClient.Answer.Refused -> if (answer.reason == PairResult.CODE) {
@@ -985,21 +1051,27 @@ class StreamClient(
         val dial = SillTls.Dial().also { pairingDial = it }
         pairingJob = scope.launch {
             val result = withContext(Dispatchers.IO) {
-                for (c in candidates) {
-                    if (dial.isCancelled) break
+                LinkPairing.run(candidates, link.fingerprint, { dial.isCancelled }) { c, pin ->
                     try {
                         val address = InetSocketAddress(InetAddress.getByName(c.host), c.port)
-                        return@withContext Triple(c, address, pairing.pairWithSecret(address, link.fingerprint, link.secret, dial))
+                        address to pairing.pairWithSecret(address, pin, link.secret, dial)
                     } catch (e: IOException) {
                         // Another key there (PinMismatchException) or nothing: the next address.
                         Log.i(TAG, "pairing: by link at ${c.key}: ${e::class.simpleName}")
+                        throw e
                     }
                 }
-                null
             }
             if (pairingDial !== dial) return@launch
             pairingDial = null
-            val (c, address, answer) = result ?: return@launch status(res.getString(R.string.status_unreachable, link.name))
+            val answered = when (result) {
+                is LinkPairing.Result.Answered -> result
+                is LinkPairing.Result.None -> return@launch status(
+                    res.getString(if (result.otherKey) R.string.status_not_that_mac else R.string.status_unreachable, link.name),
+                )
+            }
+            val c = answered.candidate
+            val (address, answer) = answered.answer
             val target = Target(address, c.key, link.name, null, link.fingerprint.copyOf())
             when (answer) {
                 is PairingClient.Answer.Paired -> {

@@ -55,7 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
@@ -128,6 +128,8 @@ fun AddMacSheet(ui: AddMacUi, client: StreamClient, prefs: DevicePrefs) {
     }
 
     val link = AddMacPlans.isLink(address.value)
+    // A link pairs by itself: no password waits beside it.
+    LaunchedEffect(link) { if (link) wipe() }
     val passwordTyped = bufferLength.intValue > 0 || field.text.any { !SafeText.isWhitespace(it.code) }
     val secretTyped = !link && if (ui.tab == PairingTab.PASSWORD) passwordTyped else code.value.isNotEmpty()
     val enabled = addMacActionEnabled(address.value.isNotBlank(), ui.step, waiting = secretTyped && ui.tab == PairingTab.PASSWORD && ui.retryAtMs != null && now < ui.retryAtMs)
@@ -363,12 +365,19 @@ internal fun DeckAddressField(text: String, active: Boolean, modifier: Modifier 
     }
     val shape = RoundedCornerShape(4.dp)
     val description = stringResource(R.string.address_field_description)
+    // A pasted link carries its single-use secret: TalkBack hears the link's Mac, never its text.
+    val linkName = if (AddMacPlans.isLink(text)) (PairLink.parse(text) as? Outcome.Ok)?.value?.name else null
+    val said = when {
+        !AddMacPlans.isLink(text) -> text
+        linkName != null -> stringResource(R.string.add_mac_link, linkName)
+        else -> stringResource(R.string.add_mac_link_hidden)
+    }
     val textStyle = MaterialTheme.typography.bodyLarge
     val accent = if (active) colors.primary else colors.outline
     Column(
         modifier.fillMaxWidth().heightIn(min = 56.dp).background(colors.surfaceContainerLowest, shape).border(if (active) 2.dp else 1.dp, accent, shape)
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .semantics { contentDescription = description; this.text = AnnotatedString(text) },
+            .clearAndSetSemantics { contentDescription = description; this.text = AnnotatedString(said) },
         verticalArrangement = Arrangement.Center,
     ) {
         Text(stringResource(R.string.add_mac_address_label), style = MaterialTheme.typography.bodySmall, color = if (active) colors.primary else colors.onSurfaceVariant)

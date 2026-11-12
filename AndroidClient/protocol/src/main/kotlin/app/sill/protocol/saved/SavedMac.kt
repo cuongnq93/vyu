@@ -91,6 +91,32 @@ data class SavedMacs(val macs: List<SavedMac> = emptyList()) {
     /** [mac] saved: it replaces the record with its Mac ID (pairing again), else joins the end. */
     fun paired(mac: SavedMac): SavedMacs = SavedMacs(macs.filter { it.macID != mac.macID } + mac)
 
+    /**
+     * A pairing's record [new] saved over what this device knew of that Mac (Swift's SavedMacs.adding and
+     * replacingNewKey): the record of its Mac ID (pairing again), else the one [replaces] names (a Mac set up
+     * again, which answered with another key and was paired by its code in its place: that record goes)
+     * gives what is still true of the computer and the pairing does not say itself: its Bonjour name, the
+     * addresses and port its kind 18 gave, its form, and where it was reached (after [new]'s own, every dial
+     * of them pinned to the new key). Nothing of the old key's own: kind 18's date, a session's time, a removal.
+     */
+    fun pairing(new: SavedMac, replaces: String? = null): SavedMacs {
+        val old = replaces?.takeIf { it != new.macID }?.let(::byMacID)
+        val base = byMacID(new.macID) ?: old
+        val merged = if (base == null) new else {
+            var m = new.copy(
+                bonjourName = new.bonjourName ?: base.bonjourName,
+                addresses = new.addresses.ifEmpty { base.addresses },
+                remotePort = new.remotePort ?: base.remotePort,
+                form = new.form ?: base.form,
+                worked = base.reached,
+                lastWorked = base.reached.firstOrNull(),
+            )
+            for (hp in new.reached.reversed()) m = m.reachedAt(hp)
+            m
+        }
+        return SavedMacs(macs.filter { it.macID != new.macID && it.macID != old?.macID } + merged)
+    }
+
     fun updated(macID: String, change: (SavedMac) -> SavedMac): SavedMacs =
         SavedMacs(macs.map { if (it.macID == macID) change(it) else it })
 

@@ -227,4 +227,5 @@
     <string name="add_mac_bad_link">That isn’t a Sill pairing link.</string>
     <string name="pair_and_connect">Pair and Connect</string>
     <string name="status_pairing_link">Pairing with %1$s…</string>
+    <string name="add_mac_link_hidden">A pairing link</string>
 </resources>

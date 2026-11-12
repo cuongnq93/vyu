@@ -152,6 +152,24 @@ object PasswordCopy {
     }
 
     /**
+     * The pin for a typed address once its name is looked up (Task 15's review): a name's text matches no saved
+     * address, so [textPin] any key is replaced by [resolvedPin], [pinForAddress] of the address it resolved to
+     * (a known Mac's key, or the code alone at a suspected Mac's or one the guest shares). A pin the text gave
+     * stands; an address that does not read keeps the text's.
+     */
+    fun afterResolve(textPin: PasswordPin, resolvedPin: PasswordPin): PasswordPin = when {
+        textPin != PasswordPin.AnyKey -> textPin
+        resolvedPin == PasswordPin.CodeOnly(CodeOnlyReason.NOT_PAIRABLE) -> textPin
+        else -> resolvedPin
+    }
+
+    /** The one saved Mac [pinForAddress] reads at [hostPort] (any port), or null: none there, two or more, or no host. */
+    fun macAt(hostPort: String, saved: SavedMacs): SavedMac? {
+        val host = hostOf(hostPort) ?: return null
+        return saved.macs.filter { m -> m.reached.any { hostOf(it) == host } || m.addresses.any { hostOf(it.host) == host } }.singleOrNull()
+    }
+
+    /**
      * A host as text names it, compared canonically: "host:port", "[v6]:port", a bare host, a bare or
      * bracketed IPv6; lower case, an IPv6 literal written as inet_ntop does ("fe80::0001" is "fe80::1"), its
      * zone kept. Literals only, never a lookup. Null when it reads as none.

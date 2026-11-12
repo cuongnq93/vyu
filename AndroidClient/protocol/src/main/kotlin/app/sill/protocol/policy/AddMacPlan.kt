@@ -23,13 +23,35 @@ sealed interface AddMacPlan {
 
     /**
      * An address and the 12 digits, checked: [pin] a saved Mac's key when it was reached there, else any key
-     * (probed first). Never [PasswordPin.CodeOnly]: the code itself proves the Mac.
+     * (probed first). Never [PasswordPin.CodeOnly]: the code itself proves the Mac. [replaces]: the one saved
+     * Mac suspected at this address (it answered with another key: set up again), whose record the pairing replaces.
      */
-    data class Code(val host: String, val port: Int, val code: String, val pin: PasswordPin) : AddMacPlan
+    data class Code(val host: String, val port: Int, val code: String, val pin: PasswordPin, val replaces: String? = null) : AddMacPlan
 
     data class Invalid(val why: Why) : AddMacPlan
 
     enum class Why { ADDRESS, LINK, CODE_LENGTH, CODE_TYPO }
+}
+
+/** What the sheet's button does ([AddMacPlans.route]). */
+sealed interface AddMacStep {
+    /** Pair through the link's addresses (the button was the confirmation). */
+    data class PairByLink(val link: PairLink) : AddMacStep
+
+    data class Connect(val host: String, val port: Int) : AddMacStep
+
+    /** The password's proof, only to [pin] (a key, or any key a probe sees first). */
+    data class SendPassword(val host: String, val port: Int, val pin: PasswordPin) : AddMacStep
+
+    data class SendCode(val host: String, val port: Int, val code: String, val pin: PasswordPin, val replaces: String?) : AddMacStep
+
+    /** No password may go: nothing is sent, and the sheet shows [why] on its Code tab. */
+    data class CodeOnly(val why: CodeOnlyReason) : AddMacStep
+
+    data class Invalid(val why: AddMacPlan.Why) : AddMacStep
+
+    /** A pause's or a busy's wait is still running: nothing goes. */
+    data object Waiting : AddMacStep
 }
 
 object AddMacPlans {
@@ -41,6 +63,53 @@ object AddMacPlans {
 
     /** Whether a password was typed: something other than whitespace. Reads [typed] without copying it. */
     fun passwordTyped(typed: CharArray): Boolean = typed.any { !SafeText.isWhitespace(it.code) }
+
+    /** Runs [act] with whether [password] holds a password, and zeroes it whatever happens: every branch of the sheet's button. */
+    inline fun <T> consume(password: CharArray, act: (passwordTyped: Boolean) -> T): T =
+        try {
+            act(passwordTyped(password))
+        } finally {
+            password.fill('\u0000')
+        }
+
+    /** The pin a code goes to: where a password would get the code alone, any key (the code proves the Mac). */
+    fun codePin(pin: PasswordPin): PasswordPin = if (pin is PasswordPin.CodeOnly) PasswordPin.AnyKey else pin
+
+    /**
+     * The record a code's pairing at [hostPort] replaces: the one saved Mac there when it is suspected (a Mac set
+     * up again); none where two Macs or the guest share the host (OTHER_MAC: a look-alike may be one of them).
+     */
+    fun replacedAt(hostPort: String, saved: SavedMacs, suspected: Set<String>, guest: GuestMac?): String? =
+        if (PasswordCopy.pinForAddress(hostPort, saved, suspected, guest) == PasswordPin.CodeOnly(CodeOnlyReason.NEW_KEY)) {
+            PasswordCopy.macAt(hostPort, saved)?.macID
+        } else {
+            null
+        }
+
+    /** The key a first probe at [label] (host:port) saw, which the next password try there pins (R11). */
+    data class Probed(val label: String, val key: PasswordPin.Key)
+
+    /**
+     * What the sheet's button does with [plan] (Task 15's review): a link pairs by the link (this route runs
+     * only from the button, so nothing pasted dials by itself); a password with no key to pin sends nothing
+     * and goes to the Code tab; one inside a pause's or busy's wait waits; else it goes to the key the plan
+     * pins, or, for any key at the address a first try probed, that key ([probed]).
+     */
+    fun route(plan: AddMacPlan, retryAtMs: Long?, nowMs: Long, probed: Probed?): AddMacStep = when (plan) {
+        is AddMacPlan.Link -> AddMacStep.PairByLink(plan.link)
+        is AddMacPlan.Connect -> AddMacStep.Connect(plan.host, plan.port)
+        is AddMacPlan.Invalid -> AddMacStep.Invalid(plan.why)
+        is AddMacPlan.Code -> AddMacStep.SendCode(plan.host, plan.port, plan.code, codePin(plan.pin), plan.replaces)
+        is AddMacPlan.Password -> when (val pin = plan.pin) {
+            is PasswordPin.CodeOnly -> AddMacStep.CodeOnly(pin.why)
+            else -> if (retryAtMs != null && nowMs < retryAtMs) {
+                AddMacStep.Waiting
+            } else {
+                val label = hostPort(plan.host, plan.port)
+                AddMacStep.SendPassword(plan.host, plan.port, if (pin == PasswordPin.AnyKey && probed?.label == label) probed.key else pin)
+            }
+        }
+    }
 
     /**
      * [suspected] (Macs that answered with another key) and [guest] reach [PasswordCopy.pinForAddress], so a
@@ -72,7 +141,9 @@ object AddMacPlans {
             tab == PairingTab.PASSWORD && passwordTyped -> AddMacPlan.Password(parsed.host, port, pin)
             tab == PairingTab.CODE && code.isNotBlank() -> when (val c = PairingCode.check(code)) {
                 // The code proves the Mac: where a password would get the code alone, the code goes to any key.
-                is PairingCode.Check.Ok -> AddMacPlan.Code(parsed.host, port, c.code, if (pin is PasswordPin.CodeOnly) PasswordPin.AnyKey else pin)
+                is PairingCode.Check.Ok -> AddMacPlan.Code(
+                    parsed.host, port, c.code, codePin(pin), replacedAt(hostPort(parsed.host, port), saved, suspected, guest),
+                )
                 PairingCode.Check.Length -> AddMacPlan.Invalid(AddMacPlan.Why.CODE_LENGTH)
                 PairingCode.Check.Typo -> AddMacPlan.Invalid(AddMacPlan.Why.CODE_TYPO)
             }
