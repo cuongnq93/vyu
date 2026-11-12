@@ -742,8 +742,14 @@ package final class RemoteAccess {
     /// then names. At either door: the remote door reads `sill-pair/1` for it only while a password can be
     /// judged and Remote Access is on (DoorPolicy.remotePasswords, DoorPolicy.judgesPassword).
     private func judgePassword(_ a: Door.PairAttempt, _ identity: HostIdentity) -> PairResult {
-        // Each door's own gate (PasswordGates: the security review of 2026-11-08, H2).
-        switch passwords.judge(a.request, at: a.door == .home ? .home : .remote, deviceFingerprint: a.deviceFingerprint,
+        // Each door's own gate (PasswordGates: the security review of 2026-11-08, H2). Every door named, so a
+        // door added to DoorPolicy is a compile error here, never a gate taken by default.
+        let gate: PasswordGates.Door
+        switch a.door {
+        case .home: gate = .home
+        case .remote: gate = .remote
+        }
+        switch passwords.judge(a.request, at: gate, deviceFingerprint: a.deviceFingerprint,
                                alreadyPaired: isPaired(a.deviceFingerprint), source: a.display, identity: identity, macName: macName) {
         case .answer(let r):
             return r
