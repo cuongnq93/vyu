@@ -311,6 +311,10 @@ if [ "$install" = 1 ]; then
     if pgrep -f 'Sill\.app/Contents/MacOS/Sill' >/dev/null; then
         pkill -TERM -f 'Sill\.app/Contents/MacOS/Sill' || true
         for _ in $(seq 1 50); do pgrep -f 'Sill\.app/Contents/MacOS/Sill' >/dev/null || break; sleep 0.1; done
+        # LaunchServices hears of the exit a moment after the process is gone, and until it has, `open`
+        # takes the old process for the app and fails ("_LSOpenURLsWithCompletionHandler() failed with
+        # error -600.", nothing launched): wait until it lists no Sill.
+        for _ in $(seq 1 50); do [ -z "$(lsappinfo find "bundleid=$bundle_id" 2>/dev/null)" ] && break; sleep 0.1; done
     fi
     rm -rf "$dest"
     ditto "$app" "$dest"
@@ -320,5 +324,14 @@ if [ "$install" = 1 ]; then
     echo "Installed $dest"
 fi
 if [ "$open_app" = 1 ]; then
-    if [ -d "$dest" ]; then open "$dest"; else echo "error: $dest is not installed; run with --install" >&2; exit 1; fi
+    if [ ! -d "$dest" ]; then echo "error: $dest is not installed; run with --install" >&2; exit 1; fi
+    # Tried again for a few seconds: an `open` that still meets the process just quit (error -600, above)
+    # launches nothing, and the next one does.
+    opened=0
+    for _ in 1 2 3 4 5 6; do
+        if open_says="$(open "$dest" 2>&1)"; then opened=1; break; fi
+        sleep 0.5
+    done
+    [ -z "$open_says" ] || echo "$open_says" >&2
+    [ "$opened" = 1 ] || exit 1
 fi
