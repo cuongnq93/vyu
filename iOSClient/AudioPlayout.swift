@@ -356,10 +356,13 @@ struct AudioPlayout {
         return true
     }
 
-    /// A video frame (kind 1), stamped at arrival: for the picture's lag (rule 3).
+    /// A video frame (kind 1), stamped at arrival: for the picture's lag (rule 3). Its stamp is the Mac's to
+    /// choose, so one whose offset from this clock lies more than a day (`stampSpread`) from the sound's own
+    /// (the floor, once a packet came) is not a frame of this stream, and is ignored (the security review of
+    /// 2026-11-08: a stamp of 1e16 made the second's `behindMs` trap in Int()).
     mutating func frame(stamp: Double, arrival: Double) {
         let raw = arrival - stamp
-        guard raw.isFinite else { return }
+        guard raw.isFinite, Self.near(raw, floor) else { return }
         frameArrivals.append(arrival)
         frameRaws.append(raw)
         let i = Self.insertionIndex(sortedRaws, raw)
@@ -536,7 +539,7 @@ struct AudioPlayout {
     mutating func takeSecond(now: Double) -> Second {
         expireFrames(now: now)
         var s = second
-        s.behindMs = behind.isEmpty ? nil : Int((Self.median(behind.sorted()) * 1000).rounded())
+        s.behindMs = behind.isEmpty ? nil : Self.milliseconds(Self.median(behind.sorted()))
         s.need = need(now: now)
         s.cover = cover(now: now)
         let lag = pictureLag(now: now)
@@ -567,7 +570,8 @@ struct AudioPlayout {
         cover(now: now) + Double(framesPerPacket) / Self.rate + ioBuffer + outputLatency + Self.margin
     }
 
-    /// Rule 3: nil before any frame came (or before the floor).
+    /// Rule 3: nil before any frame came (or before the floor), and while the frames' offset lies more than a
+    /// day from the floor (frames kept from before the first packet, `frame`'s test then unmade).
     func pictureLag(now: Double) -> Double? {
         guard let floor else { return nil }
         let raw: Double?
@@ -576,7 +580,24 @@ struct AudioPlayout {
         } else {
             raw = lastPictureRaw
         }
-        return raw.map { $0 - floor + Self.pictureRefreshes * refresh + Self.pictureExtra }
+        guard let raw, Self.near(raw, floor) else { return nil }
+        return raw - floor + Self.pictureRefreshes * refresh + Self.pictureExtra
+    }
+
+    /// How far a frame's offset may lie from the sound's: a day. Real ones lie within a second or two.
+    static let stampSpread = 86_400.0
+
+    /// `raw` within `stampSpread` of `floor`; any raw while there is no floor.
+    static func near(_ raw: Double, _ floor: Double?) -> Bool {
+        guard let floor else { return true }
+        return abs(raw - floor) <= stampSpread
+    }
+
+    /// Seconds as whole milliseconds, held to ±`stampSpread` first: Int() traps past Int.max, and the
+    /// numbers here come from stamps the Mac chose.
+    static func milliseconds(_ seconds: Double) -> Int {
+        guard !seconds.isNaN else { return 0 }
+        return Int((min(max(seconds, -stampSpread), stampSpread) * 1000).rounded())
     }
 
     /// Rule 4.

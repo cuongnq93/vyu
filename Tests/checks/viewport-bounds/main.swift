@@ -255,5 +255,46 @@ for _ in 0..<50_000 {
 check(lateWrong == 0 && lateNegative == 0 && lateNotSum == 0,
       "50,000 random runs of reports: the sum of the counts at or above 0, stopping at Int.max (\(lateWrong), \(lateNegative), \(lateNotSum))")
 
+// MARK: The Mac's cursor shape (kind 14; the security review of 2026-11-08)
+
+// CursorShapeBlob.decode read four Float32s as they came: a NaN or infinite hotspot from a host reached Sill.app's
+// viewer as a CALayer frame, which raises CALayerInvalidGeometry. Now a shape no layer can take decodes as nil.
+func blob(_ hx: Float, _ hy: Float, _ w: Float, _ h: Float) -> Data {
+    var d = Data()
+    for v in [hx, hy, w, h] { d.appendBigEndian(v.bitPattern) }
+    return d + Data([0x89, 0x50, 0x4E, 0x47])
+}
+let arrow = CursorShapeBlob.decode(CursorShapeBlob.encode(hotspot: CGPoint(x: 4, y: 3), size: CGSize(width: 17, height: 23), png: Data([1, 2])))
+check(arrow?.hotspot == CGPoint(x: 4, y: 3) && arrow?.size == CGSize(width: 17, height: 23) && arrow?.png == Data([1, 2]),
+      "a real cursor (the arrow, 17×23 points, its hotspot at 4,3) round-trips")
+check(CursorShapeBlob.decode(blob(64, 64, 128, 128)) != nil, "a cursor at Accessibility's largest size")
+check(CursorShapeBlob.decode(blob(0, 0, 512, 512)) != nil && CursorShapeBlob.decode(blob(0, 0, 512.01, 1)) == nil
+      && CursorShapeBlob.decode(blob(0, 0, 1, 513)) == nil, "a side of 512 points at most")
+check(CursorShapeBlob.decode(blob(0, 0, 0, 10)) == nil && CursorShapeBlob.decode(blob(0, 0, 10, 0)) == nil
+      && CursorShapeBlob.decode(blob(0, 0, -5, 10)) == nil && CursorShapeBlob.decode(blob(0, 0, 10, -5)) == nil, "a side of 0 or less refused")
+for bad: Float in [.nan, .infinity, -.infinity, .signalingNaN] {
+    check(CursorShapeBlob.decode(blob(bad, 0, 16, 16)) == nil && CursorShapeBlob.decode(blob(0, bad, 16, 16)) == nil
+          && CursorShapeBlob.decode(blob(0, 0, bad, 16)) == nil && CursorShapeBlob.decode(blob(0, 0, 16, bad)) == nil,
+          "\(bad) anywhere refused (the bug: a NaN hotspot became the layer's frame)")
+}
+check(CursorShapeBlob.decode(blob(-16, -16, 16, 16)) != nil && CursorShapeBlob.decode(blob(32, 32, 16, 16)) != nil,
+      "a hotspot from -size to 2×size taken, both ends")
+check(CursorShapeBlob.decode(blob(-16.01, 0, 16, 16)) == nil && CursorShapeBlob.decode(blob(32.01, 0, 16, 16)) == nil
+      && CursorShapeBlob.decode(blob(0, -16.01, 16, 16)) == nil && CursorShapeBlob.decode(blob(0, 32.01, 16, 16)) == nil,
+      "a hotspot past them refused, on either axis")
+check(CursorShapeBlob.decode(blob(3e38, 0, 16, 16)) == nil && CursorShapeBlob.decode(blob(0, 0, 3e38, 3e38)) == nil, "huge numbers refused")
+check(CursorShapeBlob.decode(Data(count: 16)) == nil, "16 bytes and no picture: nil, as before")
+var cursorWrong = 0
+let cursorPool: [Float] = [.nan, .infinity, -.infinity, 0, -1, 1, 0.5, 16, 31.9, 32, 33, 256, 511, 512, 513, -32, 1e10, -1e10, .greatestFiniteMagnitude]
+for _ in 0..<50_000 {
+    let v = (0..<4).map { _ in next() % 2 == 0 ? pick(cursorPool) : Float(Int(next() % 2_000)) / 2 - 500 }
+    let got = CursorShapeBlob.decode(blob(v[0], v[1], v[2], v[3]))
+    let ok = v.allSatisfy { $0.isFinite } && v[2] > 0 && v[2] <= 512 && v[3] > 0 && v[3] <= 512
+        && v[0] >= -v[2] && v[0] <= 2 * v[2] && v[1] >= -v[3] && v[1] <= 2 * v[3]
+    if (got != nil) != ok { cursorWrong += 1 }
+    if let got, ![got.hotspot.x, got.hotspot.y, got.size.width, got.size.height].allSatisfy({ $0.isFinite }) { cursorWrong += 1 }
+}
+check(cursorWrong == 0, "50,000 random shapes, real and hostile: taken exactly when a layer can take them (\(cursorWrong) wrong)")
+
 print("\(checks) checks, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

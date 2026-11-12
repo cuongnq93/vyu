@@ -141,7 +141,13 @@ public struct ClientStats: Codable, Hashable {
 /// The Mac's current cursor, so the client can draw the same shape (arrow, I-beam, resize, hand…)
 /// under its own pointer. hotspot and size are in Mac points; the PNG is the cursor's best
 /// representation (usually 2×). Layout: hotX, hotY, width, height as Float32 big-endian, then PNG.
+/// A reader takes only a shape a CALayer can be given (`decode`): the security review of 2026-11-08 found a NaN
+/// hotspot from a host raised CALayerInvalidGeometry in Sill.app's viewer. Pure: Tests/checks/viewport-bounds.
 public enum CursorShapeBlob {
+    /// The largest side a shape may have, in points: a Mac's cursor at the largest size Accessibility gives
+    /// it is far smaller.
+    public static let maxSide: CGFloat = 512
+
     public static func encode(hotspot: CGPoint, size: CGSize, png: Data) -> Data {
         var d = Data(capacity: 16 + png.count)
         for v in [Float(hotspot.x), Float(hotspot.y), Float(size.width), Float(size.height)] {
@@ -150,9 +156,15 @@ public enum CursorShapeBlob {
         d.append(png)
         return d
     }
+    /// Nil for a blob too short, and for a shape no layer can take: a side of 0 or less or over `maxSide`, a
+    /// hotspot outside -size…2×size on either axis. Each test is written so that NaN fails it (every comparison
+    /// with NaN is false) and the bounds hold infinities out, so a number that is not finite never passes.
     public static func decode(_ d: Data) -> (hotspot: CGPoint, size: CGSize, png: Data)? {
         guard d.count > 16 else { return nil }
         func f(_ i: Int) -> CGFloat { CGFloat(Float(bitPattern: d.readBigEndian(UInt32.self, at: i * 4))) }
-        return (CGPoint(x: f(0), y: f(1)), CGSize(width: f(2), height: f(3)), d.subdata(in: (d.startIndex + 16)..<d.endIndex))
+        let hot = CGPoint(x: f(0), y: f(1)), size = CGSize(width: f(2), height: f(3))
+        guard size.width > 0, size.width <= maxSide, size.height > 0, size.height <= maxSide,
+              hot.x >= -size.width, hot.x <= 2 * size.width, hot.y >= -size.height, hot.y <= 2 * size.height else { return nil }
+        return (hot, size, d.subdata(in: (d.startIndex + 16)..<d.endIndex))
     }
 }
