@@ -82,6 +82,9 @@ class PasswordClientTest {
             }
             val answer = client.pairWithPassword(at(mac), mac.credentials.fingerprint, PasswordPairing.classify("k7m2-x9pq".toCharArray()))
             assertTrue(answer is PairingClient.Answer.Guest)
+            answer as PairingClient.Answer.Guest
+            assertEquals(MacId.make(mac.credentials.fingerprint), answer.macID)
+            assertArrayEquals(recognitionKey, answer.recognitionKey)
             assertEquals(PairRequest.ONE_TIME, seen.get().method)
         }
     }
@@ -133,6 +136,25 @@ class PasswordClientTest {
             assertThrows(IllegalArgumentException::class.java) {
                 client.pairWithPassword(at(mac), mac.credentials.fingerprint, PasswordPairing.Typed.Empty)
             }
+        }
+    }
+
+    @Test fun aGuestAnswerToTheTwelveDigitCodeIsInvalid() {
+        TestMacServer().use { mac ->
+            mac.answerOnce(AtomicReference()) { r, macFp, devFp ->
+                ok(app.sill.protocol.pairing.PairingProof.codeKey("123456789012", macFp)!!, macFp, devFp, r.method, PairResult.GUEST)
+            }
+            assertTrue(client.pairWithCode(at(mac), mac.credentials.fingerprint, "123456789012") is PairingClient.Answer.Invalid)
+        }
+    }
+
+    @Test fun aProofFromAnotherPasswordsKIsInvalid() {
+        TestMacServer().use { mac ->
+            mac.answerOnce(AtomicReference()) { r, macFp, devFp ->
+                ok(PasswordPairing.key(PasswordPairing.classify("Some-Other-Pass-9x".toCharArray()), macFp)!!, macFp, devFp, r.method)
+            }
+            assertTrue(client.pairWithPassword(at(mac), mac.credentials.fingerprint, PasswordPairing.classify("Harbor-Lamp-7-Quiet".toCharArray()))
+                is PairingClient.Answer.Invalid)
         }
     }
 }

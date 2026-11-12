@@ -85,6 +85,9 @@ class PairingClient(private val credentials: DeviceCredentials, private val devi
      * connection that takes any P-256 key and closes as soon as its handshake is done, sending nothing.
      * K is then made for that key before the pinned connection that carries kind 19 opens: the Mac
      * waits only 4 s after TLS for it.
+     *
+     * It trusts whichever key answers first, so a caller may use it only when the password's pin allows
+     * any key: a row of an unsaved Mac. For a Mac already saved, pin the saved key instead.
      */
     fun probeKey(address: InetSocketAddress, dial: SillTls.Dial = SillTls.Dial()): ByteArray =
         dial.connect(address, SillTls.PAIRING_ALPN, credentials, null).use { it.peerFingerprint.copyOf() }
@@ -117,11 +120,27 @@ class PairingClient(private val credentials: DeviceCredentials, private val devi
             val macFp = c.peerFingerprint
             val key = keyFor(macFp)
             val generation = PairingProof.generationFor(method)
-            val proof = key?.let { Base64Url.encode(PairingProof.deviceProof(it, credentials.fingerprint, macFp, generation)) } ?: ""
+            // proof_D lets whoever sees it guess the password offline: zero every copy we own. The base64
+            // String copy is immutable and cannot be wiped on the JVM.
+            val proof = key?.let {
+                val raw = PairingProof.deviceProof(it, credentials.fingerprint, macFp, generation)
+                try {
+                    Base64Url.encode(raw)
+                } finally {
+                    raw.fill(0)
+                }
+            } ?: ""
             val request = WireJson.encode(PairRequest.make(method, proof, SafeText.label(deviceName), model?.let { SafeText.label(it) }))
-            require(request.size <= StreamMessage.MAX_PAIRING_PAYLOAD) { "the pairing request is too large" }
-            c.output.write(StreamMessage.serialize(Kind.PAIR_REQUEST, request))
-            c.output.flush()
+            var frame: ByteArray? = null
+            try {
+                require(request.size <= StreamMessage.MAX_PAIRING_PAYLOAD) { "the pairing request is too large" }
+                frame = StreamMessage.serialize(Kind.PAIR_REQUEST, request)
+                c.output.write(frame)
+                c.output.flush()
+            } finally {
+                request.fill(0)
+                frame?.fill(0)
+            }
             val reader = MessageReader(c.input)
             val deadline = System.nanoTime() + REPLY_DEADLINE_MS * 1_000_000L
             while (true) {
