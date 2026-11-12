@@ -142,6 +142,24 @@ class PasswordCopyTest {
         assertEquals(PasswordPin.AnyKey, PasswordCopy.pinForAddress("other.example:7455", s, emptySet(), null))
     }
 
+    @Test fun bareAndUnbracketedHostsAreReadAndGarbageIsNotPairable() {
+        val m = mac.copy(worked = listOf("[fe80::1]:7455", "100.64.0.9:7455"))
+        val s = SavedMacs(listOf(m))
+        for (a in listOf("100.64.0.9", "fe80::1", "fe80:0:0:0:0:0:0:0001", "FE80::0001", "[fe80::1]", "[FE80::0001]:9"))
+            assertTrue(a, PasswordCopy.pinForAddress(a, s, emptySet(), null) is PasswordPin.Key)
+        assertEquals(PasswordPin.AnyKey, PasswordCopy.pinForAddress("fe80::2", s, emptySet(), null))
+        val none = PasswordPin.CodeOnly(CodeOnlyReason.NOT_PAIRABLE)
+        for (a in listOf("", "  ", "host:notaport", "a b", "fe80::zz", "[fe80::1", ":7455"))
+            assertEquals(a, none, PasswordCopy.pinForAddress(a, s, emptySet(), null))
+    }
+
+    @Test fun aSavedMacAndTheGuestAtOneHostIsOtherMacUnlessTheSameMac() {
+        val other = GuestMac("G", Random.nextBytes(32), "x", "x", "100.64.0.9:1")
+        assertEquals(PasswordPin.CodeOnly(CodeOnlyReason.OTHER_MAC), PasswordCopy.pinForAddress("100.64.0.9:7455", saved, emptySet(), other))
+        val same = GuestMac("M1", Random.nextBytes(32), "x", "x", "100.64.0.9:1")
+        assertTrue(PasswordCopy.pinForAddress("100.64.0.9:7455", saved, emptySet(), same) is PasswordPin.Key)
+    }
+
     @Test fun lastWorkedAndTypedAddressesCount() {
         val m = mac.copy(worked = emptyList(), lastWorked = "10.0.0.5:1")
         assertTrue(PasswordCopy.pinForAddress("10.0.0.5:99", SavedMacs(listOf(m)), emptySet(), null) is PasswordPin.Key)

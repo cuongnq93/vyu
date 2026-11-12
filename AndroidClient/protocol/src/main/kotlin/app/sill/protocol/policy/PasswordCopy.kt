@@ -1,6 +1,7 @@
 package app.sill.protocol.policy
 
 import app.sill.protocol.model.PairResult
+import app.sill.protocol.pairing.AddressParser
 import app.sill.protocol.saved.SavedMac
 import app.sill.protocol.saved.SavedMacs
 import app.sill.protocol.saved.splitHostPort
@@ -129,15 +130,40 @@ object PasswordCopy {
      * alone); two or more: the code alone, never one picked. Else the guest's [guest] address its key; else any key.
      */
     fun pinForAddress(hostPort: String, saved: SavedMacs, suspected: Set<String>, guest: GuestMac?): PasswordPin {
-        val host = hostOf(hostPort) ?: return PasswordPin.AnyKey
-        val macs = saved.macs.filter { m -> m.reached.any { hostOf(it) == host } || m.addresses.any { it.host.trim('[', ']').lowercase() == host } }
+        // Text that names no host is no address to pin: never a password's proof to whatever answers.
+        val host = hostOf(hostPort) ?: return PasswordPin.CodeOnly(CodeOnlyReason.NOT_PAIRABLE)
+        val macs = saved.macs.filter { m -> m.reached.any { hostOf(it) == host } || m.addresses.any { hostOf(it.host) == host } }
+        val guestHere = guest != null && hostOf(guest.hostPort) == host
         if (macs.size > 1) return PasswordPin.CodeOnly(CodeOnlyReason.OTHER_MAC)
-        macs.firstOrNull()?.let { return keyOf(it, suspected) }
-        if (guest != null && hostOf(guest.hostPort) == host) return guestKey(guest)
+        macs.firstOrNull()?.let { mac ->
+            // A saved Mac and the guest at one host: the same Mac or a look-alike; nothing says which.
+            if (guestHere && guest.macID != mac.macID) return PasswordPin.CodeOnly(CodeOnlyReason.OTHER_MAC)
+            return keyOf(mac, suspected)
+        }
+        if (guestHere) return guestKey(guest)
         return PasswordPin.AnyKey
     }
 
-    private fun hostOf(hostPort: String): String? = splitHostPort(hostPort)?.first?.lowercase()
+    /**
+     * A host as text names it, compared canonically: "host:port", "[v6]:port", a bare host, a bare or
+     * bracketed IPv6; lower case, an IPv6 literal written as inet_ntop does ("fe80::0001" is "fe80::1"), its
+     * zone kept. Literals only, never a lookup. Null when it reads as none.
+     */
+    private fun hostOf(text: String): String? {
+        val t = text.trim()
+        val host = when {
+            splitHostPort(t) != null -> splitHostPort(t)!!.first
+            t.startsWith("[") && t.endsWith("]") -> t.substring(1, t.length - 1)
+            t.count { it == ':' } > 1 -> t
+            ':' in t -> return null
+            else -> t
+        }
+        if (host.isEmpty() || host.any { it.isWhitespace() || it == '[' || it == ']' }) return null
+        if (':' !in host) return host.lowercase()
+        val zone = host.substringAfter('%', "")
+        val bytes = AddressParser.inetPton6(host.substringBefore('%')) ?: return null
+        return AddressParser.inetNtop6(bytes) + if ('%' in host) "%" + zone.lowercase() else ""
+    }
 
     private fun guestKey(g: GuestMac): PasswordPin =
         if (g.fingerprint.size == 32) PasswordPin.Key(g.fingerprint.copyOf()) else PasswordPin.CodeOnly(CodeOnlyReason.NO_KEY)
