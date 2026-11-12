@@ -1,6 +1,7 @@
 package app.sill.protocol
 
 import app.sill.protocol.policy.LocalIPv4
+import app.sill.protocol.policy.LocalIPv6
 import app.sill.protocol.policy.ReconnectPolicy
 import app.sill.protocol.policy.ReconnectPolicy.AfterRemoteFailure
 import app.sill.protocol.policy.ReconnectPolicy.Look
@@ -9,6 +10,7 @@ import app.sill.protocol.policy.RemoteDialPolicy.Failure
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import java.net.InetAddress
 import org.junit.Test
 
 /** The reconnect's look (iOSClient/StreamClient+Remote.swift's reconnectIfListed, DiscoveryPolicy.swift's remoteDialDue). */
@@ -16,7 +18,7 @@ class ReconnectNextTest {
     /** A saved Mac lost at 0 ms, not listed, its row gone long ago, at home on Wi-Fi. */
     private val saved = Look(
         listed = false, rowDials = 0, lastRowDialAtMs = null, remoteAllowed = true, saved = true, revoked = false, guest = false,
-        hasCandidates = true, lastWasAway = false, remoteFromMs = 0, nextRemoteAtMs = 0, pathChanged = false, goneAtMs = null, nowMs = 0,
+        hasCandidates = true, suspected = false, lastWasAway = false, remoteFromMs = 0, nextRemoteAtMs = 0, pathChanged = false, goneAtMs = null, nowMs = 0,
     )
 
     @Test fun aListedMacIsDialedAtHomeAtOnce() {
@@ -120,14 +122,53 @@ class ReconnectNextTest {
         }
     }
 
-    @Test fun whetherASessionWasAway() {
-        val home = listOf(LocalIPv4(listOf(192, 168, 1, 77), 24))
-        assertTrue(ReconnectPolicy.wasAway(remoteRoute = true, fromRow = false, host = "192.168.1.20", localIPv4 = home))
-        assertFalse(ReconnectPolicy.wasAway(remoteRoute = false, fromRow = true, host = "100.64.0.1", localIPv4 = home))
-        assertFalse(ReconnectPolicy.wasAway(false, false, "192.168.1.20", home))
-        for (local in listOf("127.0.0.1", "::1", "localhost", "fe80::1%wlan0", "FE80::1", "mac.local")) assertFalse(local, ReconnectPolicy.wasAway(false, false, local, home))
-        for (away in listOf("100.64.0.1", "10.0.0.2", "203.0.113.9", "mac.tail1.ts.net", "fd7a:115c:a1e0::1", "2001:db8::1")) {
-            assertTrue(away, ReconnectPolicy.wasAway(false, false, away, home))
-        }
+    private val home4 = listOf(LocalIPv4(listOf(192, 168, 1, 77), 24))
+    /** fd12:3456:789a:1::77/64, this device's ULA on the LAN. */
+    private val home6 = listOf(LocalIPv6(InetAddress.getByName("fd12:3456:789a:1::77").address.map { it.toInt() and 0xFF }, 64))
+    private fun away(address: InetAddress?, remote: Boolean = false, fromRow: Boolean = false) =
+        ReconnectPolicy.wasAway(remote, fromRow, address, home4, home6)
+
+    @Test fun aRemoteDialsOrARowsSessionIsDecidedByThat() {
+        assertTrue(away(InetAddress.getByName("192.168.1.20"), remote = true))
+        assertFalse(away(InetAddress.getByName("100.64.0.1"), fromRow = true))
+    }
+
+    @Test fun anIPv4AddressIsAtHomeOnOneOfThisDevicesSubnets() {
+        assertFalse(away(InetAddress.getByName("192.168.1.20")))
+        assertFalse(away(InetAddress.getByName("127.0.0.1")))
+        assertFalse(away(InetAddress.getByName("169.254.3.4")))
+        for (a in listOf("192.168.2.20", "10.0.0.2", "100.64.0.1", "203.0.113.9")) assertTrue(a, away(InetAddress.getByName(a)))
+    }
+
+    @Test fun anIPv6AddressIsAtHomeWhenLinkLocalOrOnOneOfThisDevicesPrefixes() {
+        assertFalse(away(InetAddress.getByName("fe80::1")))
+        assertFalse(away(InetAddress.getByName("::1")))
+        assertFalse(away(InetAddress.getByName("fd12:3456:789a:1::20")))
+        for (a in listOf("fd12:3456:789a:2::20", "fd7a:115c:a1e0::1", "2001:db8::1")) assertTrue(a, away(InetAddress.getByName(a)))
+    }
+
+    @Test fun aTypedNameIsDecidedByWhatItResolvedTo() {
+        assertFalse(away(InetAddress.getByAddress("mac.lan", byteArrayOf(192.toByte(), 168.toByte(), 1, 20))))
+        assertTrue(away(InetAddress.getByAddress("mac.tail1.ts.net", byteArrayOf(100, 64, 0, 1))))
+        // Never resolved: away (a reconnect never dials it by itself).
+        assertTrue(away(null))
+    }
+
+    @Test fun aSuspectedMacIsNotDialedFromAfar() {
+        val d = ReconnectPolicy.next(saved.copy(suspected = true, nowMs = 5_000, lastWasAway = true))
+        assertFalse(d.remoteAllowed)
+        assertEquals(Next.WaitForRow, d.next)
+    }
+
+    /** A row listed afresh takes over from a remote dial with no window list yet, never from a dial at home. */
+    @Test fun aRowListedAfreshTakesOverARemoteDial() {
+        fun takes(afresh: Boolean = true, looked: Boolean = true, fg: Boolean = true, underWay: Boolean = false, remote: Boolean = false) =
+            ReconnectPolicy.rowTakesOver(afresh, looked, fg, underWay, remote)
+        assertTrue(takes())
+        assertTrue(takes(underWay = true, remote = true))
+        assertFalse(takes(underWay = true, remote = false))
+        assertFalse(takes(afresh = false))
+        assertFalse(takes(looked = false)) // a goodbye "quit"'s 3 s
+        assertFalse(takes(fg = false))
     }
 }

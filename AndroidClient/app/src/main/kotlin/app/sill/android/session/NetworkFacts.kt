@@ -5,8 +5,10 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import app.sill.protocol.policy.LocalIPv4
+import app.sill.protocol.policy.LocalIPv6
 import app.sill.protocol.policy.RemoteRoute
 import java.net.Inet4Address
+import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.NetworkInterface
 
@@ -21,6 +23,15 @@ class NetworkFacts(private val connectivity: ConnectivityManager?) {
         val props = cm.getLinkProperties(cm.activeNetwork) ?: return emptyList()
         return props.linkAddresses.mapNotNull { la ->
             (la.address as? Inet4Address)?.let { LocalIPv4(it.address.map { b -> b.toInt() and 0xFF }, la.prefixLength) }
+        }
+    }
+
+    /** This device's IPv6 networks on the network in use (its link prefixes, link-local ones among them). */
+    fun localIPv6(): List<LocalIPv6> {
+        val cm = connectivity ?: return emptyList()
+        val props = cm.getLinkProperties(cm.activeNetwork) ?: return emptyList()
+        return props.linkAddresses.mapNotNull { la ->
+            (la.address as? Inet6Address)?.let { LocalIPv6(it.address.map { b -> b.toInt() and 0xFF }, la.prefixLength) }
         }
     }
 

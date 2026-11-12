@@ -16,6 +16,9 @@ import javax.net.ssl.SSLException
 /** One of this device's IPv4 networks: its address and prefix length (LinkProperties' LinkAddress). */
 data class LocalIPv4(val address: List<Int>, val prefix: Int)
 
+/** One of this device's IPv6 networks: its address's 16 bytes and prefix length (LinkProperties' LinkAddress). */
+data class LocalIPv6(val address: List<Int>, val prefix: Int)
+
 /**
  * How the device dials a saved Mac from afar (iOSClient/RemoteDialPolicy.swift, Android spec §12): the
  * order of its addresses, what ended each attempt, and which failure the words name. Pure. No rule ever

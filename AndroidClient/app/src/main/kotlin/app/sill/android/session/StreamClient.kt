@@ -1183,7 +1183,7 @@ class StreamClient(
         l.routeWord = l.remoteRoute?.let(::remoteRouteWord) ?: routeWord()
         // Whether a reconnect may dial where this session ran by itself (ReconnectPolicy.next).
         l.target = l.target.copy(
-            away = ReconnectPolicy.wasAway(l.remoteRoute != null, t.rowName != null, t.address.hostString ?: "", facts.localIPv4()),
+            away = ReconnectPolicy.wasAway(l.remoteRoute != null, t.rowName != null, t.address.address, facts.localIPv4(), facts.localIPv6()),
         )
         hostSettings.sessionStarted()
         Log.i(TAG, "session: connected to $macName, ${list.windows.size} windows, active ${list.active}")
@@ -1497,6 +1497,7 @@ class StreamClient(
             ReconnectPolicy.Look(
                 listed = row != null, rowDials = r.rowDials, lastRowDialAtMs = r.lastRowDialAt, remoteAllowed = r.remoteAllowed,
                 saved = mac != null, revoked = mac?.revoked == true, guest = r.target.guest, hasCandidates = candidates.isNotEmpty(),
+                suspected = mac != null && mac.macID in suspected,
                 lastWasAway = r.target.away, remoteFromMs = r.remoteFromMs, nextRemoteAtMs = r.nextRemoteAt,
                 pathChanged = facts.pathKey() != r.pathAtLoss, goneAtMs = mac?.let { sightings.goneAt(it.macID) }, nowMs = now,
             ),
@@ -1504,8 +1505,8 @@ class StreamClient(
         if (r.remoteAllowed && !decision.remoteAllowed) {
             r.remoteAllowed = false
             Log.i(TAG, "reconnect: no more dials of ${r.target.name} from afar; its rows still count")
-            // Still trying: at home, or when its row comes back.
-            if (r.remoteFailures > 0) reconnectLine(res.getString(R.string.reconnect_quiet, r.target.name))
+            // Away, with nothing left to dial but its row: Swift's "Stopped trying…", the rows still watched.
+            if (decision.next == ReconnectPolicy.Next.WaitForRow) reconnectLine(res.getString(R.string.reconnect_stopped, r.target.name))
         }
         when (val next = decision.next) {
             ReconnectPolicy.Next.DialRow, ReconnectPolicy.Next.DialLast -> {
@@ -1684,12 +1685,17 @@ class StreamClient(
         val r = reconnect
         if (r != null) {
             val listed = found.any { sameMac(it, r.target) }
-            // Only once the first look has run: a goodbye "quit"'s 3 s stand until then.
-            if (listed && !r.listed && r.looked && live == null && foreground) {
-                Log.i(TAG, "reconnect: ${r.target.name} is listed again")
+            val l = live
+            // A dial under way while a reconnect runs has no window list yet (its first ends the reconnect).
+            val remoteDial = l != null && r.lastWasRemote && l.windowList == null
+            if (ReconnectPolicy.rowTakesOver(listed && !r.listed, r.looked, foreground, dialUnderWay = l != null, dialIsRemote = remoteDial)) {
+                Log.i(TAG, "reconnect: ${r.target.name} is listed again${if (remoteDial) "; its row takes over from the dial from afar" else ""}")
+                // The race is cancelled; whatever it still returns meets open()'s `live !== l` and is stopped.
+                if (remoteDial) stopLive()
                 // A row listed afresh starts the home schedule again, as iOS does.
                 r.rowDials = 0
                 r.lastRowDialAt = null
+                r.lastWasRemote = false
                 scheduleDial(r, 0)
             }
             r.listed = listed

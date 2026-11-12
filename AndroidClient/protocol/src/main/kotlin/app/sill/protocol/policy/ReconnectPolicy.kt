@@ -1,5 +1,9 @@
 package app.sill.protocol.policy
 
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
+
 /**
  * The automatic reconnect (iOSClient's DiscoveryPolicy.redialRow, reconnectLine and remoteDialDue,
  * spec §12): at home a dial at once, then 5, 10 and 20 s after the last one started, then every 30 s,
@@ -35,6 +39,8 @@ object ReconnectPolicy {
         val revoked: Boolean,
         val guest: Boolean,
         val hasCandidates: Boolean,
+        /** RefusalSuspicion's: the Mac may no longer know this device, so its next connection asks; never dialed from afar. */
+        val suspected: Boolean,
         val lastWasAway: Boolean,
         val remoteFromMs: Long,
         val nextRemoteAtMs: Long,
@@ -81,7 +87,7 @@ object ReconnectPolicy {
      */
     fun next(look: Look): Decision {
         val now = look.nowMs
-        var allowed = look.remoteAllowed && look.saved && !look.guest && !look.revoked
+        var allowed = look.remoteAllowed && look.saved && !look.guest && !look.revoked && !look.suspected
         if (look.listed) return Decision(homeDial(look, Next.DialRow), allowed)
         if (allowed) {
             val windowEnd = look.remoteFromMs + REMOTE_WINDOW_MS
@@ -89,6 +95,8 @@ object ReconnectPolicy {
             if (!look.pathChanged) look.goneAtMs?.let { due = maxOf(due, it + REMOTE_AFTER_LAN_MS) }
             due = maxOf(due, look.nextRemoteAtMs)
             when {
+                // No candidates ends remote dials for good: they come from the saved record's addresses, which a
+                // reconnect never gains (kind 18 comes only on a session), so none would come later.
                 now >= windowEnd || due >= windowEnd || !look.hasCandidates -> allowed = false
                 due <= now -> return Decision(Next.DialRemote, true)
                 else -> return Decision(Next.WaitRemote(due), true)
@@ -107,20 +115,45 @@ object ReconnectPolicy {
     }
 
     /**
-     * Whether a session reached its Mac from afar: by a remote dial ([remoteRoute]), else at an address on no
-     * network this device is on (not a row of this network's, nor loopback, a link-local IPv6 address, a
-     * .local name, or an IPv4 address in one of [localIPv4]'s subnets).
+     * Whether a session reached its Mac from afar: by a remote dial ([remoteRoute]); never a row of this
+     * network's ([fromRow]); else by the [address] it was dialed at, as resolved (a typed name by what it
+     * resolved to): at home when loopback, link-local, an IPv4 address in one of [localIPv4]'s subnets or an
+     * IPv6 one in one of [localIPv6]'s prefixes; away otherwise, and when it was never resolved.
      */
-    fun wasAway(remoteRoute: Boolean, fromRow: Boolean, host: String, localIPv4: List<LocalIPv4>): Boolean {
+    fun wasAway(remoteRoute: Boolean, fromRow: Boolean, address: InetAddress?, localIPv4: List<LocalIPv4>, localIPv6: List<LocalIPv6>): Boolean {
         if (remoteRoute) return true
         if (fromRow) return false
-        val h = host.lowercase()
-        if (h == "localhost" || h == "::1" || h.startsWith("127.") || h.startsWith("fe8") || h.endsWith(".local")) return false
-        RemoteDialPolicy.IPv4.parse(h)?.let { a ->
-            return localIPv4.none { RemoteDialPolicy.IPv4.sameNetwork(a, it.address.toIntArray(), it.prefix) }
+        val a = address ?: return true
+        if (a.isLoopbackAddress || a.isLinkLocalAddress) return false
+        val bytes = a.address.map { it.toInt() and 0xFF }
+        return when (a) {
+            is Inet4Address -> localIPv4.none { RemoteDialPolicy.IPv4.sameNetwork(bytes.toIntArray(), it.address.toIntArray(), it.prefix) }
+            is Inet6Address -> localIPv6.none { samePrefix(bytes, it.address, it.prefix) }
+            else -> true
+        }
+    }
+
+    /** Whether two addresses of one family share their first [prefix] bits. */
+    private fun samePrefix(a: List<Int>, b: List<Int>, prefix: Int): Boolean {
+        if (a.size != b.size || prefix !in 1..a.size * 8) return false
+        var bits = prefix
+        for (i in a.indices) {
+            val n = bits.coerceIn(0, 8)
+            if (n == 0) break
+            val mask = (0xFF shl (8 - n)) and 0xFF
+            if ((a[i] and mask) != (b[i] and mask)) return false
+            bits -= 8
         }
         return true
     }
+
+    /**
+     * Whether a row of the reconnect's Mac listed afresh is dialed now: once the first look has run (a goodbye
+     * "quit"'s 3 s stand), in front, and with no dial under way, or one from afar with no window list yet,
+     * which the row takes over (Swift's reconnectIfListed); never a dial at home's.
+     */
+    fun rowTakesOver(listedAfresh: Boolean, looked: Boolean, foreground: Boolean, dialUnderWay: Boolean, dialIsRemote: Boolean): Boolean =
+        listedAfresh && looked && foreground && (!dialUnderWay || dialIsRemote)
 
     enum class AfterRemoteFailure {
         /** A drop that makes the Mac suspected of no longer knowing this device: it asks next time. */
