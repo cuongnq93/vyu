@@ -16,6 +16,8 @@ import StreamProtocol
 /// - `bardrag`: a press on the black bar left of the picture, a drag into it, the release: none of it goes;
 /// - `disconnect`: the status menu's Disconnect (MacViewer.disconnect);
 /// - `desktop`: the toolbar's Desktop; `aa SCALE|off`: a Text Size picked;
+/// - `chrome on|off`: Hide Toolbar and Title Bar switched as the Viewer menu's item switches it, then the
+///   window's style logged (ViewerWindowController.styleReport); `chrome report`: the style logged alone;
 /// - `set KEY=VALUE`: a Settings control (bitrate, maxFPS, captureScale, prioritizeSpeed, sendAudio; 0 or 1
 ///   for a switch);
 /// - `menu TITLE/TITLE/…`: the Mac's menu item at that path, chosen as a click in the menu bar chooses it,
@@ -43,6 +45,7 @@ enum ViewerInputScript {
         case menu([String])
         case gesture(ViewerGestures.Item), swipe(CGPoint)
         case copy(String), becomekey, sleepwake, menubar
+        case chrome(Bool?)
     }
 
     private static var started = false
@@ -120,6 +123,7 @@ enum ViewerInputScript {
                 case "becomekey": step = .becomekey
                 case "sleepwake": step = .sleepwake
                 case "menubar": step = .menubar
+                case "chrome": step = arg == "on" ? .chrome(true) : arg == "off" ? .chrome(false) : arg == "report" ? .chrome(nil) : nil
                 default: step = nil
                 }
             }
@@ -181,6 +185,12 @@ enum ViewerInputScript {
             client.select(.desktop)
         case .aa(let scale):
             viewer.setTextScale(scale)
+        case .chrome(let on):
+            if let on {
+                ViewerChrome.isFullWindow = on
+                viewer.applyStyle()
+            }
+            ClientHost.log("Viewer input script: \(viewer.styleReport)")
         case .set(let key, let value):
             var change = HostSettingsChange()
             switch key {

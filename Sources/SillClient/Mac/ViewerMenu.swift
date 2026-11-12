@@ -4,6 +4,7 @@ import AppKit
 /// 2026-11-04-mac-viewer-in-sill-app-design.md §5): Windows… and Apps… (the toolbar's popovers), Desktop, Text
 /// Size; the other Mac's Mission Control, App Exposé, Show Desktop and Spaces (kind 28, ViewerGestures), the
 /// one sure way to them, since macOS keeps three-finger swipes for itself (§13.6); Capture System Shortcuts;
+/// Hide Toolbar and Title Bar (the window's style, ViewerChrome: the one way to it that never hides);
 /// Disconnect. Its items have no key equivalent (plan 3's ruling R4): the key monitor sends every ⌘ to the
 /// other Mac before a menu sees it. Main thread.
 @MainActor
@@ -24,6 +25,8 @@ final class ViewerMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
     var sessionRuns: (() -> Bool)?
     /// The switch changed (SystemShortcutCapture.isOn already holds the new value).
     var onCaptureChange: (() -> Void)?
+    /// The window's style changed (ViewerChrome.isFullWindow already holds the new value).
+    var onChromeChange: (() -> Void)?
     var onDisconnect: (() -> Void)?
 
     override init() {
@@ -42,6 +45,7 @@ final class ViewerMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         }
         menu.addItem(.separator())
         add("Capture System Shortcuts", #selector(toggleCapture(_:)), to: menu)
+        add(ViewerChrome.switchTitle, #selector(toggleChrome(_:)), to: menu)
         menu.addItem(.separator())
         add("Disconnect", #selector(disconnect(_:)), to: menu)
         item.submenu = menu
@@ -81,6 +85,11 @@ final class ViewerMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         onCaptureChange?()
     }
 
+    @objc private func toggleChrome(_ sender: NSMenuItem) {
+        ViewerChrome.isFullWindow.toggle()
+        onChromeChange?()
+    }
+
     @objc private func disconnect(_ sender: NSMenuItem) {
         onDisconnect?()
     }
@@ -98,6 +107,9 @@ final class ViewerMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         switch menuItem.action {
         case #selector(toggleCapture(_:)):
             menuItem.state = SystemShortcutCapture.isOn ? .on : .off
+            return true
+        case #selector(toggleChrome(_:)):
+            menuItem.state = ViewerChrome.isFullWindow ? .on : .off
             return true
         case #selector(gesture(_:)):
             return gesturesAvailable?() ?? false
