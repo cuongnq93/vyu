@@ -509,8 +509,21 @@ extension StreamClient {
         // would ask (Scripts/mac-viewer/loopback.sh's password runs): `-SillHomePassword <text>`.
         if let text = UserDefaults.standard.string(forKey: "SillHomePassword"), !text.isEmpty {
             print("harness: typing the password instead of asking")
-            // Pinned as the ask would be: to a saved Mac that removed this device.
-            pairPassword(text, target: start.target, name: start.name, pin: start.savedID.flatMap { savedMac($0)?.fingerprintData })
+            // The pin rule a typed password meets (PasswordCopy.passwordPin): a row's through pairPassword(_:row:);
+            // an address (`-SillConnect`) has no row, so the saved Mac the ask names, if any, is all that is known.
+            if let id = start.target.row, let mac = macs.first(where: { $0.id == id }) {
+                pairPassword(text, row: mac)
+                return
+            }
+            let saved = start.savedID.flatMap { savedMac($0) }
+            switch PasswordCopy.passwordPin(saved: saved.map { (key: $0.fingerprintData, newKey: $0.newKey == true) },
+                                            guestKey: nil, otherTagUnderSavedName: false) {
+            case .anyKey: pairPassword(text, target: start.target, name: start.name, pin: nil)
+            case .key(let key): pairPassword(text, target: start.target, name: start.name, pin: key)
+            case .codeOnly(let why):
+                cancelHomeAsk(idleStatus: false)
+                pairing = .failed(.password(PasswordCopy.codeOnly(why, mac: start.name, device: Self.deviceWord)))
+            }
             return
         }
         #endif
