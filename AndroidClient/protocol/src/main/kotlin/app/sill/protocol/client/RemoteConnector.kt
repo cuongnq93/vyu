@@ -53,6 +53,9 @@ class RemoteConnector<T : Any>(
     private var over = false
     private var cancelled = false
 
+    /** Test hook: called under the lock right after a winner is set. Nothing in production. */
+    internal var afterWin: (() -> Unit)? = null
+
     fun cancel() = lock.withLock {
         cancelled = true
         changed.signalAll()
@@ -136,7 +139,7 @@ class RemoteConnector<T : Any>(
                 } else {
                     ended[i] = true
                     checked.fold(
-                        { v -> if (winner == null && !over) { winner = Result.Won(v, c); winnerIndex = i } else late = v },
+                        { v -> if (winner == null && !over) { winner = Result.Won(v, c); winnerIndex = i; afterWin?.invoke() } else late = v },
                         { e -> if (!over) { ends += c to e; nextStartAt = System.nanoTime() } },
                     )
                 }

@@ -87,11 +87,15 @@ class RemoteConnectorTest {
         val release = CountDownLatch(1)
         val discarded = Collections.synchronizedList(mutableListOf<String>())
         val done = CountDownLatch(1)
-        val r = connector(listOf(a, b), { cand, _ -> if (cand == a) { release.await(); "a" } else "b" }, { discarded += it; done.countDown() }, staggerMs = 20).run()
-        assertEquals("b", (r as RemoteConnector.Result.Won).value)
-        release.countDown()
-        assertTrue(done.await(5, TimeUnit.SECONDS))
-        assertEquals(listOf("a"), discarded.toList())
+        try {
+            val r = connector(listOf(a, b), { cand, _ -> if (cand == a) { release.await(); "a" } else "b" }, { discarded += it; done.countDown() }, staggerMs = 20).run()
+            assertEquals("b", (r as RemoteConnector.Result.Won).value)
+            release.countDown()
+            assertTrue(done.await(5, TimeUnit.SECONDS))
+            assertEquals(listOf("a"), discarded.toList())
+        } finally {
+            release.countDown()
+        }
     }
 
     @Test fun cancelEndsTheDial() {
@@ -148,12 +152,16 @@ class RemoteConnectorTest {
         try {
             val release = CountDownLatch(1)
             val called = CountDownLatch(1)
-            val r = connector(listOf(a, b), { cand, _ -> if (cand == a) { release.await(); "a" } else "b" }, { called.countDown(); throw IllegalStateException("boom") }, staggerMs = 20).run()
-            assertTrue(r is RemoteConnector.Result.Won)
-            release.countDown()
-            assertTrue(called.await(5, TimeUnit.SECONDS))
-            joinRemoteThreads()
-            assertTrue("uncaught: $seen", seen.isEmpty())
+            try {
+                val r = connector(listOf(a, b), { cand, _ -> if (cand == a) { release.await(); "a" } else "b" }, { called.countDown(); throw IllegalStateException("boom") }, staggerMs = 20).run()
+                assertTrue(r is RemoteConnector.Result.Won)
+                release.countDown()
+                assertTrue(called.await(5, TimeUnit.SECONDS))
+                joinRemoteThreads()
+                assertTrue("uncaught: $seen", seen.isEmpty())
+            } finally {
+                release.countDown()
+            }
         } finally {
             Thread.setDefaultUncaughtExceptionHandler(old)
         }
@@ -170,6 +178,15 @@ class RemoteConnectorTest {
         val r = c.run()
         assertTrue(r is RemoteConnector.Result.Failed)
         joinRemoteThreads()
+        assertEquals(listOf("a"), discarded.toList())
+    }
+
+    @Test fun aCancelRightAfterTheWinWinsNothing() {
+        val discarded = Collections.synchronizedList(mutableListOf<String>())
+        val c = connector(listOf(a), { _, _ -> "a" }, { discarded += it })
+        c.afterWin = { c.cancel() } // under the lock, which is reentrant
+        val r = c.run()
+        assertTrue(r is RemoteConnector.Result.Failed)
         assertEquals(listOf("a"), discarded.toList())
     }
 
@@ -197,11 +214,15 @@ class RemoteConnectorTest {
         val release = CountDownLatch(1)
         val done = CountDownLatch(1)
         val discarded = Collections.synchronizedList(mutableListOf<String>())
-        val r = connector(listOf(a, b), { cand, _ -> if (cand == a) { release.await(); "a" } else "b" }, { discarded += it; done.countDown() }, staggerMs = 20, peerKey = { if (it == "a") other else pin }).run()
-        assertEquals(b, (r as RemoteConnector.Result.Won).candidate)
-        release.countDown()
-        assertTrue(done.await(5, TimeUnit.SECONDS))
-        joinRemoteThreads()
-        assertEquals(listOf("a"), discarded.toList())
+        try {
+            val r = connector(listOf(a, b), { cand, _ -> if (cand == a) { release.await(); "a" } else "b" }, { discarded += it; done.countDown() }, staggerMs = 20, peerKey = { if (it == "a") other else pin }).run()
+            assertEquals(b, (r as RemoteConnector.Result.Won).candidate)
+            release.countDown()
+            assertTrue(done.await(5, TimeUnit.SECONDS))
+            joinRemoteThreads()
+            assertEquals(listOf("a"), discarded.toList())
+        } finally {
+            release.countDown()
+        }
     }
 }
