@@ -121,9 +121,9 @@ class MacInfoAcceptanceTest {
 
     @Test fun keepableAsSwift() {
         for (host in listOf("fe8-mac.tail1.ts.net", "fe9-mac.local", "fearless.example.net", "february.example.net", "169.254.example.net", "127.example.net",
-            "fe7f::1", "fec0::1", "100.64.0.9", "2001:db8::1")) assertTrue(host, SavedAddresses.keepable(host, allowLoopback = false))
+            "fe7f::1", "fec0::1", "fe8::1", "fe9::1", "0fe8::1", "8.8.8.8", "100.64.0.9", "2001:db8::1")) assertTrue(host, SavedAddresses.keepable(host, allowLoopback = false))
         for (host in listOf("FE80::1", "fe90::1", "fea0::1", "febf::1", "::ffff:169.254.3.4", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1", "localhost.",
-            "localhost", "fe80::1%en0", "not an address", "100.64.0.9:7455")) assertFalse(host, SavedAddresses.keepable(host, allowLoopback = false))
+            "localhost", "foo.localhost", "0.0.0.0", "0.1.2.3", "255.255.255.255", "224.0.0.1", "239.1.2.3", "::", "ff02::1", "ff00::", "fe80::1%en0", "not an address", "100.64.0.9:7455")) assertFalse(host, SavedAddresses.keepable(host, allowLoopback = false))
         assertTrue(SavedAddresses.keepable("::ffff:127.0.0.1", allowLoopback = true))
         assertTrue(SavedAddresses.keepable("0:0:0:0:0:0:0:1", allowLoopback = true))
     }
@@ -134,5 +134,29 @@ class MacInfoAcceptanceTest {
         java.io.File(dir, "saved-macs.json").writeText(old)
         assertEquals(null, app.sill.protocol.saved.SavedMacsFile(dir).load().macs.single().form)
         dir.deleteRecursively()
+    }
+
+    @Test fun portsAndFreeTextAreBounded() {
+        val addrs = listOf(MacAddress("100.64.0.5", 0, "vpn", "x"), MacAddress("100.64.0.6", 70000, "vpn", "x"), MacAddress("100.64.0.7", 7455, "vpn", "T\u0000" + "a".repeat(500)))
+        val v = judge(signed = m.sign(info(addresses = addrs, form = "toaster"))) as Verdict.Accepted
+        assertEquals(listOf("100.64.0.7"), v.addresses.map { it.host })
+        val next = saved.applying(v)
+        assertEquals("desktop", next.form)
+        assertTrue(next.addresses.single().via.length < 100)
+        assertFalse(next.addresses.single().via.contains('\u0000'))
+        assertEquals("pro", saved.applying(judge(signed = m.sign(info(form = "pro"))) as Verdict.Accepted).form)
+    }
+
+    @Test fun aNonFiniteIssuedAtIsRefused() {
+        val json = """{"v":1,"macID":"${m.macID}","name":"Studio","issuedAt":1e999,"remoteAccess":true,"remotePort":7455,"internet":false,"addresses":[]}""".toByteArray()
+        val sig = Signature.getInstance("SHA256withECDSA").run { initSign(m.pair.private); update(json); sign() }
+        val b = Base64.getEncoder()
+        assertTrue(judge(signed = SignedMacInfo(b.encodeToString(json), b.encodeToString(m.point), b.encodeToString(sig))) is Verdict.Refused)
+    }
+
+    @Test fun aRecordWithNoIssuedAtTakesOnlyAPositiveOne() {
+        val fresh = saved.copy(issuedAt = null)
+        assertEquals(Verdict.Refused(Why.NOT_NEWER), judge(signed = m.sign(info(issuedAt = 0.0)), mac = fresh))
+        assertTrue(judge(signed = m.sign(info(issuedAt = 0.5)), mac = fresh) is Verdict.Accepted)
     }
 }

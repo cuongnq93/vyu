@@ -121,6 +121,8 @@ fun splitHostPort(text: String): Pair<String, Int>? {
     return port.toInt().takeIf { it in 1..65535 }?.let { host to it }
 }
 
+private val FORMS = setOf("laptop", "mini", "imac", "studio", "pro", "desktop")
+
 /** A verified kind 18 laid over this record (MacInfoAcceptance.Verdict.Accepted; SavedMacs.refreshed in Swift). */
 fun SavedMac.applying(accepted: MacInfoAcceptance.Verdict.Accepted): SavedMac {
     val info = accepted.info
@@ -130,8 +132,8 @@ fun SavedMac.applying(accepted: MacInfoAcceptance.Verdict.Accepted): SavedMac {
         remotePort = info.remotePort.takeIf { it in 1..65535 } ?: remotePort,
         // The Mac sends none while Remote Access is off (and none before its first look at its networks):
         // a device that took that at home would have nothing to dial once away.
-        addresses = if (info.remoteAccess && accepted.addresses.isNotEmpty()) accepted.addresses else addresses,
-        form = info.form ?: form,
+        addresses = if (info.remoteAccess && accepted.addresses.isNotEmpty()) accepted.addresses.map { it.copy(kind = SafeText.label(it.kind), via = SafeText.label(it.via)) } else addresses,
+        form = info.form?.let { if (it in FORMS) it else "desktop" } ?: form,
         issuedAt = info.issuedAt,
     )
 }
@@ -150,15 +152,20 @@ object SavedAddresses {
         val parsed = (AddressParser.parse(host) as? Outcome.Ok)?.value ?: return false
         if (parsed.port != null) return false
         val h = parsed.host.lowercase()
+        if (parsed.kind == ParsedAddress.Kind.NAME && (h.endsWith(".localhost") || h.endsWith(".localhost."))) return allowLoopback
         return when (parsed.kind) {
             ParsedAddress.Kind.IPV4 -> when {
                 h.startsWith("169.254.") -> false
                 h.startsWith("127.") -> allowLoopback
+                h.startsWith("0.") || h == "255.255.255.255" -> false
+                (h.substringBefore('.').toIntOrNull() ?: 0) in 224..239 -> false
                 else -> true
             }
             ParsedAddress.Kind.IPV6 -> when {
                 isLinkLocal6(h) -> false
                 h == "::1" -> allowLoopback
+                h == "::" -> false
+                h.startsWith("ff") && h.substringBefore(':').length == 4 -> false
                 else -> true
             }
             ParsedAddress.Kind.NAME -> if (h == "localhost" || h == "localhost.") allowLoopback else true
@@ -172,5 +179,5 @@ object SavedAddresses {
     }
 
     fun filtered(addresses: List<MacAddress>, allowLoopback: Boolean): List<MacAddress> =
-        addresses.filter { keepable(it.host, allowLoopback) }.take(MAX)
+        addresses.filter { (it.port == null || it.port in 1..65535) && keepable(it.host, allowLoopback) }.take(MAX)
 }
