@@ -8,6 +8,20 @@ package app.sill.protocol.policy
 object ReconnectPolicy {
     const val MAX_DIALS = 12
 
+    /** A reconnect waits this long after the Mac's row left the network before it dials from afar. */
+    const val REMOTE_AFTER_LAN_MS = 10_000L
+
+    /**
+     * When the reconnect may dial [macID] from afar (Android spec §12): never while this network lists
+     * it (it reconnects at home at once); [REMOTE_AFTER_LAN_MS] after its row went; at once when no row
+     * of it went since the browser started (a session that was away all along).
+     */
+    fun remoteDialAt(sightings: LanSightings, macID: String, nowMs: Long): Long? {
+        if (sightings.isListed(macID)) return null
+        val gone = sightings.goneAt(macID) ?: return nowMs
+        return maxOf(nowMs, gone + REMOTE_AFTER_LAN_MS)
+    }
+
     enum class Line { RECONNECTING, QUIET, STOPPED }
 
     /** How long after the last dial started the next one starts, [dials] dials made; null after the last. */
@@ -60,4 +74,24 @@ class RefusalSuspicion {
     companion object {
         const val THRESHOLD = 2
     }
+}
+
+/**
+ * When each saved Mac's row left the network (iOS's sightings by Mac ID): the moment it went, kept while it
+ * stays gone, forgotten once it is listed again. A restarted browser's first (empty) list makes every Mac
+ * listed before "gone" then, so a remote dial waits for the network to show it again first. Main thread.
+ */
+class LanSightings {
+    private var listed: Set<String> = emptySet()
+    private val gone = HashMap<String, Long>()
+
+    fun update(listedMacIDs: Set<String>, nowMs: Long) {
+        for (id in listed - listedMacIDs) gone.putIfAbsent(id, nowMs)
+        for (id in listedMacIDs) gone.remove(id)
+        listed = listedMacIDs
+    }
+
+    fun isListed(macID: String): Boolean = macID in listed
+
+    fun goneAt(macID: String): Long? = gone[macID]
 }

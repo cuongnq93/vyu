@@ -261,12 +261,12 @@ class StreamClient(
 
     /**
      * A row (spec §6–§7, §12): a network row's paired Mac's session, an ask, an open door's session,
-     * or why not; a saved row ("saved:‹macID›") dials each address its Mac was reached at in turn.
+     * or why not; a saved row ("remote:‹macID›") dials each address its Mac was reached at in turn.
      */
     fun tapRow(key: String) {
         _state.update { it.copy(statusAction = null) }
-        if (key.startsWith(SAVED_ROW)) {
-            val mac = saved.byMacID(key.removePrefix(SAVED_ROW))
+        if (key.startsWith(REMOTE_ROW)) {
+            val mac = saved.byMacID(key.removePrefix(REMOTE_ROW))
             val to = mac?.let(ConnectRows::dialList).orEmpty()
             if (mac != null && to.isNotEmpty()) {
                 // One that may no longer know this device asks where it was last reached, as before.
@@ -911,7 +911,7 @@ class StreamClient(
         t.mac?.let { mac -> if (outcome.revoke) save(saved.updated(mac.macID) { it.copy(revoked = true) }) }
         val words = outcome.message ?: goodbyeWords(outcome, _state.value.stream?.macName ?: t.name)
         // Removed, or asked to pair: "Pair" taps the Mac's row again, which asks.
-        val action = RowStatuses.actionAfter(outcome.words, t.rowName ?: t.mac?.let { SAVED_ROW + it.macID })
+        val action = RowStatuses.actionAfter(outcome.words, t.rowName ?: t.mac?.let { REMOTE_ROW + it.macID })
         if (outcome.reconnect) {
             // A goodbye before the first window list on a reconnect's dial (busy, a notice that asks to come back)
             // continues the reconnect's schedule; starting it over would dial again at once, every time.
@@ -1057,8 +1057,8 @@ class StreamClient(
             }
             RowUi(key = row.found.serviceName, name = row.found.serviceName, word = res.getString(word), status = RowStatuses.of(row.label))
         }
-        is ConnectRows.Row.Saved ->
-            RowUi(key = SAVED_ROW + row.mac.macID, name = row.mac.name, word = res.getString(R.string.row_saved), status = RowStatus.SAVED, kind = RowUi.Kind.SAVED)
+        is ConnectRows.Row.Remote ->
+            RowUi(key = REMOTE_ROW + row.mac.macID, name = row.mac.name, word = res.getString(R.string.row_remote), status = RowStatus.REMOTE, kind = RowUi.Kind.REMOTE)
     }
 
     /** The rows changed: a reconnect whose Mac is listed again dials now; Sill check taps its row. */
@@ -1097,7 +1097,7 @@ class StreamClient(
         browsingSince = if (wanted) SystemClock.elapsedRealtime() else null
         if (wanted) {
             savedRowsJob = scope.launch {
-                delay(ConnectRows.SAVED_AFTER_MS)
+                delay(ConnectRows.REMOTE_AFTER_MS)
                 refreshRows()
             }
         }
@@ -1138,6 +1138,6 @@ class StreamClient(
         const val WALK_HANDSHAKE_MS = 5_000
 
         /** A saved row's key: this, then the Mac's ID. */
-        private const val SAVED_ROW = "saved:"
+        private const val REMOTE_ROW = "remote:"
     }
 }

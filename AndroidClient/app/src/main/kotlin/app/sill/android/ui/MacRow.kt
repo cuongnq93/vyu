@@ -65,17 +65,17 @@ private fun StatusChip(status: RowStatus, word: String) {
         RowStatus.NOT_PAIRED -> R.drawable.ms_link_off
         RowStatus.OPEN -> R.drawable.ms_public
         RowStatus.NEEDS_UPDATE -> R.drawable.ms_system_update
-        RowStatus.SAVED -> R.drawable.ms_vpn_lock
+        RowStatus.REMOTE -> R.drawable.ms_vpn_lock
     }
     val fill = when (status) {
         RowStatus.PAIRED, RowStatus.OPEN -> colors.secondaryContainer
         RowStatus.NEEDS_UPDATE -> colors.tertiaryContainer
-        RowStatus.NOT_PAIRED, RowStatus.SAVED -> Color.Transparent
+        RowStatus.NOT_PAIRED, RowStatus.REMOTE -> Color.Transparent
     }
     val ink = when (status) {
         RowStatus.PAIRED, RowStatus.OPEN -> colors.onSecondaryContainer
         RowStatus.NEEDS_UPDATE -> colors.onTertiaryContainer
-        RowStatus.NOT_PAIRED, RowStatus.SAVED -> colors.onSurfaceVariant
+        RowStatus.NOT_PAIRED, RowStatus.REMOTE -> colors.onSurfaceVariant
     }
     val shape = MaterialTheme.shapes.small
     val outlined = fill == Color.Transparent

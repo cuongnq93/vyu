@@ -249,7 +249,7 @@ private fun MacRowSection() {
         RowUi("b", "Mac mini", stringResource(R.string.row_not_paired), RowStatus.NOT_PAIRED),
         RowUi("c", "Guest MacBook Pro with a long name that wraps onto two lines", stringResource(R.string.row_open), RowStatus.OPEN),
         RowUi("d", "Old iMac", stringResource(R.string.row_needs_update), RowStatus.NEEDS_UPDATE),
-        RowUi("e", "Office Mac", stringResource(R.string.row_saved), RowStatus.SAVED, RowUi.Kind.SAVED),
+        RowUi("e", "Office Mac", stringResource(R.string.row_remote), RowStatus.REMOTE, RowUi.Kind.REMOTE),
     )
     Column(Modifier.fillMaxWidth().background(colors.surfaceContainerLow, MaterialTheme.shapes.medium)) {
         for ((i, row) in rows.withIndex()) {

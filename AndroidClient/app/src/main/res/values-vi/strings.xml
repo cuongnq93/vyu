@@ -70,7 +70,7 @@
     <string name="row_not_paired">Chưa ghép đôi</string>
     <string name="row_open">Không cần ghép đôi</string>
     <string name="row_needs_update">Cập nhật Sill trên Mac</string>
-    <string name="row_saved">Đã lưu</string>
+    <string name="row_remote">Từ xa</string>
     <string name="rows_empty_title">Chưa tìm thấy máy Mac nào</string>
     <string name="rows_empty_body">Cài Sill trên Mac rồi mở ứng dụng. Thiết bị này sẽ tìm thấy Mac khi hai máy dùng chung một mạng.</string>
     <string name="get_sill">Tải Sill cho Mac</string>

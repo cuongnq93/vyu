@@ -33,31 +33,31 @@ class ConnectRowsTest {
         )
     }
 
-    @Test fun aSavedMacTheNetworkDoesNotListIsASavedRowAfterThreeSeconds() {
+    @Test fun aSavedMacTheNetworkDoesNotListIsARemoteRowAfterThreeSeconds() {
         val saved = SavedMacs(listOf(studio))
         assertEquals(emptyList<ConnectRows.Row>(), ConnectRows.rows(emptyList(), saved, browsingForMs = 0))
         assertEquals(emptyList<ConnectRows.Row>(), ConnectRows.rows(emptyList(), saved, browsingForMs = 2_999))
-        assertEquals(listOf(ConnectRows.Row.Saved(studio)), ConnectRows.rows(emptyList(), saved, browsingForMs = 3_000))
+        assertEquals(listOf(ConnectRows.Row.Remote(studio)), ConnectRows.rows(emptyList(), saved, browsingForMs = 3_000))
     }
 
     @Test fun onlyTheMacsOwnTagHidesItsSavedRow() {
         // Its name, or another Mac's tag, proves nothing: the saved row stays.
         val found = listOf(FoundRow("Mac S", mapOf("p" to "1")), FoundRow("Other", mapOf("p" to "1", "r" to tagOf(air))))
         assertEquals(
-            listOf(ConnectRows.Row.Lan(found[0], RowLabel.NotPaired(null)), ConnectRows.Row.Lan(found[1], RowLabel.NotPaired(null)), ConnectRows.Row.Saved(studio)),
+            listOf(ConnectRows.Row.Lan(found[0], RowLabel.NotPaired(null)), ConnectRows.Row.Lan(found[1], RowLabel.NotPaired(null)), ConnectRows.Row.Remote(studio)),
             ConnectRows.rows(found, SavedMacs(listOf(studio)), browsingForMs = 3_000),
         )
     }
 
-    @Test fun aMacNeverReachedOrThatRemovedThisDeviceHasNoSavedRow() {
-        val saved = SavedMacs(listOf(studio.copy(lastWorked = null), air.copy(revoked = true)))
+    @Test fun aMacWithNothingToDialOrThatRemovedThisDeviceHasNoRemoteRow() {
+        val saved = SavedMacs(listOf(studio.copy(lastWorked = null, worked = emptyList(), addresses = emptyList()), air.copy(revoked = true)))
         assertEquals(emptyList<ConnectRows.Row>(), ConnectRows.rows(emptyList(), saved, browsingForMs = 3_000))
     }
 
     @Test fun savedRowsAreTheMostRecentlyConnectedFirst() =
         // studio: paired at 10, never connected since; air: connected at 30; mini: paired at 40.
         assertEquals(
-            listOf(ConnectRows.Row.Saved(mini), ConnectRows.Row.Saved(air), ConnectRows.Row.Saved(studio)),
+            listOf(ConnectRows.Row.Remote(mini), ConnectRows.Row.Remote(air), ConnectRows.Row.Remote(studio)),
             ConnectRows.rows(emptyList(), SavedMacs(listOf(studio, air, mini)), browsingForMs = 3_000),
         )
 

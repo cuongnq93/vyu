@@ -62,5 +62,5 @@ data class SettingsUi(
 
 /** [kind]: a row of the Macs on this network, or a saved Mac this network does not list. */
 data class RowUi(val key: String, val name: String, val word: String, val status: RowStatus, val kind: Kind = Kind.LAN) {
-    enum class Kind { LAN, SAVED }
+    enum class Kind { LAN, REMOTE }
 }
