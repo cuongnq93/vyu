@@ -50,6 +50,8 @@ import app.sill.protocol.policy.RowStatuses
 import app.sill.protocol.policy.StatusAction
 import app.sill.protocol.policy.ReconnectPolicy
 import app.sill.protocol.policy.RefusalSuspicion
+import app.sill.protocol.policy.RowKey
+import app.sill.protocol.policy.RowKeys
 import app.sill.protocol.policy.RowLabel
 import app.sill.protocol.policy.RowPolicy
 import app.sill.protocol.saved.PinSet
@@ -265,8 +267,9 @@ class StreamClient(
      */
     fun tapRow(key: String) {
         _state.update { it.copy(statusAction = null) }
-        if (key.startsWith(REMOTE_ROW)) {
-            val mac = saved.byMacID(key.removePrefix(REMOTE_ROW))
+        val parsed = RowKeys.parse(key) ?: return
+        if (parsed is RowKey.Remote) {
+            val mac = saved.byMacID(parsed.macID)
             val to = mac?.let(ConnectRows::dialList).orEmpty()
             if (mac != null && to.isNotEmpty()) {
                 // One that may no longer know this device asks where it was last reached, as before.
@@ -280,7 +283,8 @@ class StreamClient(
                 return open(savedTarget(mac, to))
             }
         }
-        val f = found.firstOrNull { it.name == key } ?: return
+        val name = (parsed as? RowKey.Lan)?.serviceName ?: return
+        val f = found.firstOrNull { it.name == name } ?: return
         stopReconnect()
         cancelPairing(quietly = true)
         val address = dialAddress(f)
@@ -911,7 +915,7 @@ class StreamClient(
         t.mac?.let { mac -> if (outcome.revoke) save(saved.updated(mac.macID) { it.copy(revoked = true) }) }
         val words = outcome.message ?: goodbyeWords(outcome, _state.value.stream?.macName ?: t.name)
         // Removed, or asked to pair: "Pair" taps the Mac's row again, which asks.
-        val action = RowStatuses.actionAfter(outcome.words, t.rowName ?: t.mac?.let { REMOTE_ROW + it.macID })
+        val action = RowStatuses.actionAfter(outcome.words, t.rowName?.let(RowKeys::lan) ?: t.mac?.let { RowKeys.remote(it.macID) })
         if (outcome.reconnect) {
             // A goodbye before the first window list on a reconnect's dial (busy, a notice that asks to come back)
             // continues the reconnect's schedule; starting it over would dial again at once, every time.
@@ -1055,10 +1059,10 @@ class StreamClient(
                 RowLabel.NeedsUpdate -> R.string.row_needs_update
                 is RowLabel.Guest -> R.string.row_guest
             }
-            RowUi(key = row.found.serviceName, name = row.found.serviceName, word = res.getString(word), status = RowStatuses.of(row.label))
+            RowUi(key = RowKeys.lan(row.found.serviceName), name = row.found.serviceName, word = res.getString(word), status = RowStatuses.of(row.label))
         }
         is ConnectRows.Row.Remote ->
-            RowUi(key = REMOTE_ROW + row.mac.macID, name = row.mac.name, word = res.getString(R.string.row_remote), status = RowStatus.REMOTE, kind = RowUi.Kind.REMOTE)
+            RowUi(key = RowKeys.remote(row.mac.macID), name = row.mac.name, word = res.getString(R.string.row_remote), status = RowStatus.REMOTE, kind = RowUi.Kind.REMOTE)
     }
 
     /** The rows changed: a reconnect whose Mac is listed again dials now; Sill check taps its row. */
@@ -1077,7 +1081,7 @@ class StreamClient(
         val prefix = tapRowHook ?: return
         val row = found.firstOrNull { it.name.startsWith(prefix) } ?: return
         tapRowHook = null
-        tapRow(row.name)
+        tapRow(RowKeys.lan(row.name))
     }
 
     private fun dialAddress(f: NsdBrowser.Found): InetSocketAddress =
@@ -1138,6 +1142,5 @@ class StreamClient(
         const val WALK_HANDSHAKE_MS = 5_000
 
         /** A saved row's key: this, then the Mac's ID. */
-        private const val REMOTE_ROW = "remote:"
     }
 }

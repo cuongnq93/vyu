@@ -9,7 +9,9 @@ import app.sill.protocol.saved.hostPort
 
 /** What the Add a Mac sheet's button does with what was typed (spec Q6). */
 sealed interface AddMacPlan {
-    /** A pasted sill://pair link: pair through the link's addresses, pinned to its key, whatever the tabs hold. */
+    /**
+     * A pasted sill://pair link: acted on only after the person confirms it (never dialed by itself); then pair through the link's addresses, pinned to its key, whatever the tabs hold.
+     */
     data class Link(val link: PairLink) : AddMacPlan
 
     /** An address and nothing else: a session that takes any trusted saved Mac's key (PinSet), else the ask. */
@@ -40,11 +42,11 @@ object AddMacPlans {
         passwordTyped: Boolean,
         code: String,
         saved: SavedMacs,
-        suspected: Set<String> = emptySet(),
-        guest: GuestMac? = null,
+        suspected: Set<String>,
+        guest: GuestMac?,
     ): AddMacPlan {
         val text = address.trim()
-        if (text.lowercase().startsWith("sill:")) {
+        if (text.startsWith("sill://", ignoreCase = true)) {
             return when (val l = PairLink.parse(text)) {
                 is Outcome.Ok -> AddMacPlan.Link(l.value)
                 is Outcome.Err -> AddMacPlan.Invalid(AddMacPlan.Why.LINK)

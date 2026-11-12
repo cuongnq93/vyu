@@ -15,6 +15,10 @@ object ReconnectPolicy {
      * When the reconnect may dial [macID] from afar (Android spec §12): never while this network lists
      * it (it reconnects at home at once); [REMOTE_AFTER_LAN_MS] after its row went; at once when no row
      * of it went since the browser started (a session that was away all along).
+     *
+     * Callers filter out guests and revoked Macs first (neither is ever dialed from afar). Task 13 adds
+     * Swift's loss wait, `max(lostAt + 3 s, leftAt + 10 s)`, the exception for a path change and the 120 s
+     * redial window (iOSClient/DiscoveryPolicy.swift `remoteDialDue`).
      */
     fun remoteDialAt(sightings: LanSightings, macID: String, nowMs: Long): Long? {
         if (sightings.isListed(macID)) return null
@@ -80,6 +84,9 @@ class RefusalSuspicion {
  * When each saved Mac's row left the network (iOS's sightings by Mac ID): the moment it went, kept while it
  * stays gone, forgotten once it is listed again. A restarted browser's first (empty) list makes every Mac
  * listed before "gone" then, so a remote dial waits for the network to show it again first. Main thread.
+ *
+ * NSD reports nothing while the browser is stopped (Android stops it while streaming), so Task 13 calls
+ * [browserStopped] whenever the browser stops or is made again.
  */
 class LanSightings {
     private var listed: Set<String> = emptySet()
@@ -90,6 +97,9 @@ class LanSightings {
         for (id in listedMacIDs) gone.remove(id)
         listed = listedMacIDs
     }
+
+    /** The browser stopped: every Mac listed is gone as of [nowMs] (nothing will say so later). */
+    fun browserStopped(nowMs: Long) = update(emptySet(), nowMs)
 
     fun isListed(macID: String): Boolean = macID in listed
 

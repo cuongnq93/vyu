@@ -48,5 +48,11 @@ object ConnectRows {
      * split back into its host and port ([splitHostPort]), in order, each once; one that does not read
      * is skipped. StreamClient tries them in turn, pinned to the Mac's key.
      */
-    fun dialList(mac: SavedMac): List<Pair<String, Int>> = mac.reached.mapNotNull(::splitHostPort).distinct()
+    fun dialList(mac: SavedMac): List<Pair<String, Int>> {
+        val reached = mac.reached.mapNotNull(::splitHostPort)
+        // Kind 18's addresses follow, so a Mac never reached but with addresses still has a dial (Task 13 orders both by RemoteDialPolicy).
+        val advertised = mac.addresses.map { it.host to (it.port ?: mac.remotePort ?: RemoteDialPolicy.DEFAULT_PORT) }
+        val seen = HashSet<String>()
+        return (reached + advertised).filter { seen.add(it.first.lowercase() + ":" + it.second) }
+    }
 }

@@ -13,6 +13,8 @@ import app.sill.protocol.policy.GuestMac
 import app.sill.protocol.policy.LanSightings
 import app.sill.protocol.policy.PairingTab
 import app.sill.protocol.policy.PasswordPin
+import app.sill.protocol.policy.RowKey
+import app.sill.protocol.policy.RowKeys
 import app.sill.protocol.policy.ReconnectPolicy
 import app.sill.protocol.policy.RowLabel
 import app.sill.protocol.saved.SavedMac
@@ -87,6 +89,65 @@ class RemoteRowsTest {
     private fun decide(address: String, tab: PairingTab, pw: Boolean, code: String, saved: SavedMacs = savedAt,
                        suspected: Set<String> = emptySet(), guest: GuestMac? = null) =
         AddMacPlans.decide(address, tab, pw, code, saved, suspected, guest)
+
+    @Test fun anUpperCaseLinkIsALinkAndSillColonIsNotOne() {
+        val fp = ByteArray(32) { 7 }
+        val text = "SILL://pair?v=1&m=${app.sill.protocol.pairing.MacId.make(fp)}&k=${Base64Url.encode(fp)}&s=${Base64Url.encode(ByteArray(16))}&n=Studio&p=7455&a=100.64.0.1"
+        assertTrue(decide(text, PairingTab.PASSWORD, true, "") is AddMacPlan.Link)
+        // "sill:7455" is no link (it is read as an address, which the parser refuses): never Why.LINK.
+        assertEquals(AddMacPlan.Invalid(AddMacPlan.Why.ADDRESS), decide("sill:7455", PairingTab.PASSWORD, true, ""))
+        assertEquals(AddMacPlan.Connect("sill.local", 7455), decide("sill.local:7455", PairingTab.PASSWORD, false, ""))
+    }
+
+    @Test fun aCodeOnThePasswordTabWithNoPasswordIsAConnect() =
+        assertEquals(AddMacPlan.Connect("203.0.113.9", 7455), decide("203.0.113.9", PairingTab.PASSWORD, false, "123456789012"))
+
+    @Test fun goesComesBackGoesAgain() {
+        val s = LanSightings()
+        s.update(setOf("A"), 0)
+        s.update(emptySet(), 1_000)
+        s.update(setOf("A"), 2_000)
+        assertNull(s.goneAt("A"))
+        s.update(emptySet(), 3_000)
+        assertEquals(3_000L, s.goneAt("A"))
+        assertEquals(13_000L, ReconnectPolicy.remoteDialAt(s, "A", 4_000))
+    }
+
+    @Test fun aStoppedBrowserMakesEveryListedMacGoneThen() {
+        val s = LanSightings()
+        s.update(setOf("A", "B"), 0)
+        s.browserStopped(5_000)
+        assertFalse(s.isListed("A"))
+        assertEquals(5_000L, s.goneAt("A"))
+        assertEquals(5_000L, s.goneAt("B"))
+        assertEquals(15_000L, ReconnectPolicy.remoteDialAt(s, "A", 6_000))
+        // A restarted browser lists it again.
+        s.update(setOf("A"), 7_000)
+        assertTrue(s.isListed("A"))
+        assertNull(s.goneAt("A"))
+        assertEquals(5_000L, s.goneAt("B"))
+    }
+
+    @Test fun aRemoteRowWithOnlyKind18AddressesHasADial() {
+        val onlyAddresses = macA.copy(worked = emptyList(), lastWorked = null)
+        assertTrue(ConnectRows.rows(emptyList(), SavedMacs(listOf(onlyAddresses)), 3_000).single() is ConnectRows.Row.Remote)
+        assertEquals(listOf("100.64.0.1" to 7455), ConnectRows.dialList(onlyAddresses))
+        assertEquals(listOf("100.64.0.1" to 7460), ConnectRows.dialList(onlyAddresses.copy(remotePort = 7460)))
+        // Reached first, then the addresses it did not already give.
+        assertEquals(listOf("10.0.0.9" to 7455, "100.64.0.1" to 7455), ConnectRows.dialList(macA.copy(worked = listOf("10.0.0.9:7455"))))
+        assertEquals(listOf("100.64.0.1" to 7455), ConnectRows.dialList(macA.copy(worked = listOf("100.64.0.1:7455"))))
+        // Every row has a dial.
+        for (r in ConnectRows.rows(emptyList(), saved, 3_000).filterIsInstance<ConnectRows.Row.Remote>()) assertTrue(ConnectRows.dialList(r.mac).isNotEmpty())
+    }
+
+    @Test fun rowKeysTellAServiceNamedLikeARemoteRowFromTheRow() {
+        assertEquals(RowKey.Remote("A"), RowKeys.parse(RowKeys.remote("A")))
+        assertEquals(RowKey.Lan("remote:A"), RowKeys.parse(RowKeys.lan("remote:A")))
+        assertEquals(RowKey.Lan("Studio"), RowKeys.parse(RowKeys.lan("Studio")))
+        assertNull(RowKeys.parse("Studio"))
+        assertEquals("lan:Studio", RowKeys.lan("Studio"))
+        assertEquals("remote:A", RowKeys.remote("A"))
+    }
 
     @Test fun addAMacPlans() {
         assertEquals(AddMacPlan.Connect("100.64.0.1", 7455), decide("100.64.0.1", PairingTab.PASSWORD, false, ""))
