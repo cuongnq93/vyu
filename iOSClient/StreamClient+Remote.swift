@@ -839,8 +839,8 @@ extension StreamClient {
 
     /// Whether the automatic reconnect `r` may take the network or Direct row `m`: by its tag, else by name,
     /// never a row whose tag names another Mac (DiscoveryPolicy.reconnectMatches, rowMac). A guest's Mac
-    /// (`guestMac`, spec §6.5) is in no saved list, so its rows name no saved Mac: they name it by its own
-    /// tag (`guestRows`), and its reconnect dials them pinned to its key (`savedMac(_:)`).
+    /// (`guestMac`, spec §6.5) is in no saved list, so its rows name no saved Mac: they name it by the Bonjour
+    /// name it paired on (`guestRows`), and its reconnect dials them pinned to its key (`savedMac(_:)`).
     func reconnectMatches(_ m: FoundMac, _ r: Reconnect) -> Bool {
         let guestRow = r.macID != nil && r.macID == guestMac?.macID && guestRows.contains(m.id)
         return DiscoveryPolicy.reconnectMatches(savedID: r.macID, bonjourName: r.bonjourName,

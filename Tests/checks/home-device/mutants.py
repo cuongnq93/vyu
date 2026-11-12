@@ -247,5 +247,13 @@ M = [
     ("rowRecords: a record kept across domains (by browser and name alone)", F,
      "            next[item.key] = item.record ?? previous[item.key]",
      "            next[item.key] = item.record ?? previous.first(where: { $0.key.browser == item.key.browser && $0.key.name == item.key.name })?.value"),
+    # The guest's rows by name (the security review of 2026-11-08, H3).
+    ("guestRow: a saved Mac's tagged row taken for the guest's", F, "        guard rowMacID == nil, savedByName == nil, let guestBonjourName else { return false }",
+     "        guard savedByName == nil, let guestBonjourName else { return false }"),
+    ("guestRow: a row a saved Mac takes by name taken for the guest's", F, "        guard rowMacID == nil, savedByName == nil, let guestBonjourName else { return false }",
+     "        guard rowMacID == nil, let guestBonjourName else { return false }"),
+    ("guestRow: any name", F, "        return rowName == guestBonjourName\n", "        return true\n"),
+    ("guestRow: names without case", F, "        return rowName == guestBonjourName\n", "        return rowName.lowercased() == guestBonjourName.lowercased()\n"),
+    ("guestRow: never (the rows found by nothing)", F, "        return rowName == guestBonjourName\n", "        return false\n"),
 ]
 sys.exit(0 if module.mutate("home-device", M, sys.argv[1]) else 1)

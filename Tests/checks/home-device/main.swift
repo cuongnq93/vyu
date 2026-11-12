@@ -881,5 +881,18 @@ check("…where one key for both browsers read it as M by its old tag: dialed pi
       && P.remoteRows(saved: [(macID: "M", name: noah)], listedIDs: ["M"], now: 10, searchingSince: 0, localNetworkDenied: false).isEmpty
       && P.afterPinRefused(macID: "M", tried: ["network:\(noah)"], rows: [("network:\(noah)", "M")], tagNamed: true, tapped: false) == .newKey)
 
+// MARK: The guest's rows by their Bonjour name (the security review of 2026-11-08, H3)
+// A guest got the Mac's own recognition key, which named the Mac's rows by their tag on every network, for good.
+// A guest's key is its own and random now, and its rows are the ones under the name it paired on.
+check("guest row: under the name it paired on, its tag naming no saved Mac",
+      P.guestRow(rowMacID: nil, savedByName: nil, rowName: "Studio", guestBonjourName: "Studio"))
+check("guest row: never another name, nor without one (a guest paired by address)",
+      !P.guestRow(rowMacID: nil, savedByName: nil, rowName: "Studio (2)", guestBonjourName: "Studio")
+      && !P.guestRow(rowMacID: nil, savedByName: nil, rowName: "Studio", guestBonjourName: nil))
+check("guest row: never a row a saved Mac's tag names, nor one a saved Mac takes by its name",
+      !P.guestRow(rowMacID: "M1", savedByName: nil, rowName: "Studio", guestBonjourName: "Studio")
+      && !P.guestRow(rowMacID: nil, savedByName: "M1", rowName: "Studio", guestBonjourName: "Studio"))
+check("guest row: names compared exactly, as Bonjour lists them", !P.guestRow(rowMacID: nil, savedByName: nil, rowName: "studio", guestBonjourName: "Studio"))
+
 print(fails == 0 ? "ALL PASS (\(passes))" : "\(fails) FAIL, \(passes) pass")
 if fails > 0 { exit(1) }

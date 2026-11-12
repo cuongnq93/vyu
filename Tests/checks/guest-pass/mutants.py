@@ -20,5 +20,14 @@ M = [
      'static let grace: Double = 120'),
     ('names without the model', GUEST, 'var displayName: String { model.map { "\\(name) (\\($0))" } ?? name }',
      'var displayName: String { name }'),
+    # A guest's own recognition key (the security review of 2026-11-08, H3).
+    ("a guest gets the Mac's recognition key (the bug before it)", GUEST, '        guard guest else { return macKey }\n', '        return macKey\n'),
+    ("a paired device gets a random key", GUEST, '        guard guest else { return macKey }\n', ''),
+    ("a guest's draw of any length taken", GUEST, 'guard let bytes = draw(), bytes.count == 32, bytes != macKey else { return nil }',
+     'guard let bytes = draw(), bytes != macKey else { return nil }'),
+    ("a draw equal to the Mac's key taken", GUEST, 'guard let bytes = draw(), bytes.count == 32, bytes != macKey else { return nil }',
+     'guard let bytes = draw(), bytes.count == 32 else { return nil }'),
+    ("a failed draw gives the Mac's key", GUEST, 'guard let bytes = draw(), bytes.count == 32, bytes != macKey else { return nil }',
+     'guard let bytes = draw(), bytes.count == 32, bytes != macKey else { return macKey }'),
 ]
 sys.exit(0 if module.mutate("guest-pass", M, sys.argv[1]) else 1)

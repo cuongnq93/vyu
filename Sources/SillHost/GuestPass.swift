@@ -20,6 +20,17 @@ struct GuestPass: Sendable {
     }
 
     static let grace: Double = 60
+
+    /// The recognition key a right password's answer carries (the security review of 2026-11-08, H3). A device
+    /// paired for good gets the Mac's own (`macKey`), which resolves the Mac's Bonjour tag `r` on any network,
+    /// for good. A guest, let in for one session, gets 32 random bytes of its own (`draw`, drawn at each
+    /// admission, kept nowhere), which resolve no tag: its device finds the Mac's rows by the Bonjour name it
+    /// paired on. Nil when the draw gave no 32 bytes: the guest is then not let in.
+    static func recognitionKey(guest: Bool, macKey: Data, draw: () -> Data?) -> Data? {
+        guard guest else { return macKey }
+        guard let bytes = draw(), bytes.count == 32, bytes != macKey else { return nil }
+        return bytes
+    }
     /// `grace`, or SILL_TEST_GUEST_GRACE on a test host.
     let graceLength: Double
     private(set) var guests: [Data: Guest] = [:]

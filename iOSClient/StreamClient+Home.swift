@@ -426,6 +426,13 @@ extension StreamClient {
             // paired, and a tap connects with any key, as a tap there always has.
             endAtHome(DiscoveryPolicy.HomeCopy.otherKey(mac: name, device: Self.deviceWord))
         case .wrongKey:
+            if let g = guestMac, s.macID == g.macID {
+                // A guest's row (found by its Bonjour name) answered with another key: the guest's reconnect ends
+                // there. Nothing is marked new-key or revoked: the guest's Mac was never saved (the security
+                // review of 2026-11-08, H3).
+                endAtHome(DiscoveryPolicy.HomeCopy.otherKey(mac: g.name, device: Self.deviceWord))
+                return true
+            }
             let tried = s.row.map { $0.tried + [$0.id] } ?? []
             guard let mac = saved, let pin = mac.fingerprintData else {
                 endAtHome(RemoteCopy.dialFailure(.wrongMac, mac: name, candidate: nil, vpnName: nil, device: Self.deviceWord))
@@ -753,7 +760,7 @@ extension StreamClient {
     }
 
     /// Which key a password typed for `mac`'s row may go to (PasswordCopy.passwordPin): the saved Mac the row
-    /// names, by its tag or its Bonjour name; else the guest's Mac when the row's tag names it (`guestRows`);
+    /// names, by its tag or its Bonjour name; else the guest's Mac when the row is its (`guestRows`, by name);
     /// else whether the row carries another tag under a saved Mac's name.
     func passwordPin(for mac: FoundMac) -> PasswordCopy.PasswordPin {
         let saved = mac.savedID.flatMap { id in savedMacs.first { $0.macID == id } }

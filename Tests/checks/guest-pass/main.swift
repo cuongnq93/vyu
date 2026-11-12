@@ -42,5 +42,19 @@ check("expire returns them oldest first", {
     return r.expire(now: 10).map(\.name) == ["A", "B"]
 }())
 
+// The security review of 2026-11-08, H3: a guest's answer carried the Mac's own recognition key, which resolves
+// the Mac's Bonjour tag on any network, for good. A guest gets 32 random bytes of its own.
+let macKey = Data(repeating: 7, count: 32)
+var draws = 0
+func drawn() -> Data? { draws += 1; return Data((0..<32).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ draws) }) }
+check("a device paired for good: the Mac's own key, nothing drawn", GuestPass.recognitionKey(guest: false, macKey: macKey, draw: drawn) == macKey && draws == 0)
+let g1 = GuestPass.recognitionKey(guest: true, macKey: macKey, draw: drawn), g2 = GuestPass.recognitionKey(guest: true, macKey: macKey, draw: drawn)
+check("a guest: 32 bytes of its own, never the Mac's (the bug before it)", g1?.count == 32 && g1 != macKey)
+check("drawn again at each admission", g1 != nil && g1 != g2 && draws == 2)
+check("a draw that failed, gave another length, or the Mac's own key: no key, so the guest is not let in",
+      GuestPass.recognitionKey(guest: true, macKey: macKey, draw: { nil }) == nil
+      && GuestPass.recognitionKey(guest: true, macKey: macKey, draw: { Data(count: 16) }) == nil
+      && GuestPass.recognitionKey(guest: true, macKey: macKey, draw: { macKey }) == nil)
+
 print("\(passes) passed, \(fails) failed")
 exit(fails == 0 ? 0 : 1)
