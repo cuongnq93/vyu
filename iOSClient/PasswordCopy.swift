@@ -77,13 +77,13 @@ enum PasswordCopy {
         return parts.joined(separator: " · ")
     }
 
+    /// The longest time a refusal names: a day.
+    static let maxDuration = 86_400.0
+
     /// "1 minute", "15 minutes", "1 hour", "40 seconds": whole units, rounded up (the host's own words
     /// for its pause, PasswordAccess.duration, say the same). `seconds` is kind 20's `retryAfter`, a number
     /// whatever answered chose: held to 1 s…24 h before it becomes an Int (the security review of 2026-11-08:
     /// 1e300, or -1e300, trapped, and in Sill.app took this Mac's own host down with the client).
-    /// The longest time a refusal names: a day.
-    static let maxDuration = 86_400.0
-
     static func duration(_ seconds: Double) -> String {
         let s = Int(min(max(seconds.isNaN ? 1 : seconds, 1), maxDuration).rounded(.up))
         if s < 60 { return "\(s) second\(s == 1 ? "" : "s")" }
