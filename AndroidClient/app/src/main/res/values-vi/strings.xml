@@ -140,4 +140,6 @@
     <string name="trackpad">Bàn di chuột</string>
     <string name="book_hint">Gập máy như laptop để có bàn phím và bàn di chuột</string>
     <string name="trackpad_hint">Một ngón để di chuột\nChạm để nhấp\nHai ngón để cuộn</string>
+    <string name="guest_ended">Phiên khách của bạn trên %1$s đã kết thúc.</string>
+    <string name="row_guest">Khách</string>
 </resources>

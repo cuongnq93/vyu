@@ -140,9 +140,11 @@ class StreamClient(
         val byKey: Boolean = false,
         /** Where else the saved Mac was reached, tried in turn when [address] fails before its key answers (ConnectRows.dialList). */
         val fallbacks: List<Pair<String, Int>> = emptyList(),
+        /** The guest's Mac (GuestMac): pinned to its key, saved nowhere. */
+        val guest: Boolean = false,
     ) {
         /** What the dial is, as far as its pin goes: a saved Mac's, a typed address's key set, or an open door's. */
-        val door: OpenDoorKeys.Door get() = OpenDoorKeys.door(saved = mac != null, byKey = byKey)
+        val door: OpenDoorKeys.Door get() = OpenDoorKeys.door(saved = mac != null, byKey = byKey, guest = guest)
     }
 
     /** One session, from its dial to its end. */
@@ -296,6 +298,7 @@ class StreamClient(
             // A tap takes any key at an open door; the session keeps the key that answers, and its reconnect pins it (OpenDoorKeys).
             RowLabel.Open -> open(Target(address, label, f.name, null, null, f.name))
             RowLabel.NeedsUpdate -> status(res.getString(R.string.status_needs_update, f.name))
+            is RowLabel.Guest -> open(Target(address, label, l.guest.name, null, l.guest.fingerprint.copyOf(), f.name, guest = true))
         }
     }
 
@@ -884,6 +887,8 @@ class StreamClient(
                     toConnect(res.getString(R.string.status_other_key, _state.value.stream?.macName ?: t.name))
                 }
                 OpenDoorKeys.PinRefused.NOT_THAT_MAC -> toConnect(res.getString(R.string.status_not_that_mac, t.name))
+                // Another key answered as the guest's Mac: the guest session is over; nothing is saved, so nothing is marked.
+                OpenDoorKeys.PinRefused.GUEST_ENDED -> toConnect(res.getString(R.string.guest_ended, t.name))
             }
         }
         val dropped = !connected && l.goodbye == null && t.mac != null &&
@@ -902,7 +907,7 @@ class StreamClient(
             if (error is UnknownHostException) return toConnect(res.getString(R.string.status_no_such_host, t.address.hostString))
             return toConnect(res.getString(if (error is NoAnswerException) R.string.status_no_answer else R.string.status_unreachable, t.name))
         }
-        val outcome = GoodbyePolicy.outcome(l.goodbye, saved = t.mac != null)
+        val outcome = GoodbyePolicy.outcome(l.goodbye, saved = t.mac != null, guest = t.guest)
         t.mac?.let { mac -> if (outcome.revoke) save(saved.updated(mac.macID) { it.copy(revoked = true) }) }
         val words = outcome.message ?: goodbyeWords(outcome, _state.value.stream?.macName ?: t.name)
         // Removed, or asked to pair: "Pair" taps the Mac's row again, which asks.
@@ -932,6 +937,7 @@ class StreamClient(
         GoodbyePolicy.Words.BUSY -> res.getString(R.string.end_busy, mac)
         GoodbyePolicy.Words.PAIRING_REQUIRED -> res.getString(R.string.end_pairing_required, mac)
         GoodbyePolicy.Words.UPDATE -> o.minimumVersion?.let { res.getString(R.string.end_update_version, mac, it) } ?: res.getString(R.string.end_update, mac)
+        GoodbyePolicy.Words.GUEST_ENDED -> res.getString(R.string.guest_ended, mac)
         GoodbyePolicy.Words.CLOSED -> res.getString(if (o.reconnect) R.string.end_closed_reconnect else R.string.end_closed, mac)
     }
 
@@ -1047,6 +1053,7 @@ class StreamClient(
                 is RowLabel.NotPaired -> R.string.row_not_paired
                 RowLabel.Open -> R.string.row_open
                 RowLabel.NeedsUpdate -> R.string.row_needs_update
+                is RowLabel.Guest -> R.string.row_guest
             }
             RowUi(key = row.found.serviceName, name = row.found.serviceName, word = res.getString(word), status = RowStatuses.of(row.label))
         }

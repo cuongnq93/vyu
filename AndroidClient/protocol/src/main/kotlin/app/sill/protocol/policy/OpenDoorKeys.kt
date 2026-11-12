@@ -24,6 +24,9 @@ class OpenDoorKeys {
 
         /** An unsaved Mac whose door lets any device in: a tap takes any key. */
         OPEN,
+
+        /** A guest's Mac: pinned to the key its one-time password paired with; never any other. */
+        GUEST,
     }
 
     /** The key the last session under each Bonjour name of an open door saw. */
@@ -63,11 +66,15 @@ class OpenDoorKeys {
 
         /** A saved Mac's address answered with another key: "This isn't the ‹Mac› this device paired with." */
         NOT_THAT_MAC,
+
+        /** Another key answered as the guest's Mac: the guest session is over. Nothing is marked. */
+        GUEST_ENDED,
     }
 
     companion object {
         /** The door of a dial: a typed address's key set, a saved Mac's, else an open door's. */
-        fun door(saved: Boolean, byKey: Boolean): Door = when {
+        fun door(saved: Boolean, byKey: Boolean, guest: Boolean = false): Door = when {
+            guest -> Door.GUEST
             byKey -> Door.BY_KEY
             saved -> Door.SAVED
             else -> Door.OPEN
@@ -78,6 +85,7 @@ class OpenDoorKeys {
             Door.BY_KEY -> PinRefused.ASK
             Door.OPEN -> PinRefused.OTHER_KEY
             Door.SAVED -> PinRefused.NOT_THAT_MAC
+            Door.GUEST -> PinRefused.GUEST_ENDED
         }
     }
 }

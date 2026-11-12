@@ -17,6 +17,7 @@ object RowStatuses {
         is RowLabel.NotPaired -> RowStatus.NOT_PAIRED
         RowLabel.Open -> RowStatus.OPEN
         RowLabel.NeedsUpdate -> RowStatus.NEEDS_UPDATE
+        is RowLabel.Guest -> RowStatus.PAIRED
     }
 
     /**
