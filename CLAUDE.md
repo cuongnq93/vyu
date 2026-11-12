@@ -8,6 +8,21 @@ Formerly winstream; the folder still carries the old name.
 
 ## Current step
 
+**Security fixes (2026-11-08/12, branch `security-fixes` from main at 30c2130, the Swift half of the security
+review of 2026-11-08; personal repository, not pushed).** F1 Sill.app's password copies (the suggested unattended
+password, the one-time password) written as a device's text is, for this Mac only and marked with this launch's
+ID (`OwnCopy`, one per process), so no device sharing the clipboard gets them (`clipboard` 349, 97 of 97 mutants).
+F2 `-oneTimePassword` ignored by Sill.app with a line, its saved domain alone (`AppIdentity.switchAtLaunch`;
+`test-host` 551, 31 of 31). F3 a password typed for a known Mac's row pinned to its key (a saved Mac by tag or
+name, a removed one, the guest's), none for a new key or another tag under a saved name: the connect window
+opens such a row on Code with "‹Mac› has a new key. Pair with the code it shows." (`PasswordCopy.passwordPin`;
+`password-copy`, `connect-rows` 28 and 20 of 20). F4 kind 20's `retryAfter` held to 1 s…24 h (`password-copy`
+35, 22 of 22). F5 a cursor shape no layer can take refused (`viewport-bounds` 100, 37 of 37), a frame stamp a
+day off the sound's ignored and `behindMs` held (`audio-playout` 224, 44 of 44). F6 Sill.app's saved Macs and
+groups from its own domain only. SECURITY.md's known paragraph rewritten, two items added. **Untested:** every
+fix on a device and in Sill.app itself (the copies' marker against a real device, the argument ignored, a
+look-alike's row, a hostile host); the iOS app only typechecked here.
+
 **Password access and the new Connect window (2026-11-06/07, branch `password-access` from main at 4796b20
 of the personal repository `cuongnq93/sill`, phase 1 of 3; for personal use, never sent to Saffsanity/sill).**
 The spec is docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md, the plan
