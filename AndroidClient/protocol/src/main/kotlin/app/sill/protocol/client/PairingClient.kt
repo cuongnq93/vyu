@@ -6,6 +6,7 @@ import app.sill.protocol.model.WireJson
 import app.sill.protocol.pairing.Base64Url
 import app.sill.protocol.pairing.MacId
 import app.sill.protocol.pairing.PairingProof
+import app.sill.protocol.pairing.PasswordPairing
 import app.sill.protocol.pairing.SafeText
 import app.sill.protocol.tls.DeviceCredentials
 import app.sill.protocol.tls.SillTls
@@ -36,6 +37,9 @@ class PairingClient(private val credentials: DeviceCredentials, private val devi
             /** The Mac's own words, one safe line, for a reason this build does not word itself. */
             val message: String?,
         ) : Answer
+
+        /** Let in for one session (`access` "guest", to the one-time password): kept in memory alone, never saved. */
+        class Guest(override val macFingerprint: ByteArray, val macID: String, val name: String, val recognitionKey: ByteArray) : Answer
 
         /** The Mac said ok but something did not check: nothing may be saved. */
         class Invalid(override val macFingerprint: ByteArray, val why: String) : Answer
@@ -76,13 +80,45 @@ class PairingClient(private val credentials: DeviceCredentials, private val devi
     fun pairWithSecret(address: InetSocketAddress, macPin: ByteArray, secret: ByteArray, dial: SillTls.Dial = SillTls.Dial()): Answer =
         exchange(address, macPin, PairRequest.QR, dial) { PairingProof.qrKey(secret) }
 
+    /**
+     * The key at [address], for a password typed for a Mac whose key is not known yet: a sill-pair/1
+     * connection that takes any P-256 key and closes as soon as its handshake is done, sending nothing.
+     * K is then made for that key before the pinned connection that carries kind 19 opens: the Mac
+     * waits only 4 s after TLS for it.
+     */
+    fun probeKey(address: InetSocketAddress, dial: SillTls.Dial = SillTls.Dial()): ByteArray =
+        dial.connect(address, SillTls.PAIRING_ALPN, credentials, null).use { it.peerFingerprint.copyOf() }
+
+    /** The password path with K made for [macPin]; pinned to it. [key] is the caller's to zero. */
+    fun pairWithPasswordKey(address: InetSocketAddress, macPin: ByteArray, method: String, key: ByteArray, dial: SillTls.Dial = SillTls.Dial()): Answer {
+        require(method == PairRequest.PASSWORD || method == PairRequest.ONE_TIME) { "not a password method" }
+        return exchange(address, macPin, method, dial) { key }
+    }
+
+    /** K, then the pinned exchange; [typed] and K are zeroed whatever happens. Blocking, K included: the CLI's. */
+    fun pairWithPassword(address: InetSocketAddress, macPin: ByteArray, typed: PasswordPairing.Typed, dial: SillTls.Dial = SillTls.Dial()): Answer {
+        val method = typed.method
+        val key = try {
+            PasswordPairing.key(typed, macPin)
+        } finally {
+            typed.wipe()
+        }
+        if (method == null || key == null) throw IllegalArgumentException("nothing typed")
+        return try {
+            pairWithPasswordKey(address, macPin, method, key, dial)
+        } finally {
+            key.fill(0)
+        }
+    }
+
     private fun exchange(address: InetSocketAddress, pin: ByteArray?, method: String, dial: SillTls.Dial, keyFor: (ByteArray) -> ByteArray?): Answer {
         dial.connect(address, SillTls.PAIRING_ALPN, credentials, pin).use { c ->
             c.socket.soTimeout = REPLY_DEADLINE_MS
             val macFp = c.peerFingerprint
             val key = keyFor(macFp)
-            val proof = key?.let { Base64Url.encode(PairingProof.deviceProof(it, credentials.fingerprint, macFp)) } ?: ""
-            val request = WireJson.encode(PairRequest(method = method, proof = proof, name = SafeText.label(deviceName), model = model?.let { SafeText.label(it) }))
+            val generation = PairingProof.generationFor(method)
+            val proof = key?.let { Base64Url.encode(PairingProof.deviceProof(it, credentials.fingerprint, macFp, generation)) } ?: ""
+            val request = WireJson.encode(PairRequest.make(method, proof, SafeText.label(deviceName), model?.let { SafeText.label(it) }))
             require(request.size <= StreamMessage.MAX_PAIRING_PAYLOAD) { "the pairing request is too large" }
             c.output.write(StreamMessage.serialize(Kind.PAIR_REQUEST, request))
             c.output.flush()
@@ -95,12 +131,12 @@ class PairingClient(private val credentials: DeviceCredentials, private val devi
                 val m = reader.next() ?: throw EOFException("the Mac closed the pairing connection without an answer")
                 if (m.header.kind != Kind.PAIR_RESULT) continue
                 val result = WireJson.decode<PairResult>(m.payload) ?: return Answer.Invalid(macFp, "the Mac's answer did not decode")
-                return judge(result, key, macFp)
+                return judge(result, key, macFp, method)
             }
         }
     }
 
-    private fun judge(r: PairResult, key: ByteArray?, macFp: ByteArray): Answer {
+    private fun judge(r: PairResult, key: ByteArray?, macFp: ByteArray, method: String): Answer {
         if (!r.ok) {
             val message = r.message?.let { SafeText.label(it, 300) }?.takeIf { it.isNotEmpty() }
             return Answer.Refused(macFp, r.reason, r.triesLeft, r.retryAfter, message)
@@ -112,10 +148,16 @@ class PairingClient(private val credentials: DeviceCredentials, private val devi
         // An Android device never claims the USB cable, so a proof-less ok is never its answer.
         if (r.method == PairResult.CABLE) return Answer.Invalid(macFp, "a cable pairing this device never asked for")
         val proof = r.proof?.let(Base64Url::decode) ?: return Answer.Invalid(macFp, "the Mac sent no proof")
-        if (key == null || !PairingProof.isValidMacProof(proof, key, macFp, credentials.fingerprint)) {
+        if (key == null || !PairingProof.isValidMacProof(proof, key, macFp, credentials.fingerprint, PairingProof.generationFor(method))) {
             return Answer.Invalid(macFp, "the Mac's proof does not check")
         }
-        return Answer.Paired(macFp, macID, SafeText.label(r.name ?: "").ifEmpty { "Mac" }, recognitionKey)
+        val name = SafeText.label(r.name ?: "").ifEmpty { "Mac" }
+        if (r.access == PairResult.GUEST) {
+            // Only the one-time password lets a guest in; a guest answer to anything else is no pairing at all.
+            if (method != PairRequest.ONE_TIME) return Answer.Invalid(macFp, "a guest answer to a request that was not the one-time password")
+            return Answer.Guest(macFp, macID, name, recognitionKey)
+        }
+        return Answer.Paired(macFp, macID, name, recognitionKey)
     }
 
     companion object {

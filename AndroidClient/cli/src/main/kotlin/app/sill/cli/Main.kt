@@ -113,6 +113,10 @@ class Cli(private val args: List<String>) {
             println("PAIRED macID=${answer.macID} name=${answer.name}")
             0
         }
+        is PairingClient.Answer.Guest -> {
+            println("GUEST macID=${answer.macID} name=${answer.name}")
+            0
+        }
         is PairingClient.Answer.Refused -> {
             println("REFUSED reason=${answer.reason} triesLeft=${answer.triesLeft} message=${answer.message}")
             1

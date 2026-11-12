@@ -525,6 +525,8 @@ class StreamClient(
                 _paired.tryEmit(Unit)
                 open(a.target.copy(name = mac.name, mac = mac, pin = answer.macFingerprint))
             }
+            // The 12-digit code never lets a guest in; the password path is a later task's.
+            is PairingClient.Answer.Guest -> endPairing(res.getString(R.string.pair_incomplete))
             is PairingClient.Answer.Refused -> if (answer.reason == PairResult.CODE) {
                 val left = answer.triesLeft
                 pairingStep(
