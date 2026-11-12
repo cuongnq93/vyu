@@ -199,6 +199,15 @@ extension StreamClient {
 
     // MARK: The subscription
 
+    /// The other Mac's `clipboard` as the viewer's automatic sharing takes it: its word, on a session pinned to a
+    /// key this Mac knows (a saved Mac's or the guest's); nil on an open door's or a plain session, which then
+    /// shares nothing by itself either way (DiscoveryPolicy.sharesClipboardByItself; the security review of
+    /// 2026-11-08, S6). The viewer has no command of its own that sends or pastes the clipboard.
+    var clipboardHost: Int? {
+        guard let s = session, DiscoveryPolicy.sharesClipboardByItself(remote: s.route.isRemote, trust: s.home) else { return nil }
+        return hostClipboard
+    }
+
     /// Each window list's `clipboard`: the subscription follows it.
     func hostClipboardChanged(_ value: Int?) {
         if hostClipboard != value { hostClipboard = value }
@@ -207,7 +216,7 @@ extension StreamClient {
 
     /// Subscribes or stops as ClipboardPolicy says for the Mac's word, the switch and this connection.
     func updateClipboardSubscription() {
-        let step = ClipboardPolicy.deviceSubscription(hostClipboard: hostClipboard, switchOn: Self.clipboardOn,
+        let step = ClipboardPolicy.deviceSubscription(hostClipboard: clipboardHost, switchOn: Self.clipboardOn,
                                                       subscribed: clipboardSubscribed)
         clipboardSubscribed = step.subscribed
         switch step.send {
@@ -249,7 +258,7 @@ extension StreamClient {
     /// after the write is the one handled, whatever the session has become meanwhile: the board holds the other
     /// Mac's text either way, and it is never sent back.
     func receiveClipboard(_ payload: Data) {
-        let switchOn = Self.clipboardOn, host = hostClipboard, lastSent = clipboardSent
+        let switchOn = Self.clipboardOn, host = clipboardHost, lastSent = clipboardSent
         MacBoard.shared.write(taking: { count in
             ClipboardPolicy.deviceWrites(payload, switchOn: switchOn, hostClipboard: host, lastSent: lastSent, changeCount: count)
         }, marker: ClientHost.facts.launchID ?? "") { [weak self] text, count in
@@ -288,7 +297,7 @@ extension StreamClient {
     /// or refuses (the Settings popover says why), and the first look once it allows reads again takes the count
     /// then as seen and sends nothing, so neither what was copied meanwhile nor an opening's owed count goes.
     func viewerBecameKey() {
-        guard connected, ClipboardPolicy.hostTakes(hostClipboard), Self.clipboardOn else { return }
+        guard connected, ClipboardPolicy.hostTakes(clipboardHost), Self.clipboardOn else { return }
         let board = MacBoard.shared
         let from = connection.map(ObjectIdentifier.init)
         // The count, the types, the marker and the text are read on the board's queue, and ClipboardPolicy decides
@@ -298,7 +307,7 @@ extension StreamClient {
         board.look(access: board.access(), handled: clipboardHandled, launchID: ClientHost.facts.launchID ?? "") { [weak self] look in
             guard let self else { return }
             if case .takenAsSeen = look { self.finishLook(look); return }
-            guard self.connected, Self.clipboardOn, ClipboardPolicy.hostTakes(self.hostClipboard),
+            guard self.connected, Self.clipboardOn, ClipboardPolicy.hostTakes(self.clipboardHost),
                   self.connection.map(ObjectIdentifier.init) == from else { return }
             self.finishLook(look)
         }

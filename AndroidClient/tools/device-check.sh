@@ -66,6 +66,17 @@ wait_log() {
     exit 1
 }
 
+# wait_for FILE PATTERN SECONDS WORDS: a line of a test host's log matches PATTERN within SECONDS, else fail.
+wait_for() {
+    for _ in $(seq 1 $(($3 * 2))); do
+        if grep -q -- "$2" "$1"; then echo "  ok: $4"; return 0; fi
+        sleep 0.5
+    done
+    echo "FAIL: $4 (no \"$2\" in $1 within $3 s)"
+    tail -30 "$1"
+    exit 1
+}
+
 # wait_quietly PATTERN SECONDS: like wait_log, but says nothing and returns 1 when the pattern never comes.
 wait_quietly() {
     for _ in $(seq 1 $(($2 * 2))); do
@@ -131,6 +142,27 @@ tap_text() {
     local b
     read -r -a b <<< "$(ui_bounds "$1")"
     [ "${#b[@]}" -eq 4 ] || { echo "FAIL: nothing on the screen reads \"$1\""; exit 1; }
+    tap_xy $(((b[0] + b[2]) / 2)) $(((b[1] + b[3]) / 2))
+}
+
+# tap_exact TEXT: a tap on the one element whose text or content description is exactly TEXT, which may give
+# the English and the Vietnamese words as "English|Tiếng Việt"; fails unless exactly one element matches (a
+# dialog's title "Pair with …?" never answers to its button "Pair": tap_text's prefix match would).
+tap_exact() {
+    local nodes alt a n found="" hits=0
+    nodes="$(app_nodes)"
+    IFS='|' read -r -a alt <<< "$1"
+    for a in "${alt[@]}"; do
+        n="$(printf '%s\n' "$nodes" | grep -c -F -e "text=\"$a\"" -e "content-desc=\"$a\"" || true)"
+        if [ "$n" -gt 0 ]; then
+            hits=$((hits + n))
+            found="$(printf '%s\n' "$nodes" | grep -m1 -F -e "text=\"$a\"" -e "content-desc=\"$a\"" \
+                | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | grep -o '[0-9][0-9]*' | tr '\n' ' ')"
+        fi
+    done
+    [ "$hits" -eq 1 ] || { echo "FAIL: $hits elements read exactly \"$1\" (one wanted)"; exit 1; }
+    local b
+    read -r -a b <<< "$found"
     tap_xy $(((b[0] + b[2]) / 2)) $(((b[1] + b[3]) / 2))
 }
 
@@ -440,5 +472,53 @@ after="$(count "$work/ui.log" "Test input: key 1 down (command)")"
 check "$work/ui.log" "Test input: key 55 flags changed (command)" "⌘'s own key (55) went down around s"
 echo "  ok: ⌘S twice with ⌘ locked"
 shot 14-deck-typed
+echo "15. A password through adb reverse: paired for good; then the one-time password: a guest, saved nowhere"
+stop_host
+printf 'Harbor-Lamp-7-Quiet\n' > "$work/pw.txt"; chmod 600 "$work/pw.txt"
+start_host pw --remote --password-file "$work/pw.txt" --one-time-password
+reverse "$home_port"
+adb shell pm clear "$app" >/dev/null
+adb logcat -c
+adb shell am start -n "$activity" --ez sillHoldCommands true --es sillOrient portrait --es sillAddMac "127.0.0.1:$home_port" --es sillPassword 'Harbor-Lamp-7-Quiet' >/dev/null
+wait_for "$work/pw.log" 'paired with the unattended password' 30 "paired with the unattended password"
+wait_for "$work/pw.log" 'Client connected' 15 "the session after the password"
+if applog | grep -q 'pairing: K made in'; then echo "  K: $(applog | grep -o 'K made in [0-9]* ms' | tail -1)"; fi
+if applog | grep -q 'Harbor'; then echo "FAIL: the password reached the log"; exit 1; fi
+otp="$(one_time_password pw)"
+adb shell pm clear "$app" >/dev/null
+adb logcat -c
+adb shell am start -n "$activity" --ez sillHoldCommands true --es sillOrient portrait --es sillAddMac "127.0.0.1:$home_port" --es sillPassword "$otp" >/dev/null
+wait_for "$work/pw.log" 'joined with the one-time password' 30 "let in as a guest"
+if applog | grep -q "$otp"; then echo "FAIL: the one-time password reached the log"; exit 1; fi
+if adb shell run-as "$app" ls files 2>/dev/null | grep -q saved-macs.json; then
+    adb shell run-as "$app" cat files/saved-macs.json | grep -q '"macs":\[\]' || { echo "FAIL: a guest was saved"; exit 1; }
+fi
+echo "  ok: the guest was saved nowhere"
+echo "16. A sill://pair link from another app: a confirmation, nothing dialed until Pair"
+stop_host
+start_host link --remote
+reverse "$remote_port"
+adb shell pm clear "$app" >/dev/null
+adb logcat -c
+view_link() { adb shell am start -n "$activity" -a android.intent.action.VIEW -d "'$link'" --es sillServiceType _silltest._tcp --ez sillHoldCommands true --es sillOrient portrait >/dev/null; }
+view_link
+wait_log "link: offered for" 15
+sleep 2
+shot 15-link-confirm
+absent "$work/link.log" "Client connected" "the link dialed nothing by itself"
+absent "$work/link.log" "Remote client connected" "the link reached the host's door no more than that"
+if applog | grep -q 'sill://'; then echo "FAIL: the link reached the log"; exit 1; fi
+echo "  ok: nothing of the link in the log"
+view_link   # again, while the dialog shows: onNewIntent, replacing the offer
+wait_log "link: offered for" 15 2
+sleep 2
+absent "$work/link.log" "Client connected" "a second link dialed nothing either"
+if applog | grep -q 'pairing: by link'; then echo "FAIL: the link began pairing before Pair"; exit 1; fi
+absent "$work/link.log" "Paired" "the host paired nothing before Pair"
+absent "$work/link.log" "Pairing: a wrong code" "the host saw no pairing try before Pair"
+tap_exact "Pair|Ghép đôi"
+wait_log "pairing: paired with" 30
+wait_log "session: connected to" 30
+check "$work/link.log" "Client connected" "the host saw a connection only after Pair"
 adb shell am force-stop "$app"
 echo "All device checks passed."

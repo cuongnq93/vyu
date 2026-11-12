@@ -579,6 +579,65 @@ do {
     check(never == nil, "no frame and no floor: no lag")
 }
 
+// MARK: - Frame stamps the Mac chose (the security review of 2026-11-08)
+
+// A frame's stamp is the Mac's to choose: one of 1e16 s gave the picture an offset of -1e16, the second's
+// behindMs Int() trapped, and the client died. A frame more than a day from the sound's own offset is not one of
+// this stream's; whatever the median, the milliseconds are held before they become an Int.
+do {
+    func playing() -> AudioPlayout {
+        var m = AudioPlayout()
+        _ = m.format(epoch: 1, framesPerPacket: 480, primingFrames: 0, cookie: Data())
+        m.latency(output: 0.010, io: 0.005, refresh: 1.0 / 60, streamFPS: 60)
+        _ = m.played(sample: 0, at: 100.0, now: 100.0)
+        return m
+    }
+    var m = playing()
+    var t = 100.0
+    for k in 0..<100 {
+        if k % 2 == 0 { m.frame(stamp: t - 0.030, arrival: t) }
+        _ = m.packet(epoch: 1, seq: UInt32(k), stamp: t - 0.020, segmentStart: k == 0, now: t)
+        t += 0.010
+    }
+    let before = m.pictureLag(now: t) ?? .nan
+    // More of them than real frames in the lag's 2 s: taken, they would be the median.
+    var hostileFrames = m
+    for k in 0..<120 { m.frame(stamp: 1e16 + Double(k), arrival: t + Double(k) * 0.001) }
+    check(abs((m.pictureLag(now: t + 0.15) ?? .nan) - before) < 1e-9,
+          "120 frames stamped 1e16, more than the real ones: not this stream's, the lag stays \(ms(before))")
+    for k in 0..<120 { hostileFrames.frame(stamp: k % 2 == 0 ? -1e16 : t - 86_400 - 1, arrival: t + Double(k) * 0.001) }
+    check(abs((hostileFrames.pictureLag(now: t + 0.15) ?? .nan) - before) < 1e-9,
+          "120 stamped -1e16, or a day and a second behind: the same")
+    var hostile = playing()
+    t = 100.0
+    for k in 0..<100 {
+        hostile.frame(stamp: 1e16, arrival: t)
+        _ = hostile.packet(epoch: 1, seq: UInt32(k), stamp: t - 0.020, segmentStart: k == 0, now: t)
+        t += 0.010
+    }
+    let sec = hostile.takeSecond(now: t)
+    check(hostile.pictureLag(now: t) == nil && (sec.behindMs ?? 0) < 1_000,
+          "a Mac stamping every frame 1e16: no picture to guard by, and the second's report never traps (\(sec.behindMs.map(String.init) ?? "nil"))")
+    var early = playing()
+    for k in 0..<10 { early.frame(stamp: 1e16, arrival: 99.0 + Double(k) * 0.01) }    // before any packet: no floor yet
+    t = 100.0
+    for k in 0..<50 {
+        _ = early.packet(epoch: 1, seq: UInt32(k), stamp: t - 0.020, segmentStart: k == 0, now: t)
+        t += 0.010
+    }
+    check(early.pictureLag(now: 99.5) == nil, "frames kept from before the first packet, a day off its floor: no lag from them")
+    _ = early.takeSecond(now: t)
+    var near = playing()
+    t = 100.0
+    _ = near.packet(epoch: 1, seq: 0, stamp: t - 0.020, segmentStart: true, now: t)
+    near.frame(stamp: t - 0.020 - 86_000, arrival: t)
+    check(near.pictureLag(now: t) != nil, "a frame within a day of the floor (a clock far behind, not a hostile one) is still taken")
+    check(AudioPlayout.milliseconds(0.0123) == 12 && AudioPlayout.milliseconds(-0.0125) == -13
+          && AudioPlayout.milliseconds(1e16) == 86_400_000 && AudioPlayout.milliseconds(-1e300) == -86_400_000
+          && AudioPlayout.milliseconds(.infinity) == 86_400_000 && AudioPlayout.milliseconds(.nan) == 0,
+          "milliseconds: rounded, held to a day either way, NaN as 0, never a trap")
+}
+
 // MARK: - Rule 10: a packet past the hand's deadline, before its timer ran
 
 // The deadline's timer and the packets share the playout's queue, so a packet that came just before the

@@ -23,6 +23,8 @@ data class MacInfo(
     val remotePort: Int,
     val internet: Boolean,
     val addresses: List<MacAddress>,
+    /** What kind of Mac it is (password spec §4.7): laptop, mini, imac, studio, pro or desktop; null from a Mac before it. Any other value reads as desktop. */
+    val form: String? = null,
 )
 
 /** Kind 18: `info` is base64 of MacInfo's exact JSON bytes, `key` base64 of the Mac's X9.63 point, `sig` base64 of a DER ECDSA signature over those bytes. */
@@ -45,6 +47,18 @@ data class PairRequest(
         const val CODE = "code"
         const val ASK = "ask"
         const val CANCEL = "cancel"
+
+        /** Kind 19's second generation (password spec §4.1): its two methods, at v 2. */
+        const val PASSWORD_VERSION = 2
+        const val PASSWORD = "password"
+        const val ONE_TIME = "oneTime"
+
+        /** The generation a method belongs to (Remote.swift's PairRequest.version(for:)). */
+        fun versionFor(method: String): Int = if (method == PASSWORD || method == ONE_TIME) PASSWORD_VERSION else VERSION
+
+        /** A request at its method's own generation, which the Mac judges it by. */
+        fun make(method: String, proof: String, name: String, model: String?): PairRequest =
+            PairRequest(v = versionFor(method), method = method, proof = proof, name = name, model = model)
     }
 }
 
@@ -61,8 +75,18 @@ data class PairResult(
     val retryAfter: Double? = null,
     val method: String? = null,
     val message: String? = null,
+    /** "guest" for the one-time password: let in for one session, saved nowhere. */
+    val access: String? = null,
 ) {
     companion object {
+        /** A password's refusals (second generation only, each with its `message`). */
+        const val WRONG_PASSWORD = "password"
+        const val PAUSED = "paused"
+        const val OFF = "off"
+
+        /** `access`'s one value. */
+        const val GUEST = "guest"
+
         const val CODE = "code"
         const val CLOSED = "closed"
         const val EXPIRED = "expired"
@@ -95,5 +119,8 @@ data class Goodbye(
         const val BUSY = "busy"
         const val PAIRING_REQUIRED = "pairingRequired"
         const val UPDATE = "update"
+
+        /** The Mac's user ended this guest's session: always with `message` and `reconnect` false. */
+        const val GUEST_ENDED = "guestEnded"
     }
 }

@@ -41,6 +41,7 @@ import app.sill.android.ui.deck.KeyFace
 import app.sill.android.ui.deck.MacKeyboardView
 import app.sill.protocol.input.DeckKeys
 import app.sill.protocol.input.DeckTarget
+import app.sill.protocol.policy.PairingTab
 import app.sill.protocol.input.MacKeyboard
 import app.sill.protocol.input.ModState
 import app.sill.protocol.input.ModifierLatch
@@ -54,6 +55,7 @@ import app.sill.android.ui.deck.SillBar
 import app.sill.protocol.policy.WindowOrder
 import app.sill.android.session.StreamUi
 import app.sill.android.session.PairingUi
+import app.sill.android.session.AddMacUi
 
 /**
  * TEST ONLY: Sill check's sillGallery shows this instead of the connect screen, so the deck's parts
@@ -70,6 +72,7 @@ fun Gallery() {
         GallerySection("Mac rows") { MacRowSection() }
         GallerySection("Keyboard") { KeyboardSection() }
         GallerySection("Pairing card") { PairingSection() }
+        GallerySection("Add a Mac") { AddMacSection() }
         GallerySection("Numpad") { NumpadSection() }
         GallerySection("Glyphs") { GlyphSection() }
     }
@@ -139,10 +142,12 @@ private val glyphs = listOf(
     R.drawable.ms_add to "ms_add",
     R.drawable.ms_apps to "ms_apps",
     R.drawable.ms_check to "ms_check",
+    R.drawable.ms_desktop_mac to "ms_desktop_mac",
     R.drawable.ms_error to "ms_error",
     R.drawable.ms_expand_more to "ms_expand_more",
     R.drawable.ms_keyboard to "ms_keyboard",
     R.drawable.ms_keyboard_hide to "ms_keyboard_hide",
+    R.drawable.ms_laptop_mac to "ms_laptop_mac",
     R.drawable.ms_link to "ms_link",
     R.drawable.ms_link_off to "ms_link_off",
     R.drawable.ms_public to "ms_public",
@@ -246,10 +251,12 @@ private fun MacRowSection() {
     val colors = MaterialTheme.colorScheme
     val rows = listOf(
         RowUi("a", "Studio", stringResource(R.string.row_paired), RowStatus.PAIRED),
+        RowUi("f", "MacBook Pro", stringResource(R.string.row_paired), RowStatus.PAIRED, laptop = true),
         RowUi("b", "Mac mini", stringResource(R.string.row_not_paired), RowStatus.NOT_PAIRED),
         RowUi("c", "Guest MacBook Pro with a long name that wraps onto two lines", stringResource(R.string.row_open), RowStatus.OPEN),
         RowUi("d", "Old iMac", stringResource(R.string.row_needs_update), RowStatus.NEEDS_UPDATE),
-        RowUi("e", "Office Mac", stringResource(R.string.row_saved), RowStatus.SAVED, RowUi.Kind.SAVED),
+        RowUi("e", "Office Mac", stringResource(R.string.row_remote), RowStatus.REMOTE, RowUi.Kind.REMOTE, subtitle = stringResource(R.string.row_away)),
+        RowUi("g", "Travel MacBook Air", stringResource(R.string.row_remote), RowStatus.REMOTE, RowUi.Kind.REMOTE, subtitle = stringResource(R.string.row_away), laptop = true),
     )
     Column(Modifier.fillMaxWidth().background(colors.surfaceContainerLow, MaterialTheme.shapes.medium)) {
         for ((i, row) in rows.withIndex()) {
@@ -268,9 +275,16 @@ private fun PairingSection() {
     @Composable
     fun card(step: PairingUi.Step, code: String, error: String? = null) {
         val typo = code.length == 12 && app.sill.protocol.pairing.PairingCode.check(code) is app.sill.protocol.pairing.PairingCode.Check.Typo
-        CardBody(PairingUi("MacBook Pro", step, error), code, {}, typo, {}, drawn = false, actions = true, onCancel = {}, preview = true)
+        val both = listOf(PairingTab.PASSWORD, PairingTab.CODE)
+        val password = step == PairingUi.Step.PASSWORD || step == PairingUi.Step.CHECKING_PASSWORD
+        val ui = PairingUi("MacBook Pro", step, error, tabs = both, tab = if (password) PairingTab.PASSWORD else PairingTab.CODE)
+        CardBody(ui, code, {}, typo, {}, drawn = false, actions = true, onCancel = {}, preview = true, passwordState = remember { androidx.compose.foundation.text.input.TextFieldState() })
     }
     Column(Modifier.fillMaxWidth().background(colors.scrim.copy(alpha = 0.32f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("password tab, empty", color = colors.onSurface)
+        card(PairingUi.Step.PASSWORD, "")
+        Text("password tab, wrong password", color = colors.onSurface)
+        card(PairingUi.Step.PASSWORD, "", "Wrong password. 3 tries left.")
         Text("asking", color = colors.onSurface)
         card(PairingUi.Step.ASKING, "")
         Text("code, 0 digits", color = colors.onSurface)
@@ -299,5 +313,35 @@ private fun NumpadSection() {
                 onScan = null, onCancel = { typed = "" },
             )
         }
+    }
+}
+
+/** TEST ONLY: the Add a Mac sheet's body as the bottom sheet draws it: empty, with an error, a pasted link, checking a code. */
+@Composable
+private fun AddMacSection() {
+    val colors = MaterialTheme.colorScheme
+    val fp = remember { ByteArray(32) { it.toByte() } }
+    val link = remember {
+        app.sill.protocol.pairing.PairLink.create(fp, ByteArray(16), "Studio", 7455, emptyList()).url
+    }
+    @Composable
+    fun body(ui: AddMacUi, address: String, code: String = "") {
+        val linked = app.sill.protocol.policy.AddMacPlans.isLink(address)
+        Column(Modifier.fillMaxWidth().background(colors.surfaceContainerLow, MaterialTheme.shapes.extraLarge).padding(24.dp)) {
+            AddMacBody(
+                ui, address, {}, code, {}, linked, secretTyped = !linked && code.isNotEmpty(), enabled = address.isNotBlank() && ui.step == AddMacUi.Step.EDITING,
+                submit = {}, cancel = {}, onTab = {}, passwordState = remember { androidx.compose.foundation.text.input.TextFieldState() }, preview = true,
+            )
+        }
+    }
+    Column(Modifier.fillMaxWidth().background(colors.scrim.copy(alpha = 0.32f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("empty", color = colors.onSurface)
+        body(AddMacUi(), "")
+        Text("wrong password", color = colors.onSurface)
+        body(AddMacUi(error = "Wrong password. 3 tries left."), "100.101.102.103")
+        Text("pasted link", color = colors.onSurface)
+        body(AddMacUi(), link)
+        Text("code, checking", color = colors.onSurface)
+        body(AddMacUi(step = AddMacUi.Step.CHECKING, tab = PairingTab.CODE), "100.101.102.103", "482913557208")
     }
 }

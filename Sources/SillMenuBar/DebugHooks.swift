@@ -590,6 +590,10 @@ enum DebugHooks {
             found("network:open", "Open Mac", word: .openDoor),
         ], saved: saved, own: nil, now: now)
         let older = ConnectRows.rows(found: [found("network:studio", "Studio-M2", word: .notPaired, password: false)], saved: [], own: nil, now: now)
+        // A saved Mac that answered with a new key: its Password tab says why, with no field (the security review of 2026-11-08).
+        let newKey = ConnectRows.rows(found: [ConnectRows.Found(id: "network:imac", name: "iMac (Home)", remote: false, macID: "M3", savedByName: nil,
+                                                                word: .notPaired, route: wifi, takesPassword: true, codeOnly: .newKey)],
+                                      saved: saved, own: nil, now: now)
         func model(_ rows: (mine: [ConnectRows.Row], network: [ConnectRows.Row]), _ edit: (inout ConnectListModel) -> Void = { _ in }) -> ConnectListModel {
             var m = ConnectListModel(mine: rows.mine, network: rows.network, status: "Not connected")
             edit(&m)
@@ -604,6 +608,7 @@ enum DebugHooks {
             ("connect-code-shown", { ConnectListView(model: model(list) { $0.codeShown = true; $0.askLine = "Studio-M2 is showing a code now." },
                                                      actions: actions, selection: "network:studio", tab: .code) }),
             ("connect-older", { ConnectListView(model: model(older), actions: actions, selection: "network:studio", tab: .password) }),
+            ("connect-newkey", { ConnectListView(model: model(newKey), actions: actions, selection: "network:imac", tab: .password) }),
             ("connect-empty", { ConnectListView(model: model((mine: [], network: [])), actions: actions) }),
         ]
     }
@@ -751,7 +756,8 @@ enum DebugHooks {
                 PasswordStatus.Guest(id: "AbCdEf", name: "Lan’s iPhone (iPhone16,1)", joinedAt: previewNow.addingTimeInterval(-7 * 60), inSession: true)])
         }))
         list.append(Sample(name: "paused", snapshot: home {
-            $0.password = PasswordStatus(pausedUntil: previewNow.addingTimeInterval(240), pausedAfter: 5, pausedFrom: "192.0.2.4")
+            $0.password = PasswordStatus(pausedUntil: previewNow.addingTimeInterval(240), pausedAfter: 5, pausedFrom: "192.0.2.4",
+                                         pausedTitle: "Password Pairing Paused for Remote Access")
         }))
         list.append(Sample(name: "older-device", snapshot: home { $0.olderDeviceAt = previewNow.addingTimeInterval(-90) }))
         var closed = HostStatusSnapshot()

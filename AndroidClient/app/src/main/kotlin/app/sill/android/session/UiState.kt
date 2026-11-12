@@ -6,6 +6,7 @@ import app.sill.protocol.model.HostSettingsState
 import app.sill.protocol.model.StreamSettings
 import app.sill.protocol.model.StreamSource
 import app.sill.protocol.model.WindowInfo
+import app.sill.protocol.policy.PairingTab
 import app.sill.protocol.policy.RowStatus
 import app.sill.protocol.policy.SettingsField
 import app.sill.protocol.policy.StatusAction
@@ -20,10 +21,58 @@ data class UiState(
     val rows: List<RowUi> = emptyList(),
     val pairing: PairingUi? = null,
     val stream: StreamUi? = null,
+    /** The Add a Mac sheet; null while it is closed. */
+    val addMac: AddMacUi? = null,
+    /** A sill://pair link from another app, waiting for the person's confirmation; never dialed before it. */
+    val linkOffer: LinkOfferUi? = null,
 )
 
-data class PairingUi(val macName: String, val step: Step, val error: String? = null) {
-    enum class Step { ASKING, CODE, CHECKING }
+/**
+ * What the confirmation shows of a link from another app: the Mac's name, the first address it names.
+ * Never the link's secret.
+ */
+data class LinkOfferUi(val name: String, val address: String? = null)
+
+/**
+ * The Add a Mac sheet (spec Q6): an address, then a password or the code, or a pasted sill://pair link.
+ * [tab]: the one shown; [step] CHECKING while a password or a code is being checked (its fields locked);
+ * [error] under the fields; [retryAtMs]: until when the action stays off after a pause or a busy
+ * (SystemClock.elapsedRealtime). What was typed is the sheet's own, never here.
+ */
+data class AddMacUi(
+    val step: Step = Step.EDITING,
+    val error: String? = null,
+    val tab: PairingTab = PairingTab.PASSWORD,
+    val retryAtMs: Long? = null,
+) {
+    enum class Step { EDITING, CHECKING }
+}
+
+/**
+ * The pairing card. [tabs]: Password and Code for a Mac that takes a password, else Code alone; [tab]
+ * the one shown. [note]: why there is no password (a Mac with a new key, another Mac under a saved
+ * name). [retryAtMs]: until when Pair stays off after a pause or a busy (SystemClock.elapsedRealtime).
+ */
+data class PairingUi(
+    val macName: String,
+    val step: Step,
+    val error: String? = null,
+    val tabs: List<PairingTab> = listOf(PairingTab.CODE),
+    val tab: PairingTab = PairingTab.CODE,
+    val note: String? = null,
+    val retryAtMs: Long? = null,
+) {
+    enum class Step {
+        /** The Password tab: nothing sent yet, Pair once something is typed. */
+        PASSWORD,
+
+        /** The Code tab before the Mac was asked: "Ask ‹Mac› for a Code". */
+        ASK,
+        ASKING,
+        CODE,
+        CHECKING,
+        CHECKING_PASSWORD,
+    }
 }
 
 data class StreamUi(
@@ -34,7 +83,10 @@ data class StreamUi(
     /** Over the picture while the session is being made again (Task 10). */
     val reconnectLine: String? = null,
     val settings: SettingsUi = SettingsUi(),
-    /** "Wi‑Fi" when this device's network was Wi‑Fi as the session connected, else null. */
+    /**
+     * How the session reaches the Mac: from afar its way in ("through Tailscale", "over the internet",
+     * "by address"); at home "Wi‑Fi" when this device's network was Wi‑Fi as it connected; else null.
+     */
     val routeWord: String? = null,
     /** The worst round trip of the last second that measured one, in ms; null until the session has one. */
     val rttMs: Int? = null,
@@ -44,6 +96,10 @@ data class StreamUi(
     val icons: Map<String, ImageBitmap> = emptyMap(),
     /** Aa (kind 9's scale): null until the first pick, which leaves the Mac window alone. Kept across a reconnect. */
     val scale: Double? = null,
+    /** A guest's session (the one-time password): saved nowhere, over 60 s after it is lost. */
+    val guest: Boolean = false,
+    /** A session from afar (RemoteConnector's): the Settings panel's lock glyph. */
+    val remote: Boolean = false,
 )
 
 /** The Settings panel's data (HostSettingsController). */
@@ -60,7 +116,19 @@ data class SettingsUi(
     val notice: String? = null,
 )
 
-/** [kind]: a row of the Macs on this network, or a saved Mac this network does not list. */
-data class RowUi(val key: String, val name: String, val word: String, val status: RowStatus, val kind: Kind = Kind.LAN) {
-    enum class Kind { LAN, SAVED }
+/**
+ * [kind]: a row of the Macs on this network, or a saved Mac this network does not list. [subtitle]: a
+ * second line under the name (a Remote row's "Away from home"). [laptop]: the row's glyph is a laptop
+ * (a saved Mac whose kind 18 said so), else a desktop Mac.
+ */
+data class RowUi(
+    val key: String,
+    val name: String,
+    val word: String,
+    val status: RowStatus,
+    val kind: Kind = Kind.LAN,
+    val subtitle: String? = null,
+    val laptop: Boolean = false,
+) {
+    enum class Kind { LAN, REMOTE }
 }

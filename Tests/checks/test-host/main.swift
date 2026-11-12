@@ -175,6 +175,46 @@ for (desc, f, want) in cases {
     check("note: \(desc): a line exactly for Sill.app's code where the folder does not say so", (n != nil) == (want && !folderSaysApp), n ?? "nil")
 }
 
+// MARK: 2b. A switch that bears on who gets in, at launch
+
+// The one-time password's (the security review of 2026-11-08): Sill.app takes `-oneTimePassword YES` from no
+// process that starts it, as it takes no `-requirePairing`; the bare binary still does.
+func atLaunch(_ f: F, saved: Bool?, given: Bool, merged: Bool) -> (Bool, Bool) {
+    let r = AppIdentity.switchAtLaunch(bundled: AppIdentity.isSillApp(f), saved: saved, argumentGiven: given, merged: merged)
+    return (r.on, r.argumentIgnored)
+}
+let installed = facts(sill, .certificate, sill, "/Applications/Sill.app")
+let bare = facts("SillMenuBar", .adHoc, nil, build)
+check("switch: Sill.app, never saved, -oneTimePassword YES: off, the argument ignored with a line",
+      atLaunch(installed, saved: nil, given: true, merged: true) == (false, true))
+check("switch: Sill.app, saved off, -oneTimePassword YES: off, ignored", atLaunch(installed, saved: false, given: true, merged: true) == (false, true))
+check("switch: Sill.app, saved on, -oneTimePassword NO: on (what Settings › Devices saved), ignored",
+      atLaunch(installed, saved: true, given: true, merged: false) == (true, true))
+check("switch: Sill.app, saved on, no argument: on, no line", atLaunch(installed, saved: true, given: false, merged: true) == (true, false))
+check("switch: Sill.app, never saved, no argument: off, no line", atLaunch(installed, saved: nil, given: false, merged: false) == (false, false))
+check("switch: the scan's renamed copy, -oneTimePassword YES: off, ignored",
+      atLaunch(facts(sill, .certificate, sill, "/Users/x/x/Sill.bin"), saved: nil, given: true, merged: true) == (false, true))
+check("switch: a link to Sill.app's executable (no bundle, so nothing saved is read): off, ignored",
+      atLaunch(facts(sill, .certificate, nil, "/tmp/x"), saved: nil, given: true, merged: true) == (false, true))
+check("switch: the bare binary takes -oneTimePassword YES over a saved off, with no line",
+      atLaunch(bare, saved: false, given: true, merged: true) == (true, false))
+check("switch: the bare binary, -oneTimePassword NO over a saved on: off", atLaunch(bare, saved: true, given: true, merged: false) == (false, false))
+check("switch: the bare binary with no argument: what it saved", atLaunch(bare, saved: true, given: false, merged: true) == (true, false))
+for (desc, f, want) in cases {
+    for saved in [nil, false, true] as [Bool?] {
+        for given in [false, true] {
+            for merged in [false, true] {
+                let got = AppIdentity.switchAtLaunch(bundled: AppIdentity.isSillApp(f), saved: saved, argumentGiven: given, merged: merged)
+                // The oracle: Sill.app's value is what it saved (off when nothing), whatever an argument says;
+                // only the bare binary's follows UserDefaults' merged answer.
+                let on = want ? (saved == true) : merged
+                check("switch: \(desc), saved \(saved.map(String.init) ?? "nil"), argument \(given), merged \(merged)",
+                      got.on == on && got.argumentIgnored == (want && given), "\(got)")
+            }
+        }
+    }
+}
+
 // MARK: 3. The reader, for real
 
 let fm = FileManager.default

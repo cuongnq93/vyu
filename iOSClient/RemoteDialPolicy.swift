@@ -92,32 +92,16 @@ enum RemoteDialPolicy {
         return isTailscaleName(host)
     }
 
-    /// The saved Macs whose key a dial of `old` at `candidate` takes in its place (Noah, 2026-09-28:
-    /// Sill for Mac 0.4.0 made the Mac a new key, the device paired it again, and the old record
-    /// stayed as a dead "‹Mac›" Remote row beside the working "‹Mac› (2)"). Only when the key that
-    /// answers is one of these, and the handshake completes with it (TLS 1.3's CertificateVerify:
-    /// the Mac holds that key), is `old` superseded (`SavedMacs.superseding`). Never on the name
-    /// alone: all of these must hold.
-    /// - Another record, not revoked or marked `newKey`, whose key is readable.
-    /// - The same name (a Mac set up again keeps its name; two Macs of one name at home and at the
-    ///   office are told apart by the rest).
-    /// - Paired after `old` was last reached (`lastConnectedAt ?? pairedAt`): a record reached
-    ///   since the other was paired is a Mac in use, not one set up again.
-    /// - An address that names one machine wherever this device is: Tailscale's shapes, or an
-    ///   internet address or name. A private or `.local` address can be another Mac on another
-    ///   network (the home Mac's 192.168.1.10 is the office Mac's at the office), and a pin refused
-    ///   there is no wrong Mac either (`classify`). Loopback only with `allowLoopback` (DEBUG: the
-    ///   simulator's test hosts on this Mac).
-    static func successors(of old: SavedMac, at candidate: Candidate, in list: [SavedMac], allowLoopback: Bool) -> [SavedMac] {
-        let h = candidate.host.lowercased()
-        let loopback = h.hasPrefix("127.") || h == "::1" || h == "localhost"
-        let unique = isVPNAddress(h) || (candidate.kind != MacAddress.lan && kind(ofHost: h) == MacAddress.internet)
-        guard unique || (loopback && allowLoopback) else { return [] }
-        let lastReached = old.lastConnectedAt ?? old.pairedAt
-        return list.filter { mac in
-            mac.macID != old.macID && mac.revoked != true && mac.newKey != true && mac.fingerprintData != nil
-                && mac.name == old.name && mac.pairedAt > lastReached
-        }
+    /// Whether a connection to a Mac takes the key that answered (`fp`, nil for none or a key that is not
+    /// P-256): its pin's alone, or any P-256 key without one (a pairing by a typed address, an open door). The
+    /// one rule DeviceTLS's verify block follows, so a dial of a saved Mac never takes another saved Mac's key
+    /// either: until 2026-11-08 a remote dial of a Mac also took the key of a newer record of the same name
+    /// (`successors`, the 2026-09-28 supersede of a Mac set up again) and retired the old record, but the name is
+    /// the Mac's own claim, so a Mac once paired could rename itself and take the other's sessions (the security
+    /// review, S2). A Mac set up again shows two rows; the old one fails as another key, and is Forgotten.
+    static func takesKey(_ fp: Data?, pin: Data?) -> Bool {
+        guard let pin else { return fp != nil }
+        return fp == pin
     }
 
     static func isTailscaleName(_ host: String) -> Bool {

@@ -35,10 +35,20 @@ public struct MacPointer: Codable, Hashable, Sendable {
     /// A fraction as the wire carries it: 4 decimal places.
     public static func rounded(_ v: Double) -> Double { (v * 10_000).rounded() / 10_000 }
 
+    /// How far past the frame a drawn position may lie: a fraction of its width or height. A host sends
+    /// 0…1 (the frame's far edges are the next display's); a little either side is a pointer at an edge.
+    public static let drawnSpan: ClosedRange<Double> = -1...2
+
     /// Where a device draws the Mac's pointer: x and y when `inside` is true and both are there and
-    /// finite; nil otherwise (off the stream, or a payload that says less than it should).
+    /// finite, each held to `drawnSpan`; nil otherwise (off the stream, or a payload that says less than it
+    /// should). Held, as a cursor shape is (CursorShapeBlob), because the number becomes a layer's geometry
+    /// (HEVCDisplayView on both devices): whatever answered chose it, and 1e300 times the picture's width
+    /// is no frame a layer takes (the security review of 2026-11-08's follow-up, as F5).
     public var position: (x: Double, y: Double)? {
         guard inside == true, let x, let y, x.isFinite, y.isFinite else { return nil }
-        return (x, y)
+        return (Self.held(x), Self.held(y))
     }
+
+    /// A finite fraction held to `drawnSpan`.
+    static func held(_ v: Double) -> Double { min(max(v, drawnSpan.lowerBound), drawnSpan.upperBound) }
 }

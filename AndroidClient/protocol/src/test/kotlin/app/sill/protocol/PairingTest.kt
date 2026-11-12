@@ -4,6 +4,7 @@ import app.sill.protocol.pairing.Base64Url
 import app.sill.protocol.pairing.HomeDoor
 import app.sill.protocol.pairing.MacId
 import app.sill.protocol.pairing.PairingCode
+import app.sill.protocol.pairing.PasswordTxt
 import app.sill.protocol.pairing.PairingProof
 import app.sill.protocol.pairing.RecognitionTag
 import app.sill.protocol.pairing.Spki
@@ -117,5 +118,14 @@ class PairingTest {
             assertEquals("door($txt)", expected, HomeDoor.of(txt))
         }
         assertEquals("a p without a value asks for pairing", HomeDoor.PAIRING_REQUIRED, HomeDoor.of(mapOf("p" to null)))
+    }
+
+    @Test fun passwordTxtAsSwift() {
+        for (c in g.getValue("passwordTxt").jsonArray.map { it.jsonObject }) {
+            val txt = c.getValue("txt").jsonObject.mapValues { it.value.jsonPrimitive.content }
+            assertEquals(txt.toString(), c.getValue("takesPassword").jsonPrimitive.boolean, PasswordTxt.takesPassword(txt))
+        }
+        // A key without a value (NSD hands it as null) is no "1", and does not fall through to "W".
+        assertFalse(PasswordTxt.takesPassword(mapOf("w" to null, "W" to "1")))
     }
 }

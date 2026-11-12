@@ -1,5 +1,26 @@
 package app.sill.android.ui
 
+import android.os.SystemClock
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import app.sill.android.ui.deck.DeckTyping
+import app.sill.android.ui.deck.rememberDeckKeys
+import app.sill.protocol.input.DeckTarget
+import app.sill.protocol.input.ModifierLatch
+import app.sill.protocol.pairing.PasswordBuffer
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -71,6 +92,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.sill.android.R
+import app.sill.android.input.NoPersonalizedLearning
 import app.sill.android.session.DevicePrefs
 import app.sill.android.session.PairingUi
 import app.sill.android.session.StreamClient
@@ -80,13 +102,19 @@ import app.sill.android.ui.theme.deckText
 import app.sill.protocol.layout.StreamLayout
 import app.sill.protocol.pairing.PairingCode
 import app.sill.protocol.pairing.PairingEntry
+import app.sill.protocol.policy.PairingTab
 
 /**
- * The pairing card (design/android/components/PairingCode.md, Numpad.md): the 12 digits the Mac shows,
- * grouped 4829 1355 7208, a typo caught as it is typed. Held as a laptop (half open across the fold) it is
- * the top half's own screen, with no scrim, and the deck below the fold is the [Numpad]: the system
- * keyboard never shows. In every other posture it is a card over a scrim, and the code field takes the
- * system's number keyboard.
+ * The pairing card (design/android/components/PairingCode.md, Numpad.md). A Mac that takes a password
+ * opens on its Password tab (a masked field, Pair); Code on the Mac is the 12 digits it shows, grouped
+ * 4829 1355 7208, a typo caught as it is typed, asked for only from the tab's own button. Held as a
+ * laptop (half open across the fold) it is the top half's own screen, with no scrim, and the deck below
+ * the fold is the [Numpad] on the Code tab and the Mac keyboard on the Password tab: the system keyboard
+ * never shows. In every other posture it is a card over a scrim.
+ *
+ * What was typed as a password lives in a TextFieldState (system keyboard) or a PasswordBuffer (the
+ * deck) only: it is taken as chars for [StreamClient.submitPassword], emptied on submit, on a tab
+ * change, on Cancel and when the card leaves. Nothing of it is saved, logged or kept as a String.
  */
 @Composable
 fun PairingCard(pairing: PairingUi, client: StreamClient, prefs: DevicePrefs) {
@@ -95,11 +123,71 @@ fun PairingCard(pairing: PairingUi, client: StreamClient, prefs: DevicePrefs) {
     val complete = PairingEntry.complete(code) && !typo
     val entering = pairing.step == PairingUi.Step.CODE
     val submit = { if (entering && complete) client.submitCode(code) }
+
+    // The password: a plain remember (never rememberSaveable), emptied whenever it could outlive its use.
+    val field = remember(pairing.macName) { TextFieldState() }
+    val buffer = remember(pairing.macName) { PasswordBuffer() }
+    var bufferLength by remember(buffer) { mutableIntStateOf(0) }
+    DisposableEffect(field, buffer) { onDispose { field.wipe(); buffer.clear() } }
+    // The app went to the background: nothing typed waits there.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { field.wipe(); buffer.clear(); bufferLength = 0 }
+    val onPasswordTab = pairing.step == PairingUi.Step.PASSWORD || pairing.step == PairingUi.Step.CHECKING_PASSWORD
+    LaunchedEffect(onPasswordTab) {
+        if (!onPasswordTab) { field.wipe(); buffer.clear(); bufferLength = 0 }
+    }
+    // Pair stays off until a pause's or a busy's wait is over; one wake-up at its end.
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(pairing.retryAtMs) {
+        val at = pairing.retryAtMs
+        now = SystemClock.elapsedRealtime()
+        if (at != null && at > now) {
+            delay(at - now)
+            now = SystemClock.elapsedRealtime()
+        }
+    }
+    val typedPassword = if (field.text.isNotEmpty()) true else bufferLength > 0
+    val canPair = passwordPairEnabled(typedPassword, pairing.step, pairing.retryAtMs, now)
+    val pair = {
+        if (canPair) {
+            // The deck's buffer, or else the field's own text: one of them is empty.
+            val typed = if (bufferLength > 0) buffer.take().also { bufferLength = 0 } else field.takeChars()
+            client.submitPassword(typed)
+        }
+    }
+    val cancel = { field.wipe(); buffer.clear(); bufferLength = 0; client.cancelPairing() }
+
     val fold = rememberFoldInfo()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val layout = StreamLayout.choose(maxWidth.value, maxHeight.value, fold)
         if (layout is StreamLayout.Laptop) {
             val hapticsTyping by prefs.hapticsTyping.collectAsStateWithLifecycle()
+            val deck = rememberDeckKeys(prefs)
+            var latch by remember { mutableStateOf(ModifierLatch()) }
+            var capsOn by remember { mutableStateOf(false) }
+            val typing = pairing.step == PairingUi.Step.PASSWORD
+            val pairNow by rememberUpdatedState(pair)
+            val cancelNow by rememberUpdatedState(cancel)
+            val deckField = remember(buffer) {
+                object : DeckTarget.Field {
+                    override fun type(c: Char) { if (buffer.append(c)) bufferLength = buffer.length }
+                    override fun delete() { buffer.delete(); bufferLength = buffer.length }
+                    override fun submit() = pairNow()
+                    override fun escape() = cancelNow()
+                }
+            }
+            SideEffect {
+                deck.target = if (typing) deckField else null
+                deck.onLatch = { latch = it }
+                deck.onCaps = { capsOn = it }
+            }
+            DisposableEffect(typing) {
+                onDispose {
+                    deck.releaseAll()
+                    deck.setLatch(ModifierLatch())
+                    latch = ModifierLatch()
+                    capsOn = false
+                }
+            }
             LaptopFrame(
                 layout,
                 top = {
@@ -109,20 +197,29 @@ fun PairingCard(pairing: PairingUi, client: StreamClient, prefs: DevicePrefs) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        CardBody(pairing, code, { code = it }, typo, submit, drawn = true, actions = false, onCancel = client::cancelPairing)
+                        CardBody(
+                            pairing, code, { code = it }, typo, submit, drawn = true, actions = false, onCancel = cancel,
+                            onAsk = { client.askForCode() }, onTab = { field.wipe(); buffer.clear(); bufferLength = 0; client.selectPairingTab(it) },
+                            passwordState = field, passwordLength = bufferLength, canPair = canPair, onPair = pair,
+                        )
                     }
                 },
-                bottom = {
-                    Numpad(
-                        onDigit = { if (entering) code = PairingEntry.append(code, it) },
-                        onDelete = { if (entering) code = PairingEntry.delete(code) },
-                        onSubmit = submit,
-                        onScan = null,
-                        onCancel = client::cancelPairing,
-                        keyHaptics = hapticsTyping,
-                        enabled = entering,
-                    )
+                bottom = { geometry ->
+                    if (onPasswordTab) {
+                        DeckTyping(geometry, deck, latch, capsOn, onDone = pair)
+                    } else {
+                        Numpad(
+                            onDigit = { if (entering) code = PairingEntry.append(code, it) },
+                            onDelete = { if (entering) code = PairingEntry.delete(code) },
+                            onSubmit = submit,
+                            onScan = null,
+                            onCancel = cancel,
+                            keyHaptics = hapticsTyping,
+                            enabled = entering,
+                        )
+                    }
                 },
+                keysShown = onPasswordTab,
             )
         } else {
             Box(
@@ -130,14 +227,22 @@ fun PairingCard(pairing: PairingUi, client: StreamClient, prefs: DevicePrefs) {
                 contentAlignment = Alignment.Center,
             ) {
                 Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(16.dp).verticalScroll(rememberScrollState())) {
-                    CardBody(pairing, code, { code = it }, typo, submit, drawn = false, actions = true, onCancel = client::cancelPairing)
+                    CardBody(
+                        pairing, code, { code = it }, typo, submit, drawn = false, actions = true, onCancel = cancel,
+                        onAsk = { client.askForCode() }, onTab = { field.wipe(); buffer.clear(); bufferLength = 0; client.selectPairingTab(it) },
+                        passwordState = field, canPair = canPair, onPair = pair,
+                    )
                 }
             }
         }
     }
 }
 
-/** The card itself; [actions] draws Scan, Cancel and Pair (the laptop posture has them on the Numpad). */
+/**
+ * The card itself; [actions] draws Cancel and Pair (the laptop posture has them on the deck).
+ * [passwordState] is the system-keyboard field's text, or [passwordLength] bullets when [drawn];
+ * the Password tab is shown while the card's step is PASSWORD or CHECKING_PASSWORD, the Code tab otherwise.
+ */
 @Composable
 internal fun CardBody(
     pairing: PairingUi,
@@ -150,16 +255,56 @@ internal fun CardBody(
     onCancel: () -> Unit,
     /** TEST ONLY (the gallery): the code field never asks for the focus, so no IME comes up and the page keeps its scroll. */
     preview: Boolean = false,
+    onAsk: () -> Unit = {},
+    onTab: (PairingTab) -> Unit = {},
+    passwordState: TextFieldState? = null,
+    passwordLength: Int = 0,
+    canPair: Boolean = false,
+    onPair: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val complete = PairingEntry.complete(code) && !typo
     val error = if (typo) stringResource(R.string.pair_code_typo) else pairing.error
+    val passwordTab = pairing.step == PairingUi.Step.PASSWORD || pairing.step == PairingUi.Step.CHECKING_PASSWORD
     Surface(Modifier.widthIn(max = 420.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerLow, contentColor = colors.onSurface) {
         Column(Modifier.padding(20.dp)) {
             Text(stringResource(R.string.pair_title, pairing.macName), style = MaterialTheme.typography.headlineSmall)
-            if (pairing.step == PairingUi.Step.ASKING) {
+            if (pairing.tabs.size > 1) {
+                val busy = pairing.step in BUSY
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    pairing.tabs.forEachIndexed { i, tab ->
+                        SegmentedButton(
+                            selected = tab == pairing.tab, onClick = { onTab(tab) }, enabled = !busy,
+                            shape = SegmentedButtonDefaults.itemShape(i, pairing.tabs.size),
+                        ) {
+                            Text(stringResource(if (tab == PairingTab.PASSWORD) R.string.pair_tab_password else R.string.pair_tab_code, pairing.macName))
+                        }
+                    }
+                }
+            }
+            if (passwordTab) {
+                val checking = pairing.step == PairingUi.Step.CHECKING_PASSWORD
+                Text(
+                    stringResource(R.string.pair_password_caption, pairing.macName), Modifier.padding(top = 12.dp),
+                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                )
+                if (drawn) {
+                    DrawnPasswordField(passwordLength, Modifier.padding(top = 16.dp), error = pairing.error != null)
+                } else if (passwordState != null) {
+                    PasswordField(passwordState, enabled = !checking, error = pairing.error != null, resetEye = pairing.error, onSubmit = onPair, modifier = Modifier.padding(top = 16.dp))
+                }
+                pairing.error?.let { ErrorLine(it) }
+                if (checking) Wait(stringResource(R.string.pair_checking_password))
+            } else if (pairing.step == PairingUi.Step.ASKING) {
                 Wait(stringResource(R.string.pair_asking, pairing.macName))
+            } else if (pairing.step == PairingUi.Step.ASK) {
+                pairing.note?.let { Note(it) }
+                pairing.error?.let { ErrorLine(it) }
+                FilledTonalButton(onClick = onAsk, modifier = Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.pair_ask_button, pairing.macName))
+                }
             } else {
+                pairing.note?.let { Note(it) }
                 Text(
                     stringResource(R.string.pair_enter_code, pairing.macName), Modifier.padding(top = 8.dp),
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
@@ -172,12 +317,13 @@ internal fun CardBody(
                 if (pairing.step == PairingUi.Step.CHECKING) Wait(stringResource(R.string.pair_checking))
             }
             if (actions) {
-                OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.padding(top = 20.dp).fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.pair_scan))
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onCancel, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cancel)) }
-                    if (pairing.step != PairingUi.Step.ASKING) {
+                    if (passwordTab) {
+                        Button(onClick = onPair, enabled = canPair, modifier = Modifier.padding(start = 8.dp).heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.pair))
+                        }
+                    } else if (pairing.step == PairingUi.Step.CODE || pairing.step == PairingUi.Step.CHECKING) {
                         Button(onClick = submit, enabled = pairing.step == PairingUi.Step.CODE && complete, modifier = Modifier.padding(start = 8.dp).heightIn(min = 48.dp)) {
                             Text(stringResource(R.string.pair))
                         }
@@ -188,9 +334,16 @@ internal fun CardBody(
     }
 }
 
+private val BUSY = setOf(PairingUi.Step.ASKING, PairingUi.Step.CHECKING, PairingUi.Step.CHECKING_PASSWORD)
+
 @Composable
-private fun Wait(words: String) {
-    Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun Note(words: String) {
+    Text(words, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+internal fun Wait(words: String) {
+    Row(Modifier.padding(top = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         Text(words, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -198,9 +351,9 @@ private fun Wait(words: String) {
 
 /** The line under the field (`.sl-support.is-error`): the `error` glyph and the words, in `error`. */
 @Composable
-private fun ErrorLine(words: String) {
+internal fun ErrorLine(words: String) {
     val error = MaterialTheme.colorScheme.error
-    Row(Modifier.padding(start = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.padding(start = 16.dp, top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Glyph(R.drawable.ms_error, error, 16.dp)
         Text(words, style = MaterialTheme.typography.bodySmall, color = error)
     }
@@ -213,7 +366,7 @@ private fun ErrorLine(words: String) {
  * the same width, so "0000 0000 0000" measures the whole code at any length).
  */
 @Composable
-private fun CodeField(code: String, onCode: (String) -> Unit, onDone: () -> Unit, enabled: Boolean, error: Boolean, drawn: Boolean, modifier: Modifier = Modifier, preview: Boolean = false) {
+internal fun CodeField(code: String, onCode: (String) -> Unit, onDone: () -> Unit, enabled: Boolean, error: Boolean, drawn: Boolean, modifier: Modifier = Modifier, preview: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
     val active = (drawn && enabled) || focused
@@ -258,19 +411,22 @@ private fun CodeField(code: String, onCode: (String) -> Unit, onDone: () -> Unit
                 LaunchedEffect(enabled) { if (enabled && !preview) runCatching { requester.requestFocus() } }
                 // The resting digits are a picture: TalkBack reads the field, which has the typed digits.
                 Text(line, style = style, maxLines = 1, softWrap = false, modifier = Modifier.clearAndSetSemantics {})
-                BasicTextField(
-                    value = code,
-                    onValueChange = { v -> onCode(PairingEntry.sanitize(v)) },
-                    enabled = enabled,
-                    singleLine = true,
-                    textStyle = style.copy(color = Color.Transparent),
-                    cursorBrush = SolidColor(colors.primary),
-                    visualTransformation = CodeGrouping,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { onDone() }),
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }
-                        .focusRequester(requester).onFocusChanged { focused = it.isFocused },
-                )
+                // The keyboard learns nothing from a pairing code.
+                NoPersonalizedLearning {
+                    BasicTextField(
+                        value = code,
+                        onValueChange = { v -> onCode(PairingEntry.sanitize(v)) },
+                        enabled = enabled,
+                        singleLine = true,
+                        textStyle = style.copy(color = Color.Transparent),
+                        cursorBrush = SolidColor(colors.primary),
+                        visualTransformation = CodeGrouping,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { onDone() }),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }
+                            .focusRequester(requester).onFocusChanged { focused = it.isFocused },
+                    )
+                }
             }
         }
     }

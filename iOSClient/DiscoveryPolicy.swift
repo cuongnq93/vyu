@@ -975,6 +975,29 @@ enum DiscoveryPolicy {
         tagged == nil && carriesTag && saved.contains { $0.bonjourName == name }
     }
 
+    /// Whether a network or Direct row is the guest's Mac's (`guestMac`, which is never saved): one under the
+    /// Bonjour name the guest paired on (`guestBonjourName`), whose tag names no saved Mac and which no saved
+    /// Mac takes by its name either. Never by its tag: a guest's recognition key is its own, random (the security
+    /// review of 2026-11-08, H3), so it resolves no tag; the Mac's own key, which did, named its rows on every
+    /// network for good. Such a row is dialed pinned to the guest's key; another key there ends the guest's
+    /// reconnect and marks nothing. A guest paired by address (no name) has no rows.
+    static func guestRow(rowMacID: String?, savedByName: String?, rowName: String, guestBonjourName: String?) -> Bool {
+        guard rowMacID == nil, savedByName == nil, let guestBonjourName else { return false }
+        return rowName == guestBonjourName
+    }
+
+    /// Whether Sill.app's viewer shares the clipboard with a session by itself, both ways (its subscription,
+    /// its look when its window becomes key, the other Mac's text written here): only with a session pinned to a
+    /// key this Mac knows, a saved Mac's or the guest's (`trust` `.saved`, and every remote session, which a
+    /// saved Mac's or the guest's key pins). Never with an open door's session, which took whatever key answered,
+    /// nor a plain one (the security review of 2026-11-08, S6). `trust` nil: no session at home.
+    static func sharesClipboardByItself(remote: Bool, trust: HomeTrust?) -> Bool {
+        switch trust {
+        case .saved?: return true
+        case .open?, .plain?, nil: return remote
+        }
+    }
+
     /// The door a row is dialed by: its record's, except that a row `otherTagUnderSavedName` on an
     /// open door (`p=0`) is dialed as one that requires pairing, so a tap asks and the Mac proves
     /// itself with its code. Any key there would hand a look-alike that took a saved Mac's name,

@@ -53,6 +53,12 @@ MUTANTS = [
     ("rounded toward zero", POINTER, "(v * 10_000).rounded() / 10_000", "(v * 10_000).rounded(.towardZero) / 10_000"),
     ("a position without inside", POINTER, "guard inside == true, let x, let y, x.isFinite, y.isFinite", "guard let x, let y, x.isFinite, y.isFinite"),
     ("a non-finite position", POINTER, "guard inside == true, let x, let y, x.isFinite, y.isFinite", "guard inside == true, let x, let y"),
+    ("a huge position passed on", POINTER, "return (Self.held(x), Self.held(y))", "return (x, y)"),
+    ("y unheld", POINTER, "return (Self.held(x), Self.held(y))", "return (Self.held(x), y)"),
+    ("held below only", POINTER, "min(max(v, drawnSpan.lowerBound), drawnSpan.upperBound)", "max(v, drawnSpan.lowerBound)"),
+    ("held above only", POINTER, "min(max(v, drawnSpan.lowerBound), drawnSpan.upperBound)", "min(v, drawnSpan.upperBound)"),
+    ("a wider span", POINTER, "public static let drawnSpan: ClosedRange<Double> = -1...2", "public static let drawnSpan: ClosedRange<Double> = -1e9...1e9"),
+    ("held to the frame alone", POINTER, "public static let drawnSpan: ClosedRange<Double> = -1...2", "public static let drawnSpan: ClosedRange<Double> = 0...1"),
     ("inside left out of the JSON when false", POINTER, "self.x = x; self.y = y; self.inside = inside; self.seen = seen",
      "self.x = x; self.y = y; self.inside = inside == false ? nil : inside; self.seen = seen"),
     # Numbers no plan will take (250 to 254): a kind renumbered onto a taken one does not compile, so the

@@ -354,7 +354,19 @@ check(MacPointer(x: 0.5, inside: true).position == nil && MacPointer(y: 0.5, ins
 check(MacPointer(x: .nan, y: 0.5, inside: true).position == nil && MacPointer(x: 0.5, y: .infinity, inside: true).position == nil,
       "position: not finite")
 check(MacPointer(x: 1.2, y: -0.1, inside: true).position.map { $0.x == 1.2 && $0.y == -0.1 } == true,
-      "position: out-of-range values are passed on (the sprite clamps them)")
+      "position: a little past the frame passed on (a pointer at an edge; the iPad's sprite clamps to it)")
+// The security review's follow-up (as F5): the number becomes a layer's geometry, so a huge one is held.
+check(MacPointer(x: 1e300, y: -1e300, inside: true).position.map { $0.x == 2 && $0.y == -1 } == true,
+      "position: 1e300 and -1e300 held to 2 and -1")
+check(MacPointer(x: -1, y: 2, inside: true).position.map { $0.x == -1 && $0.y == 2 } == true
+      && MacPointer(x: -1.0001, y: 2.0001, inside: true).position.map { $0.x == -1 && $0.y == 2 } == true,
+      "position: the span's ends kept, just past them held")
+check(MacPointer(x: .greatestFiniteMagnitude, y: -.greatestFiniteMagnitude, inside: true).position.map { $0.x == 2 && $0.y == -1 } == true,
+      "position: the largest finite numbers held")
+check(MacPointer.drawnSpan == -1...2, "position: the span")
+if let d = #"{"inside":true,"x":1e300,"y":0.5}"#.data(using: .utf8), let p = Wire.decode(MacPointer.self, from: d) {
+    check(p.position.map { $0.x == 2 && $0.y == 0.5 } == true, "position: 1e300 from the wire held")
+} else { check(false, "position: 1e300 from the wire decodes") }
 
 // The kind: 26, between the Mac's menus' 24, 25 and 27 (and the clipboard's 32, the sound's 43 and the keyframe
 // request's 44 since), every other kind unchanged, and a reader that knows it takes it with its payload.

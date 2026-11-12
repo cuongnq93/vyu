@@ -59,7 +59,7 @@ MUTANTS = {
     "M23 the tail's deadline without the IO buffer": ("        return time(ofSample: h.tailStart) - ioBuffer - Self.margin",
                                                       "        return time(ofSample: h.tailStart) - Self.margin"),
     "M24 the picture's lag without its refreshes": (
-        "$0 - floor + Self.pictureRefreshes * refresh + Self.pictureExtra", "$0 - floor + Self.pictureExtra"),
+        "raw - floor + Self.pictureRefreshes * refresh + Self.pictureExtra", "raw - floor + Self.pictureExtra"),
     "M25 the frames' mean for their median": ("            raw = Self.median(sortedRaws)",
                                               "            raw = sortedRaws.reduce(0, +) / Double(sortedRaws.count)"),
     "M26 what waited for the engine never placed": ("        for a in list { out.add(place(a, now: now)) }",
@@ -88,6 +88,17 @@ MUTANTS = {
         "        if hand != nil, let d = deadline, now >= d { out.add(handOver(fadeOut: true)) }\n", ""),
     "M38 a packet that waited behind the engine counted when the playout took it": (
         "        let arrival = came ?? now\n", "        let arrival = now\n"),
+    # Frame stamps the Mac chose (the security review of 2026-11-08: 1e16 trapped in behindMs's Int()).
+    "M39 any frame stamp taken (the bug before it)": (
+        "        guard raw.isFinite, Self.near(raw, floor) else { return }", "        guard raw.isFinite else { return }"),
+    "M40 frames kept from before the first packet lag on": (
+        "        guard let raw, Self.near(raw, floor) else { return nil }", "        guard let raw else { return nil }"),
+    "M41 the milliseconds unheld": (
+        "        return Int((min(max(seconds, -stampSpread), stampSpread) * 1000).rounded())",
+        "        return Int((seconds * 1000).rounded())"),
+    "M42 a spread of a second, not a day": ("    static let stampSpread = 86_400.0", "    static let stampSpread = 1.0"),
+    "M43 the spread one way only": ("        return abs(raw - floor) <= stampSpread", "        return raw - floor <= stampSpread"),
+    "M44 NaN milliseconds unheld": ("        guard !seconds.isNaN else { return 0 }\n", ""),
 }
 caught = 0
 for name, (old, new) in MUTANTS.items():

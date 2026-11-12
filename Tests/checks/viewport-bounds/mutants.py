@@ -1,4 +1,4 @@
-"""Mutants of Viewport.swift (Sources/StreamProtocol; ViewportBounds, ClientStats.lateSince): each changes
+"""Mutants of Viewport.swift (Sources/StreamProtocol; ViewportBounds, ClientStats.lateSince, CursorShapeBlob): each changes
 it in one place, is compiled with StreamMessage.swift and the check (main.swift) and must make it fail. A
 mutant that does not compile is not counted as caught; one that traps (whole() as Int() was, the late
 count's plain +) fails the check, so it is.
@@ -24,6 +24,8 @@ WHOLE = ("        if let i = Int(exactly: x.rounded(.towardZero)) { return Strin
 NUMBER = "        if x == x.rounded(), let i = Int(exactly: x) { return String(i) }\n"
 LATE_MORE = "        let more = max(0, late ?? 0)\n"
 LATE_SUM = "        return count > Int.max - more ? Int.max : count + more\n"
+CURSOR = ("        guard size.width > 0, size.width <= maxSide, size.height > 0, size.height <= maxSide,\n"
+          "              hot.x >= -size.width, hot.x <= 2 * size.width, hot.y >= -size.height, hot.y <= 2 * size.height else { return nil }\n")
 MUTANTS = [
     # The bounds a host takes.
     ("B1 the old rule: any side above 0 taken (the bug: 1e300 points reached the fit)", SIDES,
@@ -66,6 +68,16 @@ MUTANTS = [
     ("L2 a negative count subtracted", LATE_MORE, "        let more = late ?? 0\n"),
     ("L3 the sum stops one short of Int.max", LATE_SUM, "        return count > Int.max - more ? Int.max - 1 : count + more\n"),
     ("L4 the sum wraps around", LATE_SUM, "        return count &+ more\n"),
+    # The Mac's cursor shape (the security review of 2026-11-08: a NaN hotspot raised CALayerInvalidGeometry).
+    ("C1 every shape taken (the bug before it)", CURSOR, ""),
+    ("C2 a NaN hotspot let through (a test NaN passes)", "hot.x >= -size.width, hot.x <= 2 * size.width,",
+     "!(hot.x < -size.width), !(hot.x > 2 * size.width),"),
+    ("C3 no ceiling on a side", "size.width <= maxSide, size.height > 0, size.height <= maxSide,", "size.height > 0,"),
+    ("C4 a side of 0 taken", "size.width > 0, size.width <= maxSide, size.height > 0,", "size.width >= 0, size.width <= maxSide, size.height >= 0,"),
+    ("C5 the hotspot unbounded", "              hot.x >= -size.width, hot.x <= 2 * size.width, hot.y >= -size.height, hot.y <= 2 * size.height else { return nil }\n",
+     "              true else { return nil }\n"),
+    ("C6 the hotspot's y held by the width", "hot.y >= -size.height, hot.y <= 2 * size.height", "hot.y >= -size.width, hot.y <= 2 * size.width"),
+    ("C7 a 1024-point ceiling", "public static let maxSide: CGFloat = 512", "public static let maxSide: CGFloat = 1024"),
 ]
 caught = 0
 for name, old, new in MUTANTS:

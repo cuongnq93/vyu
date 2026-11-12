@@ -8,6 +8,37 @@ Formerly winstream; the folder still carries the old name.
 
 ## Current step
 
+**Security fixes (2026-11-08/12, branch `security-fixes` from main at 30c2130, the Swift half of the security
+review of 2026-11-08; personal repository, not pushed).** F1 Sill.app's password copies (the suggested unattended
+password, the one-time password) written as a device's text is, for this Mac only and marked with this launch's
+ID (`OwnCopy`, one per process), so no device sharing the clipboard gets them (`clipboard` 349, 97 of 97 mutants).
+F2 `-oneTimePassword` ignored by Sill.app with a line, its saved domain alone (`AppIdentity.switchAtLaunch`;
+`test-host` 551, 31 of 31). F3 a password typed for a known Mac's row pinned to its key (a saved Mac by tag or
+name, a removed one, the guest's), none for a new key or another tag under a saved name: the connect window
+opens such a row on Code with "‹Mac› has a new key. Pair with the code it shows." (another tag under the name: "This
+isn’t the ‹Mac› this Mac paired with. …"; `PasswordCopy.passwordPin`;
+`password-copy`, `connect-rows` 28 and 20 of 20). F4 kind 20's `retryAfter` held to 1 s…24 h (`password-copy`
+35, 22 of 22). F5 a cursor shape no layer can take refused (`viewport-bounds` 100, 37 of 37), a frame stamp a
+day off the sound's ignored and `behindMs` held (`audio-playout` 224, 44 of 44). F6 Sill.app's saved Macs and
+groups from its own domain only. SECURITY.md's known paragraph rewritten, two items added. **Untested:** every
+fix on a device and in Sill.app itself (the copies' marker against a real device, the argument ignored, a
+look-alike's row, a hostile host); the iOS app only typechecked here. **Wave 2** (owner's decisions): K1 a remote
+dial takes its own Mac's key alone, #46's supersede removed (`RemoteDialPolicy.takesKey`; `remote-rules` 163, 75
+of 75). K2 one password gate per door (`PasswordGates`): the remote door's pause leaves home open; the log and menu
+name the door (`password-gate` 50, 23 of 23). K3 a guest gets 32 random bytes as its recognition key, its rows
+found by the Bonjour name it paired on (`GuestPass.recognitionKey`, `DiscoveryPolicy.guestRow`; `guest-pass` 22,
+13 of 13). K4 the viewer shares the clipboard by itself only on a pinned session
+(`DiscoveryPolicy.sharesClipboardByItself`; `home-device` 245, 156 of 156). Untested: loopback.sh (the screen
+was locked), and K4 live (a locked Mac shares no clipboard). Known (K4): after Pair This Mac… on a session at an
+open door, the clipboard is shared by itself only from the next connection (the session stays unpinned until then).
+**Fix round** (the reviews' minors): each of PasswordCopy's `duration` and `maxDuration` its own comment; a row
+under a saved Mac's name says "This isn’t the ‹Mac› this ‹device› paired with. …", "has a new key" only for a
+real new key (`PasswordPin.codeOnly`'s reason; `password-copy` 39, 26 of 26; `connect-rows` 30, 23 of 23); DEBUG
+`-SillHomePassword` through the same pin rule; kind 26's drawn position held to -1…2 (`MacPointer.drawnSpan`;
+`pointer-control` 164, 39 of 39); a password's ok takes its key and `access` from one fact (`GuestPass.okFields`;
+`guest-pass` 25, 17 of 17); the gate's door mapped by an exhaustive switch; the paused status names the pause that
+ends soonest whole (`PasswordGates.shownPause`; `password-gate` 55, 27 of 27).
+
 **Password access and the new Connect window (2026-11-06/07, branch `password-access` from main at 4796b20
 of the personal repository `cuongnq93/sill`, phase 1 of 3; for personal use, never sent to Saffsanity/sill).**
 The spec is docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md, the plan
@@ -3079,7 +3110,9 @@ sessions are as they were (H2: the CLI's output and kind 16 unchanged).
   branch, `release-0.5.1` (its privacy line was in since the merge's review).
 
 **A Mac set up again: the old saved record retires itself (2026-09-28, branch `stale-duplicate-fix`
-from main at 72d8d1d).** Noah: "When using Tailscale, it shows Noah's MacBook Pro and Noah's MacBook
+from main at 72d8d1d; removed on 2026-11-08 by the security review's S2, branch `security-fixes`: the name
+is the Mac's own claim, so a remote dial now takes its own record's key alone, RemoteDialPolicy.takesKey,
+and the old record fails until Forgotten).** Noah: "When using Tailscale, it shows Noah's MacBook Pro and Noah's MacBook
 Pro (2) and only 2 works." Sill for Mac 0.4.0's new key made the device pair again (#44), and the old
 record stayed (#44's known gap): away from home both were Remote rows, the old one's pin refused.
 Device only, no wire change:
@@ -8513,7 +8546,8 @@ else): `SILL_TEST_ONE_TIME=K7M2X9PQ` fixes the one-time password (it never chang
 makes every pause that long, `SILL_TEST_GUEST_GRACE=<s>` a guest's grace, `SILL_TEST_DISCONNECT_GUEST_AFTER=<s>`
 disconnects each guest s seconds after it joins (goodbye `guestEnded`). Its lines: "Password: ‹device›
 paired with the unattended password from ‹source›.", "Password: a wrong password from ‹source›; ‹n› tries
-left before a pause.", "Password: 5 wrong passwords; password pairing paused for ‹duration›.", "Guest:
+left before a pause at the home door.", "Password: 5 wrong passwords at the home door; password pairing paused
+there for ‹duration›." (each door its own gate since wave 2 of the security fixes), "Guest:
 ‹device› joined with the one-time password from ‹source›; it changed.", "Guest: ‹device› disconnected
 from this Mac.", "Settings from ‹device› refused: a guest"; never a password or K. A test client:
 `sillclient.py --identity=DIR --pair-password=P` (or `--pair-one-time=P`), then its session, where Python's

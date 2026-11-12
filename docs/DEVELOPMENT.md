@@ -1515,13 +1515,16 @@ come later.
   does. Turning the switch off leaves guests in; Quit ends them all. A device
   already paired that types the one-time password stays paired, and is no
   guest.
-- **Guessing over the network:** after a wrong password the next try, from any
-  device, is taken 1, 2, 4, then 8 seconds later ("‹Mac› is checking another
+- **Guessing over the network:** each door counts on its own (the home door and
+  the remote door: wrong passwords from the internet never pause the one at
+  home). After a wrong password the next try at that door, from any device, is
+  taken 1, 2, 4, then 8 seconds later ("‹Mac› is checking another
   password. Try again in a moment." sooner, counting nothing). The unattended
   password's fifth wrong one in a row pauses password pairing for 1 minute,
   then 5, 15 and 60 minutes at each next pause; meanwhile every try, the right
   one too, gets "Too many wrong passwords. Try again in ‹duration›.", and the
-  status menu shows Password Pairing Paused, dimmed. A right password ends the
+  status menu shows Password Pairing Paused, dimmed ("on This Network" or "for
+  Remote Access" when only one door is paused). A right password ends the
   streak, and 24 hours with no wrong one bring the pauses back to the first.
   The one-time password's fifth wrong one draws a new one instead ("Wrong
   one-time password. ‹Mac› shows a new one now."). All of it is in memory.

@@ -206,8 +206,8 @@ enum ConnectionList {
         return next
     }
 
-    /// A saved record retired for a newer one of the same Mac (SavedMacs.superseding, a re-pairing that
-    /// replaces a record whose Mac has a new key): its group goes to the record that takes its place,
+    /// A saved record retired for a newer one of the same Mac (a re-pairing that replaces a record whose
+    /// Mac has a new key, SavedMacs.replacingNewKey): its group goes to the record that takes its place,
     /// unless that one has a group of its own.
     static func carryingGroup(from old: String, to new: String, in groups: [String: String]) -> [String: String] {
         guard old != new, let group = groups[old] else { return groups }

@@ -11,7 +11,7 @@ import app.sill.protocol.pairing.SafeText
  * again.
  */
 object GoodbyePolicy {
-    enum class Words { DISCONNECTED, QUIT, REMOVED, REMOTE_OFF, INTERNET_OFF, BUSY, PAIRING_REQUIRED, UPDATE, CLOSED }
+    enum class Words { DISCONNECTED, QUIT, REMOVED, REMOTE_OFF, INTERNET_OFF, BUSY, PAIRING_REQUIRED, UPDATE, CLOSED, GUEST_ENDED }
 
     data class Outcome(
         val words: Words,
@@ -33,20 +33,25 @@ object GoodbyePolicy {
     const val MESSAGE_LIMIT = 300
     const val QUIT_WAIT_MS = 3_000L
 
-    fun outcome(goodbye: Goodbye?, saved: Boolean): Outcome {
-        if (goodbye == null) return Outcome(Words.DISCONNECTED, reconnect = true, remoteAllowed = saved)
+    fun outcome(goodbye: Goodbye?, saved: Boolean, guest: Boolean = false): Outcome {
+        if (guest && goodbye != null && (goodbye.reason == Goodbye.GUEST_ENDED || goodbye.reason == Goodbye.REMOVED)) {
+            // The Mac's user ended it, or the Mac forgot its guest: over, with nothing saved to revoke.
+            return Outcome(Words.GUEST_ENDED, message(goodbye), reconnect = false, remoteAllowed = false, isNotice = goodbye.message != null)
+        }
+        if (goodbye == null) return Outcome(Words.DISCONNECTED, reconnect = true, remoteAllowed = saved && !guest)
         return when (goodbye.reason) {
-            Goodbye.QUIT -> Outcome(Words.QUIT, reconnect = true, remoteAllowed = saved, firstDialDelayMs = QUIT_WAIT_MS)
+            Goodbye.QUIT -> Outcome(Words.QUIT, reconnect = true, remoteAllowed = saved && !guest, firstDialDelayMs = QUIT_WAIT_MS)
             Goodbye.REMOVED -> Outcome(Words.REMOVED, reconnect = false, remoteAllowed = false, revoke = saved)
             Goodbye.REMOTE_OFF -> Outcome(Words.REMOTE_OFF, reconnect = true, remoteAllowed = false)
             Goodbye.INTERNET_OFF -> Outcome(Words.INTERNET_OFF, reconnect = true, remoteAllowed = false)
-            Goodbye.BUSY -> Outcome(Words.BUSY, reconnect = true, remoteAllowed = saved)
+            Goodbye.BUSY -> Outcome(Words.BUSY, reconnect = true, remoteAllowed = saved && !guest)
             Goodbye.PAIRING_REQUIRED -> Outcome(Words.PAIRING_REQUIRED, reconnect = false, remoteAllowed = false)
+            Goodbye.GUEST_ENDED -> Outcome(Words.GUEST_ENDED, message(goodbye), reconnect = false, remoteAllowed = false, isNotice = true)
             Goodbye.UPDATE -> Outcome(
-                Words.UPDATE, message(goodbye), reconnect = goodbye.reconnect == true, remoteAllowed = saved,
+                Words.UPDATE, message(goodbye), reconnect = goodbye.reconnect == true, remoteAllowed = saved && !guest,
                 isNotice = true, minimumVersion = goodbye.minimumVersion?.takeIf { VERSION.matches(it) },
             )
-            else -> Outcome(Words.CLOSED, message(goodbye), reconnect = goodbye.reconnect == true, remoteAllowed = saved, isNotice = true)
+            else -> Outcome(Words.CLOSED, message(goodbye), reconnect = goodbye.reconnect == true, remoteAllowed = saved && !guest, isNotice = true)
         }
     }
 

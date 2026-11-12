@@ -46,10 +46,8 @@ struct PasswordSheet: View {
             if let suggested {
                 HStack {
                     Text(suggested).font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                    Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(suggested, forType: .string)
-                    } label: { Image(systemName: "doc.on.doc") }
+                    // For this Mac only, marked as Sill's own: never sent to a device (OwnCopy).
+                    Button { OwnCopy.copyOnThisMacOnly(suggested) } label: { Image(systemName: "doc.on.doc") }
                         .buttonStyle(.borderless)
                         .help("Copy")
                 }

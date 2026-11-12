@@ -1999,7 +1999,9 @@ features kept whole. Where they meet, beyond the text:
   row found not to be the Mac never dialed again while it is listed, the fewest tries first, so a
   look-alike replaying the public tag cannot keep the session from the Mac's own row. After #46's
   `superseding` the session goes on as the newer record, whose key both the remote dial and the move
-  home pin. The DEBUG row of `-SillMoveHomeTest` stands for the session's Mac (main's `stands`) at a
+  home pin. (#46's supersede was removed on 2026-11-08, the security review's S2: the name it went by is
+  the Mac's own claim, so a Mac once paired could rename itself and take another's sessions. A remote
+  dial takes its own record's key alone; the old record fails until the person Forgets it.) The DEBUG row of `-SillMoveHomeTest` stands for the session's Mac (main's `stands`) at a
   door that requires pairing, so its host runs `--remote --pairing`.
 - **The kind 18 floor (the adversarial review's race), fixed.** The move home's kind 18 is now held
   to the remote session's newest one as the move began, not as the probe is judged, so a kind 18

@@ -87,6 +87,17 @@ enum AppIdentity {
         }
         return "Running from \(f.bundlePath), which is not a .app, as Sill.app itself (\(why)): it takes no test hook."
     }
+
+    /// A saved switch that bears on who gets in, read at launch: the one-time password's (Settings ›
+    /// Devices; the security review of 2026-11-08). Sill.app takes only what it saved itself (`saved`, its
+    /// own defaults domain; off when it never saved one), never a launch argument, which any process that
+    /// starts Sill.app can give it, as it takes no `-requirePairing` (AppModel.launchRequirePairing): an
+    /// argument given (`argumentGiven`) is ignored, with a line (`argumentIgnored`). The bare binary, the
+    /// one test host, takes UserDefaults' answer (`merged`), an argument over the saved value, as before.
+    static func switchAtLaunch(bundled: Bool, saved: Bool?, argumentGiven: Bool, merged: Bool) -> (on: Bool, argumentIgnored: Bool) {
+        guard bundled else { return (merged, false) }
+        return (saved ?? false, argumentGiven)
+    }
 }
 
 extension AppIdentity.Facts {

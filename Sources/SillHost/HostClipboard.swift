@@ -16,8 +16,8 @@ import StreamProtocol
 ///   Universal Clipboard is never read; a password manager's copy goes like any other (2026-10-29).
 /// - A device's text becomes the pasteboard's, written for this Mac only (`.currentHostOnly`: Universal
 ///   Clipboard does not carry it to the person's other devices, the sender among them) with the
-///   marker `ClipboardPolicy.ownType` naming this launch; it goes to every other subscriber at once,
-///   and the look never sends it again.
+///   marker `ClipboardPolicy.ownType` naming this launch (OwnCopy, which Sill.app's Copy buttons for a
+///   password use too); it goes to every other subscriber at once, and the look never sends it again.
 /// - Off (`HostConfig.shareClipboard`, `setEnabled`): every subscription dropped, nothing looked at,
 ///   and a kind 32 ignored without a word or an answer. The coordinator's window lists say
 ///   `clipboard` only while it is on.
@@ -356,11 +356,7 @@ final class HostClipboard {
         /// the middle of. Nothing on this queue ever waits for the main actor, so it cannot deadlock.
         func write(_ text: String) {
             queue.sync {
-                let prepared = self.board.prepareForNewContents(with: .currentHostOnly)
-                let item = NSPasteboardItem()
-                item.setString(text, forType: .string)
-                item.setString(self.launchID, forType: NSPasteboard.PasteboardType(ClipboardPolicy.ownType))
-                self.board.writeObjects([item])
+                let prepared = OwnCopy.write(text, to: self.board, launchID: self.launchID)
                 // The count after it: read back while macOS allows reads, as the looks do; else the one
                 // the write began with, which the write itself does not move.
                 let count = self.lastAccess.map(ClipboardPolicy.hostLooks) == false ? prepared : self.board.changeCount

@@ -123,6 +123,8 @@ class SavedMacsTest {
         assertEquals(listOf("10.0.0.2:52000"), mac("B", lastWorked = "10.0.0.2:51000").reachedAt("10.0.0.2:52000").worked)
         // A name is one host whatever its case.
         assertEquals(listOf("mac.example.TS.NET:7456"), mac("C").reachedAt("Mac.Example.ts.net:7455").reachedAt("mac.example.TS.NET:7456").worked)
+        // An IPv6 host is one host however it is written.
+        assertEquals(listOf("[fe80::0001%wlan0]:7456"), mac("C6").reachedAt("[fe80::1%wlan0]:7455").reachedAt("[fe80::0001%wlan0]:7456").worked)
         // Four hosts are kept, a host's new port not counting twice.
         val four = mac("D").reachedAt("a:1").reachedAt("b:1").reachedAt("c:1").reachedAt("d:1").reachedAt("b:2").reachedAt("e:1")
         assertEquals(listOf("e:1", "b:2", "d:1", "c:1"), four.worked)
@@ -217,5 +219,54 @@ class SavedMacsTest {
         assertEquals("10.0.0.2:7455", hostPort("10.0.0.2", 7455))
         assertEquals("[fe80::1%wlan0]:52000", hostPort("fe80::1%wlan0", 52000))
         assertEquals("mac.local:7455", hostPort("mac.local", 7455))
+    }
+
+    // A pairing laid over what was known (Task 15's review).
+
+    private fun known(id: String) = mac(id, lastWorked = null).copy(
+        bonjourName = "Studio", remotePort = 7460, form = "laptop",
+        addresses = listOf(app.sill.protocol.model.MacAddress("100.64.0.1", null, "vpn", "Tailscale")),
+        worked = listOf("10.0.0.9:7455"), issuedAt = 5.0, lastConnectedAt = 9.0,
+    )
+
+    @Test fun pairingAgainKeepsWhatWasKnownOfTheMac() {
+        val prior = known("A")
+        val again = mac("A").copy(pairedAt = 2_000_000_000.0).reachedAt("100.64.0.1:7455")
+        val out = SavedMacs(listOf(prior, mac("B"))).pairing(again).byMacID("A")!!
+        assertEquals("Studio", out.bonjourName)
+        assertEquals(prior.addresses, out.addresses)
+        assertEquals(7460, out.remotePort)
+        assertEquals("laptop", out.form)
+        assertEquals(listOf("100.64.0.1:7455", "10.0.0.9:7455"), out.worked)
+        assertEquals("100.64.0.1:7455", out.lastWorked)
+        assertEquals(2_000_000_000.0, out.pairedAt, 0.0)
+        // What the pairing itself says wins.
+        val said = again.copy(bonjourName = "Studio (2)", remotePort = 7455, addresses = listOf(app.sill.protocol.model.MacAddress("100.64.0.9", null, "vpn", "Tailscale")))
+        val o2 = SavedMacs(listOf(prior)).pairing(said).byMacID("A")!!
+        assertEquals("Studio (2)", o2.bonjourName)
+        assertEquals(7455, o2.remotePort)
+        assertEquals(said.addresses, o2.addresses)
+        assertEquals(2, SavedMacs(listOf(prior, mac("B"))).pairing(again).macs.size)
+    }
+
+    @Test fun aMacSetUpAgainReplacesTheRecordItSuspected() {
+        val old = known("OLD")
+        val fresh = mac("NEW").reachedAt("100.64.0.1:7455")
+        val out = SavedMacs(listOf(old, mac("X"))).pairing(fresh, replaces = "OLD")
+        assertEquals(listOf("X", "NEW"), out.macs.map { it.macID })
+        val n = out.byMacID("NEW")!!
+        assertEquals("Studio", n.bonjourName)
+        assertEquals("laptop", n.form)
+        assertEquals(old.addresses, n.addresses)
+        assertEquals(listOf("100.64.0.1:7455", "10.0.0.9:7455"), n.worked)
+        // Its own key, its own record: nothing of the old key's (kind 18's date, a session's time, a removal).
+        assertNull(n.issuedAt)
+        assertNull(n.lastConnectedAt)
+        assertFalse(n.revoked)
+        assertEquals(fresh.fingerprint, n.fingerprint)
+        // No record named, or the same Mac after all: nothing else goes.
+        assertEquals(3, SavedMacs(listOf(old, mac("X"))).pairing(fresh).macs.size)
+        assertEquals(listOf("X", "OLD"), SavedMacs(listOf(old, mac("X"))).pairing(known("OLD").copy(bonjourName = null), replaces = "OLD").macs.map { it.macID })
+        assertEquals(2, SavedMacs(listOf(mac("X"))).pairing(fresh, replaces = "GONE").macs.size)
     }
 }

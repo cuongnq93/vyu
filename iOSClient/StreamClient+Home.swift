@@ -29,17 +29,14 @@ enum DeviceTLS {
     /// whose pin fails is never reported as waiting or failed, it goes back to preparing and tries
     /// again (the simulator against a synthetic host with another key, 2026-09-27: "Connecting to…"
     /// for good, no state after `.preparing`), so a dial that must end at a refused pin hears it
-    /// here.
-    ///
-    /// `alsoAccept`: other saved Macs' keys that may answer in the pin's place at this address
-    /// (RemoteDialPolicy.successors: a Mac set up again, whose newer record this device holds too);
-    /// the caller reads which key completed the handshake off the ready connection.
+    /// here. The pin's key alone, never another saved Mac's (RemoteDialPolicy.takesKey).
     static func options(identity: RemoteIdentity, alpn: String, pin: Data?, queue: DispatchQueue,
-                        alsoAccept: [Data] = [], onPinRefused: (() -> Void)? = nil) -> NWProtocolTLS.Options {
+                        onPinRefused: (() -> Void)? = nil) -> NWProtocolTLS.Options {
         RemoteTLS.options(identity: identity.tls, role: .client(alpn: alpn), verify: { fp in
-            guard let pin else { return fp != nil }
-            if let fp, fp != pin, alsoAccept.contains(fp) { return true }
-            guard fp == pin else { onPinRefused?(); return false }
+            guard RemoteDialPolicy.takesKey(fp, pin: pin) else {
+                if pin != nil { onPinRefused?() }
+                return false
+            }
             return true
         }, queue: queue)
     }
@@ -429,6 +426,13 @@ extension StreamClient {
             // paired, and a tap connects with any key, as a tap there always has.
             endAtHome(DiscoveryPolicy.HomeCopy.otherKey(mac: name, device: Self.deviceWord))
         case .wrongKey:
+            if let g = guestMac, s.macID == g.macID {
+                // A guest's row (found by its Bonjour name) answered with another key: the guest's reconnect ends
+                // there. Nothing is marked new-key or revoked: the guest's Mac was never saved (the security
+                // review of 2026-11-08, H3).
+                endAtHome(DiscoveryPolicy.HomeCopy.otherKey(mac: g.name, device: Self.deviceWord))
+                return true
+            }
             let tried = s.row.map { $0.tried + [$0.id] } ?? []
             guard let mac = saved, let pin = mac.fingerprintData else {
                 endAtHome(RemoteCopy.dialFailure(.wrongMac, mac: name, candidate: nil, vpnName: nil, device: Self.deviceWord))
@@ -505,7 +509,21 @@ extension StreamClient {
         // would ask (Scripts/mac-viewer/loopback.sh's password runs): `-SillHomePassword <text>`.
         if let text = UserDefaults.standard.string(forKey: "SillHomePassword"), !text.isEmpty {
             print("harness: typing the password instead of asking")
-            pairPassword(text, target: start.target, name: start.name)
+            // The pin rule a typed password meets (PasswordCopy.passwordPin): a row's through pairPassword(_:row:);
+            // an address (`-SillConnect`) has no row, so the saved Mac the ask names, if any, is all that is known.
+            if let id = start.target.row, let mac = macs.first(where: { $0.id == id }) {
+                pairPassword(text, row: mac)
+                return
+            }
+            let saved = start.savedID.flatMap { savedMac($0) }
+            switch PasswordCopy.passwordPin(saved: saved.map { (key: $0.fingerprintData, newKey: $0.newKey == true) },
+                                            guestKey: nil, otherTagUnderSavedName: false) {
+            case .anyKey: pairPassword(text, target: start.target, name: start.name, pin: nil)
+            case .key(let key): pairPassword(text, target: start.target, name: start.name, pin: key)
+            case .codeOnly(let why):
+                cancelHomeAsk(idleStatus: false)
+                pairing = .failed(.password(PasswordCopy.codeOnly(why, mac: start.name, device: Self.deviceWord)))
+            }
             return
         }
         #endif
@@ -731,23 +749,50 @@ extension StreamClient {
     }
 
     /// A password typed for a row that pairs first (spec §6.3): `sill-pair/1` to the row as a tap dials it,
-    /// any key (the proofs bind both keys), kind 19 of the second generation with K from the password. One
-    /// field takes both passwords: what was typed says which (PasswordPairing.classify).
+    /// kind 19 of the second generation with K from the password. One field takes both passwords: what was
+    /// typed says which (PasswordPairing.classify). The key it may go to is `passwordPin(for:)`'s: any key
+    /// only for an unsaved Mac's row (the proofs bind both keys); a Mac this device knows, its key alone; and
+    /// none for a Mac with a new key, which pairs with its code (the security review of 2026-11-08: a
+    /// look-alike replaying a saved Mac's tag got the proof, to guess the password from offline). The connect
+    /// window offers no password field there either (ConnectRows.Row.passwordNote); this refuses all the same.
     func pairPassword(_ text: String, row mac: FoundMac) {
         guard let endpoint = mac.endpoint else { return }
+        let pin: Data?
+        switch passwordPin(for: mac) {
+        case .anyKey: pin = nil
+        case .key(let key): pin = key
+        case .codeOnly(let why):
+            cancelHomeAsk(idleStatus: false)
+            pairing = .failed(.password(PasswordCopy.codeOnly(why, mac: mac.name, device: Self.deviceWord)))
+            return
+        }
         let wired = wiredDial(for: mac)
         let target = HomeDialer.Target(endpoint: wired?.endpoint ?? endpoint, fallback: wired != nil ? endpoint : nil,
                                        peerToPeer: mac.direct, row: mac.id, label: wired?.via ?? mac.name)
-        pairPassword(text, target: target, name: mac.name)
+        pairPassword(text, target: target, name: mac.name, pin: pin)
     }
 
-    /// The password's proof to `target`, a row's or (DEBUG `-SillConnect`) an address's. Nothing for an
-    /// empty field. K's PBKDF2 (about a second) runs off the main thread, in `homeExchange`.
-    private func pairPassword(_ text: String, target: HomeDialer.Target, name: String) {
+    /// Which key a password typed for `mac`'s row may go to (PasswordCopy.passwordPin): the saved Mac the row
+    /// names, by its tag or its Bonjour name; else the guest's Mac when the row is its (`guestRows`, by name);
+    /// else whether the row carries another tag under a saved Mac's name.
+    func passwordPin(for mac: FoundMac) -> PasswordCopy.PasswordPin {
+        let saved = mac.savedID.flatMap { id in savedMacs.first { $0.macID == id } }
+        let guest = guestRows.contains(mac.id) ? guestMac : nil
+        let byName = savedMacs.map { (macID: $0.macID, bonjourName: $0.bonjourName) }
+        return PasswordCopy.passwordPin(saved: saved.map { (key: $0.fingerprintData, newKey: $0.newKey == true) },
+                                        guestKey: guest?.fingerprintData,
+                                        otherTagUnderSavedName: DiscoveryPolicy.otherTagUnderSavedName(
+                                            tagged: mac.macID, carriesTag: mac.carriesTag, name: mac.name, saved: byName))
+    }
+
+    /// The password's proof to `target`, a row's or (DEBUG `-SillConnect`) an address's, pinned to `pin` when
+    /// it is a Mac this device knows. Nothing for an empty field. K's PBKDF2 (about a second) runs off the main
+    /// thread, in `homeExchange`.
+    private func pairPassword(_ text: String, target: HomeDialer.Target, name: String, pin: Data?) {
         let typed = PasswordPairing.classify(text)
         guard let method = typed.method else { return }
         cancelHomeAsk(idleStatus: false)
-        homeProof(targets: [target], pin: nil, method: method, key: { fp in PasswordPairing.key(typed, macFingerprint: fp) },
+        homeProof(targets: [target], pin: pin, method: method, key: { fp in PasswordPairing.key(typed, macFingerprint: fp) },
                   name: name, overlay: false, link: nil, scannedSecret: nil, working: PasswordCopy.checking)
     }
 

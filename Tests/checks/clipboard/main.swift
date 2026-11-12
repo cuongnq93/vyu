@@ -1,8 +1,9 @@
-import Foundation
+import AppKit
 
 // The clipboard's wire and rules (docs/clipboard-plan.md), against Sources/StreamProtocol compiled
-// into this binary:
-//   swiftc -O Sources/StreamProtocol/*.swift Tests/checks/clipboard/main.swift -o check
+// into this binary with the host's OwnCopy (Sill's own writes on a pasteboard):
+//   swiftc -O -package-name sill Sources/StreamProtocol/*.swift Sources/SillHost/OwnCopy.swift \
+//       Tests/checks/clipboard/main.swift -o check
 // Kind 32 and Clipboard's JSON both ways, the caps, what a device's message asks of the host, which
 // change of the Mac's pasteboard the host sends (Universal Clipboard's never read), who a device's
 // text goes to, the rate, the device's subscription, which text from the Mac it writes, the chip,
@@ -119,6 +120,39 @@ check(decide(plain + [P.ownType], marker: nil) == .send(P.payload(text: "x")!), 
 r = Reads()
 check(decide(plain, marker: "L1", reads: r) != .skip(.own) && r.marker == 0, "the marker is read only when its type is there")
 check(decide(plain + [P.ownType, "org.nspasteboard.ConcealedType"], marker: "L0") == .send(P.payload(text: "x")!), "another launch's own type beside a password manager's marker: a copy like any other")
+
+// Sill's own writes (Sources/SillHost/OwnCopy.swift), on a pasteboard of this run's own, released at the
+// end, never the Mac's clipboard. The security review of 2026-11-08: Sill.app's Copy buttons wrote a
+// password plainly, and the look sent it to every device that shared the clipboard, a guest's among them.
+// Each write here is judged as the host's look judges it (HostClipboard.Board's reads, then hostDecides).
+// `.currentHostOnly` (Universal Clipboard stays off it) leaves no type a read can see: no case tells it apart.
+let ownBoard = NSPasteboard(name: NSPasteboard.Name("me.saffer.sill.test.check.\(getpid())"))
+func looked(at board: NSPasteboard, launch: String) -> P.HostDecision {
+    let types = (board.pasteboardItems ?? []).flatMap { $0.types.map(\.rawValue) }
+    return P.hostDecides(types: types, changeCount: board.changeCount, ownChangeCount: nil, launchID: launch,
+                         ownMarker: { board.string(forType: NSPasteboard.PasteboardType(P.ownType)) },
+                         text: { board.string(forType: .string) })
+}
+let secret = "Kx7#mPq2!vRt-9"
+let countBefore = ownBoard.changeCount
+let began = OwnCopy.write(secret, to: ownBoard, launchID: "L1")
+check(began > countBefore && began == ownBoard.changeCount,
+      "the count the write began with, after its clearing; the write moves it no further (\(countBefore), \(began), \(ownBoard.changeCount))")
+check(looked(at: ownBoard, launch: "L1") == .skip(.own), "a text Sill wrote, as the host's look finds it: its own, never sent")
+check(ownBoard.string(forType: .string) == secret && ownBoard.pasteboardItems?.count == 1, "the text there as the one item, for the person to paste")
+check(looked(at: ownBoard, launch: "L2") == .send(P.payload(text: secret)!),
+      "another launch's host (another Sill on this Mac) takes it for a copy like any other: the marker is this launch's")
+check(UUID(uuidString: OwnCopy.launchID) != nil && OwnCopy.launchID == OwnCopy.launchID, "this launch's ID: one UUID for the whole process")
+OwnCopy.copyOnThisMacOnly("K7M2X9PQ", on: ownBoard)
+check(looked(at: ownBoard, launch: OwnCopy.launchID) == .skip(.own) && ownBoard.pasteboardItems?.count == 1,
+      "a password copied with Sill.app's Copy buttons (the one-time password, the suggested unattended one): this launch's own, never sent")
+check(ownBoard.string(forType: .string) == "K7M2X9PQ", "…and the password is what the clipboard holds")
+check(looked(at: ownBoard, launch: "L1") == .send(P.payload(text: "K7M2X9PQ")!), "…marked with this launch's ID, not another")
+ownBoard.clearContents()
+ownBoard.setString(secret, forType: .string)
+check(looked(at: ownBoard, launch: OwnCopy.launchID) == .send(P.payload(text: secret)!),
+      "the bug before it: a password written plainly is a copy like any other, sent to every device that shares the clipboard")
+ownBoard.releaseGlobally()
 check(decide(["public.png"], text: nil) == .skip(.noText), "no text: nothing")
 check(decide(plain, text: "") == .skip(.empty), "empty text: nothing")
 check(decide(plain, text: atCap + "!") == .skip(.tooLong), "over 256 KB: stays on the Mac")

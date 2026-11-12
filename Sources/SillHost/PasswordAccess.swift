@@ -4,7 +4,7 @@ import StreamProtocol
 
 /// Pairing with a password, on the Mac (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md
 /// §5): the unattended password's stored K (PasswordVerifierValue), the one-time password, the spacing and
-/// pauses (PasswordGate) and the guests it let in (GuestPass). RemoteAccess owns one and hands it each kind
+/// pauses (PasswordGates: each door its own) and the guests it let in (GuestPass). RemoteAccess owns one and hands it each kind
 /// 19 of the second generation (`judge`); what a right password does to the trust list, the snapshot and
 /// the lines stays RemoteAccess's, as for the code. Main actor, as RemoteAccess. Nothing here prints a
 /// password or K: the one-time password is printed only by the CLI's --one-time-password (`printsOneTime`),
@@ -42,12 +42,13 @@ package final class PasswordAccess {
     private(set) var unattended: PasswordVerifierValue.Read = .none
     private(set) var oneTimeOn = false
     private var oneTime: (text: String, key: SymmetricKey?)?
-    private var gate: PasswordGate
+    private var gate: PasswordGates
     private(set) var guests: GuestPass
     /// SILL_TEST_ONE_TIME on a test host: the one-time password, which then never changes.
     private var fixedOneTime: String?
-    private var pause: (until: Date, after: Int, from: String)?
-    private var pauseEnd: Task<Void, Never>?
+    /// Each door's pause while it runs, for the status, and the task that says when it ended.
+    private var pauses: [PasswordGates.Door: (until: Date, after: Int, from: String)] = [:]
+    private var pauseEnds: [PasswordGates.Door: Task<Void, Never>] = [:]
     private var expiry: Task<Void, Never>?
     /// Monotonic seconds (RemoteAccess's: the ask limits' clock, which runs through sleep), for the
     /// gate and the guests.
@@ -55,7 +56,7 @@ package final class PasswordAccess {
 
     init(pauseLengths: [Double] = PasswordGate.pauses, guestGrace: Double = GuestPass.grace, fixedOneTime: String? = nil,
          clock: @escaping () -> Double) {
-        gate = PasswordGate(pauseLengths: pauseLengths)
+        gate = PasswordGates(pauseLengths: pauseLengths)
         guests = GuestPass(grace: guestGrace)
         self.fixedOneTime = fixedOneTime.map(PasswordPairing.fold)
         self.clock = clock
@@ -68,7 +69,7 @@ package final class PasswordAccess {
     func useTestHooks(pause: String?, grace: String?, oneTime: String?, identity: HostIdentity) {
         if let pause {
             if let s = Double(pause), s > 0, s.isFinite {
-                gate = PasswordGate(pauseLengths: [s])
+                gate = PasswordGates(pauseLengths: [s])
                 print("TEST: every password pause lasts \(Self.seconds(s)) s (SILL_TEST_PASSWORD_PAUSE).")
             } else {
                 print("SILL_TEST_PASSWORD_PAUSE=\(pause) ignored: a number of seconds above 0.")
@@ -111,9 +112,12 @@ package final class PasswordAccess {
             PasswordStatus.Guest(id: Base64URL.encode(g.fingerprint), name: g.displayName,
                                  joinedAt: Date(timeIntervalSince1970: (wall + g.joinedAt - now).rounded()), inSession: g.sessions > 0)
         }
-        let until = pause.flatMap { $0.until.timeIntervalSince1970 > wall ? $0.until : nil }
+        let running = pauses.filter { $0.value.until.timeIntervalSince1970 > wall }
+        // One door's pause whole: the one that ends soonest (PasswordGates.shownPause).
+        let shown = PasswordGates.shownPause(pauses, until: { $0.until.timeIntervalSince1970 }, now: wall)?.pause
         return PasswordStatus(unattended: unattendedState, oneTimeOn: oneTimeOn, oneTime: oneTimeOn ? oneTime?.text : nil, guests: list,
-                              pausedUntil: until, pausedAfter: pause?.after ?? 0, pausedFrom: pause?.from)
+                              pausedUntil: shown?.until, pausedAfter: shown?.after ?? 0, pausedFrom: shown?.from,
+                              pausedTitle: PasswordGates.menuTitle(paused: Set(running.keys)) ?? "Password Pairing Paused")
     }
 
     /// The remote door takes `sill-pair/1` for a password while either password can be judged.
@@ -151,7 +155,7 @@ package final class PasswordAccess {
         }
         do { try store.savePasswordVerifier(record) } catch { return .store("\(error)") }
         unattended = .set(key: bytes, setAt: setAt)
-        gate.reset(.password)
+        gate.reset(.password)                // a new password: both doors' streaks afresh
         print("Password: the unattended password was set.")
         onChange?()
         return nil
@@ -202,11 +206,12 @@ package final class PasswordAccess {
 
     // MARK: Judging kind 19 of the second generation
 
-    /// One `password` or `oneTime` request. `source` names where it came from in the lines. `alreadyPaired`:
+    /// One `password` or `oneTime` request at `door`, whose gate alone it meets. `source` names where it came
+    /// from in the lines. `alreadyPaired`:
     /// the key is on the trust list (RemoteAccess), so a right one-time password makes it no guest: it is
     /// paired for good already, and a guest record beside that would outlive its Remove.
-    func judge(_ request: PairRequest, deviceFingerprint: Data, alreadyPaired: Bool, source: String, identity: HostIdentity,
-               macName: String) -> Outcome {
+    func judge(_ request: PairRequest, at door: PasswordGates.Door, deviceFingerprint: Data, alreadyPaired: Bool, source: String,
+               identity: HostIdentity, macName: String) -> Outcome {
         let proof = Base64URL.decode(request.proof) ?? Data()
         let generation = PasswordPairing.generation
         let device = Self.deviceName(request)
@@ -215,7 +220,7 @@ package final class PasswordAccess {
             guard case .set(let bytes, _) = unattended else {
                 return .answer(PairResult(ok: false, reason: PairResult.off, message: "\(macName) has no password set."))
             }
-            switch gate.admit(.password, now: clock()) {
+            switch gate.admit(.password, at: door, now: clock()) {
             case .busy(let after): return .answer(Self.busy(after))
             case .paused(let after): return .answer(Self.paused(after))
             case .judge: break
@@ -223,39 +228,42 @@ package final class PasswordAccess {
             let key = SymmetricKey(data: bytes)
             guard PairingProof.isValidDeviceProof(proof, key: key, deviceFingerprint: deviceFingerprint,
                                                   macFingerprint: identity.fingerprint, generation: generation) else {
-                switch gate.wrong(.password, now: clock()) {
+                switch gate.wrong(.password, at: door, now: clock()) {
                 case .triesLeft(let left):
-                    print("Password: a wrong password from \(source); \(left) tr\(left == 1 ? "y" : "ies") left before a pause.")
+                    print("Password: a wrong password from \(source); \(left) tr\(left == 1 ? "y" : "ies") left before a pause \(door.words).")
                     onChange?()
                     return .answer(PairResult(ok: false, reason: PairResult.wrongPassword, triesLeft: left, message: "Wrong password."))
                 case .pausedFor(let length):
-                    paused(for: length, from: source)
+                    paused(door, for: length, from: source)
                     return .answer(Self.paused(length))
                 case .renewOneTime:
                     return .answer(PairResult(ok: false, reason: PairResult.closed))   // never for .password
                 }
             }
-            gate.reset(.password)
-            pause = nil
-            pauseEnd?.cancel()
+            gate.right(.password, at: door)
+            pauses[door] = nil
+            pauseEnds[door]?.cancel()
             // Paired for good now: no longer a guest, if it was one (its key's sessions are a paired
             // device's from here on).
             forget(deviceFingerprint)
             print("Password: \(device) paired with the unattended password from \(source).")
-            return .paired(okResult(key: key, deviceFingerprint: deviceFingerprint, identity: identity, macName: macName, access: nil))
+            guard let ok = okResult(key: key, deviceFingerprint: deviceFingerprint, identity: identity, macName: macName, guest: false) else {
+                return .answer(PairResult(ok: false, reason: PairResult.closed))
+            }
+            return .paired(ok)
         case PairRequest.oneTime:
             guard oneTimeOn, let current = oneTime else {
                 return .answer(PairResult(ok: false, reason: PairResult.off, message: "\(macName)’s one-time password is off."))
             }
             // Its K is still being derived (about 0.1 s after it was drawn): nothing counted.
             guard let key = current.key else { return .answer(Self.busy(1)) }
-            switch gate.admit(.oneTime, now: clock()) {
+            switch gate.admit(.oneTime, at: door, now: clock()) {
             case .busy(let after), .paused(let after): return .answer(Self.busy(after))
             case .judge: break
             }
             guard PairingProof.isValidDeviceProof(proof, key: key, deviceFingerprint: deviceFingerprint,
                                                   macFingerprint: identity.fingerprint, generation: generation) else {
-                switch gate.wrong(.oneTime, now: clock()) {
+                switch gate.wrong(.oneTime, at: door, now: clock()) {
                 case .triesLeft(let left):
                     print("Guest: a wrong one-time password from \(source); \(left) tr\(left == 1 ? "y" : "ies") left before it changes.")
                     return .answer(PairResult(ok: false, reason: PairResult.wrongPassword, triesLeft: left, message: "Wrong password."))
@@ -271,13 +279,19 @@ package final class PasswordAccess {
                 // one-time password was used, so it changes all the same.
                 print("Guest: \(device) typed the one-time password from \(source); it is paired already, and the password changed.")
                 renewOneTime(identity: identity, why: nil)
-                return .answer(okResult(key: key, deviceFingerprint: deviceFingerprint, identity: identity, macName: macName, access: nil))
+                return .answer(okResult(key: key, deviceFingerprint: deviceFingerprint, identity: identity, macName: macName, guest: false)
+                               ?? PairResult(ok: false, reason: PairResult.closed))
+            }
+            // Its own random recognition key, never the Mac's (GuestPass.okFields), drawn before it is let in.
+            guard let ok = okResult(key: key, deviceFingerprint: deviceFingerprint, identity: identity, macName: macName, guest: true) else {
+                print("Guest: \(device) wasn’t let in: the random source failed.")
+                return .answer(PairResult(ok: false, reason: PairResult.closed))
             }
             admitGuest(deviceFingerprint, request)
             print("Guest: \(device) joined with the one-time password from \(source); it changed.")
             renewOneTime(identity: identity, why: nil)
             scheduleExpiry()
-            return .guest(okResult(key: key, deviceFingerprint: deviceFingerprint, identity: identity, macName: macName, access: PairResult.guest))
+            return .guest(ok)
         default:
             return .answer(PairResult(ok: false, reason: PairResult.closed))
         }
@@ -293,24 +307,36 @@ package final class PasswordAccess {
         for _ in 0..<running { guests.sessionStarted(fingerprint) }
     }
 
-    /// The unattended password's fifth wrong one: paused, for the status until it ends.
-    private func paused(for length: Double, from source: String) {
-        pause = (Date().addingTimeInterval(length), PasswordGate.maxWrong, source)
-        print("Password: \(PasswordGate.maxWrong) wrong passwords; password pairing paused for \(Self.duration(length)).")
+    /// The unattended password's fifth wrong one at `door`: that door paused, for the status until it ends.
+    private func paused(_ door: PasswordGates.Door, for length: Double, from source: String) {
+        pauses[door] = (Date().addingTimeInterval(length), PasswordGate.maxWrong, source)
+        print(PasswordGates.pausedLine(door, duration: Self.duration(length)))
         onChange?()
-        pauseEnd?.cancel()
-        pauseEnd = Task { [weak self] in
+        pauseEnds[door]?.cancel()
+        pauseEnds[door] = Task { [weak self] in
             try? await Task.sleep(for: .seconds(length + 0.05))
             guard !Task.isCancelled else { return }
             self?.onChange?()    // the status's pausedUntil is nil from now on
         }
     }
 
-    private func okResult(key: SymmetricKey, deviceFingerprint: Data, identity: HostIdentity, macName: String, access: String?) -> PairResult {
+    /// Kind 20 ok: proof_M, the Mac's ID and name, and the recognition key and `access` GuestPass.okFields gives
+    /// for `guest`: a paired device the Mac's own key, a guest 32 random bytes and "guest", never the Mac's key.
+    /// Nil when a guest's key could not be drawn.
+    private func okResult(key: SymmetricKey, deviceFingerprint: Data, identity: HostIdentity, macName: String,
+                          guest: Bool) -> PairResult? {
+        guard let fields = GuestPass.okFields(guest: guest, guestAccess: PairResult.guest, macKey: identity.recognitionKey,
+                                              draw: Self.randomKey) else { return nil }
         let proofM = PairingProof.macProof(key: key, macFingerprint: identity.fingerprint, deviceFingerprint: deviceFingerprint,
                                            generation: PasswordPairing.generation)
         return PairResult(ok: true, proof: Base64URL.encode(proofM), macID: identity.macID, name: macName,
-                          recognitionKey: Base64URL.encode(identity.recognitionKey), access: access)
+                          recognitionKey: Base64URL.encode(fields.recognitionKey), access: fields.access)
+    }
+
+    /// 32 random bytes, or nil when the system's random source failed.
+    static func randomKey() -> Data? {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        return PasswordPolicy.systemRandom(&bytes) ? Data(bytes) : nil
     }
 
     // MARK: Guests' sessions

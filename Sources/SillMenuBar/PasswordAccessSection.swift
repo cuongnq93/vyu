@@ -51,10 +51,8 @@ struct PasswordAccessSection: View {
                         Text(PasswordPairing.display(oneTime))
                             .font(.system(.body, design: .monospaced).weight(.semibold))
                             .textSelection(.enabled)
-                        Button {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(oneTime, forType: .string)
-                        } label: { Image(systemName: "doc.on.doc") }
+                        // For this Mac only, marked as Sill's own: never sent to a device (OwnCopy).
+                        Button { OwnCopy.copyOnThisMacOnly(oneTime) } label: { Image(systemName: "doc.on.doc") }
                             .buttonStyle(.borderless)
                             .help("Copy")
                             .accessibilityLabel("Copy the one-time password")
