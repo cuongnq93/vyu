@@ -23,7 +23,15 @@ data class UiState(
     val stream: StreamUi? = null,
     /** The Add a Mac sheet; null while it is closed. */
     val addMac: AddMacUi? = null,
+    /** A sill://pair link from another app, waiting for the person's confirmation; never dialed before it. */
+    val linkOffer: LinkOfferUi? = null,
 )
+
+/**
+ * What the confirmation shows of a link from another app: the Mac's name, the first address it names and,
+ * when a session would end, whose. Never the link's secret.
+ */
+data class LinkOfferUi(val name: String, val ending: String?, val address: String? = null)
 
 /**
  * The Add a Mac sheet (spec Q6): an address, then a password or the code, or a pasted sill://pair link.

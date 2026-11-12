@@ -198,6 +198,10 @@
     <string name="add_mac_link">Ghép đôi bằng link: %1$s.</string>
     <string name="add_mac_bad_link">Đây không phải link ghép đôi của Sill.</string>
     <string name="pair_and_connect">Ghép đôi và kết nối</string>
+    <string name="link_confirm_title">Ghép đôi với %1$s?</string>
+    <string name="link_confirm_text">Một liên kết yêu cầu ghép đôi thiết bị này với %1$s. Chỉ ghép đôi nếu chính bạn đã mở mã ghép đôi của Sill trên máy Mac đó.</string>
+    <string name="link_confirm_at">Địa chỉ: %1$s</string>
+    <string name="link_confirm_ends">Việc này kết thúc phiên với %1$s.</string>
     <string name="status_pairing_link">Đang ghép đôi với %1$s…</string>
     <string name="add_mac_link_hidden">Một link ghép đôi</string>
 </resources>

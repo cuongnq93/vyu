@@ -49,6 +49,7 @@ import app.sill.protocol.pairing.SafeText
 import app.sill.protocol.policy.AddMacPlan
 import app.sill.protocol.policy.AddMacPlans
 import app.sill.protocol.policy.AddMacStep
+import app.sill.protocol.policy.LinkOffers
 import app.sill.protocol.policy.LinkPairing
 import app.sill.protocol.policy.AutoDesktop
 import app.sill.protocol.policy.CodeOnlyReason
@@ -135,6 +136,7 @@ class StreamClient(
     private val storeQueue = Dispatchers.IO.limitedParallelism(1)
     private val pairing = PairingClient(credentials, device.name, device.model)
 
+    private var offered: PairLink? = null
     private val _state = MutableStateFlow(UiState())
     private val _paired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -1046,6 +1048,33 @@ class StreamClient(
         _state.update { s ->
             s.addMac?.let { s.copy(addMac = it.copy(step = AddMacUi.Step.EDITING, error = words, retryAtMs = retryAtMs, tab = tab ?: it.tab)) } ?: s
         }
+    }
+
+    /**
+     * A link another app handed over (spec Q8): a confirmation, nothing more. A second link while one waits
+     * replaces it (the newest is the one the person is looking at); a link that does not read is one status
+     * line. Only the Mac's name is logged, never the link, which holds its secret.
+     */
+    fun offerLink(text: String?) {
+        val link = LinkOffers.read(text) ?: return status(res.getString(R.string.add_mac_bad_link))
+        offered = link
+        Log.i(TAG, "link: offered for ${link.name}; waiting for the confirmation")
+        _state.update { it.copy(linkOffer = LinkOfferUi(link.name, it.stream?.macName, LinkOffers.address(link))) }
+    }
+
+    /** Pair, in the confirmation: the same path as the sheet's link, pinned to the link's key. */
+    fun confirmLink() {
+        val link = offered ?: return
+        offered = null
+        _state.update { it.copy(linkOffer = null, addMac = null) }
+        pairLink(link)
+        // Pairing replaces a session that was streaming: its screen goes, the status line stays.
+        if (_state.value.stream != null) _state.update { UiState(rows = it.rows, status = it.status) }
+    }
+
+    fun dismissLink() {
+        offered = null
+        _state.update { it.copy(linkOffer = null) }
     }
 
     /**

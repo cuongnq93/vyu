@@ -1,5 +1,6 @@
 package app.sill.android
 
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -18,11 +19,13 @@ import app.sill.android.session.PairingUi
 import app.sill.android.session.StreamClient
 import app.sill.android.ui.ConnectScreen
 import app.sill.android.ui.Gallery
+import app.sill.android.ui.LinkConfirm
 import app.sill.android.ui.PairingCard
 import app.sill.android.ui.StreamScreen
 import app.sill.android.ui.theme.Haptic
 import app.sill.android.ui.theme.SillTheme
 import app.sill.android.ui.theme.haptic
+import app.sill.protocol.policy.LinkOffers
 import app.sill.protocol.policy.PairingTab
 
 class MainActivity : ComponentActivity() {
@@ -50,12 +53,29 @@ class MainActivity : ComponentActivity() {
                 val stream = state.stream
                 if (stream != null) StreamScreen(stream, client, graph.decoder, graph.prefs, hooks) else if (BuildConfig.TEST_HOOKS && hooks.gallery) Gallery() else ConnectScreen(state, client, graph.prefs)
                 state.pairing?.let { PairingCard(it, client, graph.prefs) }
+                state.linkOffer?.let { LinkConfirm(it, client) }
                 TestCode(hooks, state.pairing, client)
                 val view = LocalView.current
                 LaunchedEffect(client) { client.paired.collect { view.haptic(Haptic.CONFIRM) } }
             }
         }
         if (savedInstanceState == null) hooks.connect?.let(client::connectAddress)
+        // A sill://pair link: offered behind a confirmation, never dialed by itself. Only on a cold start
+        // (a recreated activity is handed the same intent again), and the link leaves the intent once read.
+        if (savedInstanceState == null) takeLink(intent)
+    }
+
+    // singleTask: a link while the app is open arrives here, offered the same way (a second one replaces the first).
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeLink(intent)
+    }
+
+    private fun takeLink(intent: Intent?) {
+        val link = LinkOffers.fromIntent(intent?.action, intent?.dataString) ?: return
+        // The link holds a secret: it does not stay in the intent the system may hand back later.
+        intent?.data = null
+        graph.client.offerLink(link)
     }
 
     // Folding, unfolding and turning do not recreate the activity (configChanges), so these are the app leaving and coming back.

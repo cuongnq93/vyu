@@ -226,6 +226,10 @@
     <string name="add_mac_link">Pairs by the link: %1$s.</string>
     <string name="add_mac_bad_link">That isn’t a Sill pairing link.</string>
     <string name="pair_and_connect">Pair and Connect</string>
+    <string name="link_confirm_title">Pair with %1$s?</string>
+    <string name="link_confirm_text">A link asks to pair this device with %1$s. Pair only if you opened Sill’s pairing code on that Mac yourself.</string>
+    <string name="link_confirm_at">Address: %1$s</string>
+    <string name="link_confirm_ends">This ends the session with %1$s.</string>
     <string name="status_pairing_link">Pairing with %1$s…</string>
     <string name="add_mac_link_hidden">A pairing link</string>
 </resources>

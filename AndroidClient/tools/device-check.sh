@@ -134,6 +134,27 @@ tap_text() {
     tap_xy $(((b[0] + b[2]) / 2)) $(((b[1] + b[3]) / 2))
 }
 
+# tap_exact TEXT: a tap on the one element whose text or content description is exactly TEXT, which may give
+# the English and the Vietnamese words as "English|Tiếng Việt"; fails unless exactly one element matches (a
+# dialog's title "Pair with …?" never answers to its button "Pair": tap_text's prefix match would).
+tap_exact() {
+    local nodes alt a n found="" hits=0
+    nodes="$(app_nodes)"
+    IFS='|' read -r -a alt <<< "$1"
+    for a in "${alt[@]}"; do
+        n="$(printf '%s\n' "$nodes" | grep -c -F -e "text=\"$a\"" -e "content-desc=\"$a\"" || true)"
+        if [ "$n" -gt 0 ]; then
+            hits=$((hits + n))
+            found="$(printf '%s\n' "$nodes" | grep -m1 -F -e "text=\"$a\"" -e "content-desc=\"$a\"" \
+                | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | grep -o '[0-9][0-9]*' | tr '\n' ' ')"
+        fi
+    done
+    [ "$hits" -eq 1 ] || { echo "FAIL: $hits elements read exactly \"$1\" (one wanted)"; exit 1; }
+    local b
+    read -r -a b <<< "$found"
+    tap_xy $(((b[0] + b[2]) / 2)) $(((b[1] + b[3]) / 2))
+}
+
 # tap_below TEXT PIXELS: a tap PIXELS under the first element whose text starts with TEXT; 1 when none.
 tap_below() {
     local b
@@ -440,5 +461,28 @@ after="$(count "$work/ui.log" "Test input: key 1 down (command)")"
 check "$work/ui.log" "Test input: key 55 flags changed (command)" "⌘'s own key (55) went down around s"
 echo "  ok: ⌘S twice with ⌘ locked"
 shot 14-deck-typed
+echo "15. A sill://pair link from another app: a confirmation, nothing dialed until Pair"
+stop_host
+start_host link --remote
+reverse "$remote_port"
+adb shell pm clear "$app" >/dev/null
+adb logcat -c
+view_link() { adb shell am start -n "$activity" -a android.intent.action.VIEW -d "'$link'" --es sillServiceType _silltest._tcp --ez sillHoldCommands true --es sillOrient portrait >/dev/null; }
+view_link
+wait_log "link: offered for" 15
+sleep 2
+shot 15-link-confirm
+absent "$work/link.log" "Client connected" "the link dialed nothing by itself"
+absent "$work/link.log" "Remote client connected" "the link reached the host's door no more than that"
+if applog | grep -q 'sill://'; then echo "FAIL: the link reached the log"; exit 1; fi
+echo "  ok: nothing of the link in the log"
+view_link   # again, while the dialog shows: onNewIntent, replacing the offer
+wait_log "link: offered for" 15 2
+sleep 2
+absent "$work/link.log" "Client connected" "a second link dialed nothing either"
+tap_exact "Pair|Ghép đôi"
+wait_log "pairing: paired with" 30
+wait_log "session: connected to" 30
+check "$work/link.log" "Client connected" "the host saw a connection only after Pair"
 adb shell am force-stop "$app"
 echo "All device checks passed."
