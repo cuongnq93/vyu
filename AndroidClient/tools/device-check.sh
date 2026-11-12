@@ -66,6 +66,17 @@ wait_log() {
     exit 1
 }
 
+# wait_for FILE PATTERN SECONDS WORDS: a line of a test host's log matches PATTERN within SECONDS, else fail.
+wait_for() {
+    for _ in $(seq 1 $(($3 * 2))); do
+        if grep -q -- "$2" "$1"; then echo "  ok: $4"; return 0; fi
+        sleep 0.5
+    done
+    echo "FAIL: $4 (no \"$2\" in $1 within $3 s)"
+    tail -30 "$1"
+    exit 1
+}
+
 # wait_quietly PATTERN SECONDS: like wait_log, but says nothing and returns 1 when the pattern never comes.
 wait_quietly() {
     for _ in $(seq 1 $(($2 * 2))); do
@@ -461,7 +472,29 @@ after="$(count "$work/ui.log" "Test input: key 1 down (command)")"
 check "$work/ui.log" "Test input: key 55 flags changed (command)" "⌘'s own key (55) went down around s"
 echo "  ok: ⌘S twice with ⌘ locked"
 shot 14-deck-typed
-echo "15. A sill://pair link from another app: a confirmation, nothing dialed until Pair"
+echo "15. A password through adb reverse: paired for good; then the one-time password: a guest, saved nowhere"
+stop_host
+printf 'Harbor-Lamp-7-Quiet\n' > "$work/pw.txt"; chmod 600 "$work/pw.txt"
+start_host pw --remote --password-file "$work/pw.txt" --one-time-password
+reverse "$home_port"
+adb shell pm clear "$app" >/dev/null
+adb logcat -c
+adb shell am start -n "$activity" --ez sillHoldCommands true --es sillOrient portrait --es sillAddMac "127.0.0.1:$home_port" --es sillPassword 'Harbor-Lamp-7-Quiet' >/dev/null
+wait_for "$work/pw.log" 'paired with the unattended password' 30 "paired with the unattended password"
+wait_for "$work/pw.log" 'Client connected' 15 "the session after the password"
+if applog | grep -q 'pairing: K made in'; then echo "  K: $(applog | grep -o 'K made in [0-9]* ms' | tail -1)"; fi
+if applog | grep -q 'Harbor'; then echo "FAIL: the password reached the log"; exit 1; fi
+otp="$(one_time_password pw)"
+adb shell pm clear "$app" >/dev/null
+adb logcat -c
+adb shell am start -n "$activity" --ez sillHoldCommands true --es sillOrient portrait --es sillAddMac "127.0.0.1:$home_port" --es sillPassword "$otp" >/dev/null
+wait_for "$work/pw.log" 'joined with the one-time password' 30 "let in as a guest"
+if applog | grep -q "$otp"; then echo "FAIL: the one-time password reached the log"; exit 1; fi
+if adb shell run-as "$app" ls files 2>/dev/null | grep -q saved-macs.json; then
+    adb shell run-as "$app" cat files/saved-macs.json | grep -q '"macs":\[\]' || { echo "FAIL: a guest was saved"; exit 1; }
+fi
+echo "  ok: the guest was saved nowhere"
+echo "16. A sill://pair link from another app: a confirmation, nothing dialed until Pair"
 stop_host
 start_host link --remote
 reverse "$remote_port"

@@ -55,11 +55,17 @@ class MainActivity : ComponentActivity() {
                 state.pairing?.let { PairingCard(it, client, graph.prefs) }
                 state.linkOffer?.let { LinkConfirm(it, client, state.stream?.macName) }
                 TestCode(hooks, state.pairing, client)
+                TestPassword(hooks, state.pairing, client)
                 val view = LocalView.current
                 LaunchedEffect(client) { client.paired.collect { view.haptic(Haptic.CONFIRM) } }
             }
         }
         if (savedInstanceState == null) hooks.connect?.let(client::connectAddress)
+        // TEST ONLY: the Add a Mac sheet, and with a password its button.
+        if (savedInstanceState == null) hooks.addMac?.let { address ->
+            client.openAddMac()
+            hooks.password?.let { client.addMac(address, PairingTab.PASSWORD, it.toCharArray(), "") }
+        }
         // A sill://pair link: offered behind a confirmation, never dialed by itself. Only on a cold start
         // (a recreated activity is handed the same intent again), and the link leaves the intent once read.
         // A launch from the recents list hands back the intent that first started the task: no offer for that.
@@ -115,6 +121,32 @@ private fun TestCode(hooks: TestHooks, pairing: PairingUi?, client: StreamClient
                 client.submitCode(code)
             }
             else -> Unit
+        }
+    }
+}
+
+/**
+ * TEST ONLY: types the hook's password once, the first time the card is at its Password step (not with
+ * sillAddMac, which submits it in the sheet), and picks the hook's tab the first time a card is open.
+ */
+@Composable
+private fun TestPassword(hooks: TestHooks, pairing: PairingUi?, client: StreamClient) {
+    var tabbed by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf(false) }
+    LaunchedEffect(pairing?.step) {
+        if (pairing == null) return@LaunchedEffect
+        if (!tabbed) {
+            tabbed = true
+            when (hooks.pairingTab) {
+                "code" -> client.selectPairingTab(PairingTab.CODE)
+                "password" -> client.selectPairingTab(PairingTab.PASSWORD)
+            }
+        }
+        val password = hooks.password ?: return@LaunchedEffect
+        if (typed || hooks.addMac != null) return@LaunchedEffect
+        if (pairing.step == PairingUi.Step.PASSWORD) {
+            typed = true
+            client.submitPassword(password.toCharArray())
         }
     }
 }
