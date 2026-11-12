@@ -94,6 +94,19 @@ class GuestTest {
         assertFalse(GuestPolicy.reconnectAllowed(1_000, 61_000))
     }
 
+    @Test fun theGuestIsForgottenWhatIsLeftOfTheGraceAfterItWasLost() {
+        assertEquals(60_000L, GuestPolicy.forgetInMs(5_000, 5_000))
+        assertEquals(15_000L, GuestPolicy.forgetInMs(5_000, 50_000))
+        assertEquals(1L, GuestPolicy.forgetInMs(5_000, 64_999))
+        // Past the grace (a long spell in the background): at once, never a negative wait.
+        assertEquals(0L, GuestPolicy.forgetInMs(5_000, 65_000))
+        assertEquals(0L, GuestPolicy.forgetInMs(5_000, 500_000))
+        // A forget due now is exactly a reconnect no longer allowed.
+        for (now in listOf(5_000L, 64_999L, 65_000L, 70_000L)) {
+            assertEquals(GuestPolicy.reconnectAllowed(5_000, now), GuestPolicy.forgetInMs(5_000, now) > 0)
+        }
+    }
+
     @Test fun aGuestFromAnAnswerCopiesItsKey() {
         val fp = Random.nextBytes(32)
         val g = GuestPolicy.of(PairingClient.Answer.Guest(fp, "GA5CA6G8FS50QJQV", "Studio", Random.nextBytes(32)), "Studio", "192.168.1.9:51234")

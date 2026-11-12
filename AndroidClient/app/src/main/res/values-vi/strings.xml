@@ -145,4 +145,28 @@
     <string name="password_new_key">%1$s có khoá mới. Ghép bằng mã nó hiện.</string>
     <string name="password_other_mac">Đây không phải %1$s mà %2$s này đã ghép. Ghép bằng mã nó hiện.</string>
     <string name="password_no_key">%2$s này không giữ khoá nào cho %1$s. Ghép bằng mã nó hiện.</string>
+    <string name="pair_tab_password">Mật khẩu</string>
+    <string name="pair_tab_code">Mã trên %1$s</string>
+    <string name="pair_password_caption">Mật khẩu đã đặt trong Sill trên %1$s, hoặc mật khẩu một lần hiện trong menu của nó.</string>
+    <string name="pair_password_field">Mật khẩu</string>
+    <string name="pair_password_show">Hiện mật khẩu</string>
+    <string name="pair_password_hide">Ẩn mật khẩu</string>
+    <string name="pair_checking_password">Đang kiểm tra mật khẩu…</string>
+    <string name="pair_ask_button">Yêu cầu %1$s hiện mã</string>
+    <string name="pair_older_mac">Cập nhật Sill trên %1$s để dùng mật khẩu.</string>
+    <string name="pair_wrong_password">Mật khẩu chưa đúng.</string>
+    <plurals name="pair_wrong_password_tries">
+        <item quantity="one">Mật khẩu chưa đúng. Còn %d lần thử.</item>
+        <item quantity="other">Mật khẩu chưa đúng. Còn %d lần thử.</item>
+    </plurals>
+    <string name="pair_wrong_one_time_last">Mật khẩu một lần chưa đúng. %1$s đã hiện mật khẩu mới.</string>
+    <string name="pair_paused">Sai mật khẩu quá nhiều lần. Thử lại sau %1$s.</string>
+    <string name="pair_password_busy">%1$s đang kiểm tra một mật khẩu khác. Thử lại sau %2$s.</string>
+    <string name="pair_off_password">%1$s chưa đặt mật khẩu.</string>
+    <string name="pair_off_one_time">Mật khẩu một lần của %1$s đang tắt.</string>
+    <plurals name="wait_seconds"><item quantity="one">%d\u00A0giây</item><item quantity="other">%d\u00A0giây</item></plurals>
+    <plurals name="wait_minutes"><item quantity="one">%d\u00A0phút</item><item quantity="other">%d\u00A0phút</item></plurals>
+    <plurals name="wait_hours"><item quantity="one">%d\u00A0giờ</item><item quantity="other">%d\u00A0giờ</item></plurals>
+    <string name="guest_session">Phiên khách</string>
+    <string name="device_noun">thiết bị</string>
 </resources>

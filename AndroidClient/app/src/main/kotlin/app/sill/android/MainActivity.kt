@@ -23,6 +23,7 @@ import app.sill.android.ui.StreamScreen
 import app.sill.android.ui.theme.Haptic
 import app.sill.android.ui.theme.SillTheme
 import app.sill.android.ui.theme.haptic
+import app.sill.protocol.policy.PairingTab
 
 class MainActivity : ComponentActivity() {
     private val graph get() = (application as SillApplication).graph
@@ -69,15 +70,30 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** TEST ONLY: types the hook's code once, the first time the card asks for one. */
+/**
+ * TEST ONLY: types the hook's code once, the first time the card asks for one. A card that has not asked
+ * the Mac yet (a Mac that takes a password opens on its Password tab) is asked for its code first: the
+ * hook gives a code, so the test wants the code.
+ */
 @Composable
 private fun TestCode(hooks: TestHooks, pairing: PairingUi?, client: StreamClient) {
     val code = hooks.code ?: return
     var typed by remember { mutableStateOf(false) }
+    var asked by remember { mutableStateOf(false) }
     LaunchedEffect(pairing?.step) {
-        if (!typed && pairing?.step == PairingUi.Step.CODE) {
-            typed = true
-            client.submitCode(code)
+        if (typed) return@LaunchedEffect
+        when (pairing?.step) {
+            // Once: a Mac that refuses the ask is not asked again and again.
+            PairingUi.Step.PASSWORD, PairingUi.Step.ASK -> if (!asked) {
+                asked = true
+                client.selectPairingTab(PairingTab.CODE)
+                client.askForCode()
+            }
+            PairingUi.Step.CODE -> {
+                typed = true
+                client.submitCode(code)
+            }
+            else -> Unit
         }
     }
 }

@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import app.sill.android.BuildConfig
 import app.sill.android.R
 import app.sill.android.TAG
 import app.sill.android.discovery.NsdBrowser
@@ -26,7 +27,9 @@ import app.sill.protocol.model.InputEvent
 import app.sill.protocol.model.InputEventSerializer
 import app.sill.protocol.model.LaunchApp
 import app.sill.protocol.model.MacPointer
+import app.sill.protocol.model.PairRequest
 import app.sill.protocol.model.PairResult
+import app.sill.protocol.model.SignedMacInfo
 import app.sill.protocol.model.StreamSource
 import app.sill.protocol.model.StreamSourceSerializer
 import app.sill.protocol.model.Viewport
@@ -36,15 +39,27 @@ import app.sill.protocol.model.WireJson
 import app.sill.protocol.pairing.AddressParser
 import app.sill.protocol.pairing.Base64Url
 import app.sill.protocol.pairing.PairingCode
+import app.sill.protocol.pairing.PasswordPairing
+import app.sill.protocol.pairing.PasswordTxt
 import app.sill.protocol.pairing.RecognitionTag
 import app.sill.protocol.pairing.SafeText
 import app.sill.protocol.policy.AutoDesktop
+import app.sill.protocol.policy.CodeOnlyReason
 import app.sill.protocol.policy.ConnectRows
 import app.sill.protocol.policy.FoundRow
 import app.sill.protocol.policy.GoodbyePolicy
+import app.sill.protocol.policy.GuestMac
+import app.sill.protocol.policy.GuestPolicy
 import app.sill.protocol.policy.ImageLimits
 import app.sill.protocol.policy.KeepNewest
+import app.sill.protocol.policy.MacInfoAcceptance
 import app.sill.protocol.policy.OpenDoorKeys
+import app.sill.protocol.policy.PairingOpening
+import app.sill.protocol.policy.PairingTab
+import app.sill.protocol.policy.PairingTabs
+import app.sill.protocol.policy.PasswordCopy
+import app.sill.protocol.policy.PasswordPin
+import app.sill.protocol.policy.PasswordRefusal
 import app.sill.protocol.policy.RowStatus
 import app.sill.protocol.policy.RowStatuses
 import app.sill.protocol.policy.StatusAction
@@ -54,10 +69,12 @@ import app.sill.protocol.policy.RowKey
 import app.sill.protocol.policy.RowKeys
 import app.sill.protocol.policy.RowLabel
 import app.sill.protocol.policy.RowPolicy
+import app.sill.protocol.policy.Wait
 import app.sill.protocol.saved.PinSet
 import app.sill.protocol.saved.SavedMac
 import app.sill.protocol.saved.SavedMacs
 import app.sill.protocol.saved.SavedMacsFile
+import app.sill.protocol.saved.applying
 import app.sill.protocol.saved.hostPort
 import app.sill.protocol.tls.DeviceCredentials
 import app.sill.protocol.tls.PinMismatchException
@@ -74,8 +91,10 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -185,8 +204,11 @@ class StreamClient(
     /** A Mac showing its code for [target]: the key that answered the ask, which the code's connection pins. */
     private class Asked(val target: Target, val macKey: ByteArray)
 
-    /** The automatic reconnect to one Mac (ReconnectPolicy), while the app is in front. */
-    private class Reconnect(val target: Target) {
+    /**
+     * The automatic reconnect to one Mac (ReconnectPolicy), while the app is in front. [lostAtMs]: when
+     * its session was lost (elapsedRealtime), from which a guest's 60 s run (GuestPolicy).
+     */
+    private class Reconnect(val target: Target, val lostAtMs: Long) {
         var dials = 0
         var lastDialAt = 0L
         var listed = false
@@ -195,10 +217,28 @@ class StreamClient(
 
     private class NoAnswerException : IOException("no window list within 10 s")
 
+    /**
+     * A pairing card that has not asked the Mac yet (its Password tab, or its Code tab before "Ask ‹Mac›
+     * for a Code"): where it dials and the key a password may go to. [fromSheet]: Add a Mac's sheet
+     * (Task 15), whose card is its own.
+     */
+    private class Pending(val target: Target, val pin: PasswordPin, val fromSheet: Boolean = false)
+
     @Volatile private var live: Live? = null
     private var asked: Asked? = null
     private var pairingJob: Job? = null
     private var pairingDial: SillTls.Dial? = null
+    private var pending: Pending? = null
+
+    /** The Password tab's last refusal, shown again when the person comes back to the tab. */
+    private var passwordError: String? = null
+
+    /**
+     * The guest's Mac (the one-time password, GuestPolicy), in memory alone: never saved, never in PinSet,
+     * a Remote row or `worked`, never given a kind 18. Forgotten [GuestPolicy.GRACE_MS] after its last session.
+     */
+    private var guest: GuestMac? = null
+    private var guestForget: Job? = null
     private var viewport: Pair<Double, Double>? = null
     private val autoDesktop = AutoDesktop()
     private val suspicion = RefusalSuspicion()
@@ -224,6 +264,9 @@ class StreamClient(
      * finishing in the background held back ([open]): dialed again in front (onStart).
      */
     private var resume: Target? = null
+
+    /** When [resume]'s session was lost (elapsedRealtime): a guest's 60 s count from it, in the background too. */
+    private var resumeLostAtMs = 0L
     private var foreground = false
     private var found: List<NsdBrowser.Found> = emptyList()
 
@@ -289,16 +332,16 @@ class StreamClient(
         cancelPairing(quietly = true)
         val address = dialAddress(f)
         val label = hostPort(address.address.hostAddress ?: f.name, address.port)
-        when (val l = RowPolicy.label(FoundRow(f.name, f.txt), saved)) {
+        when (val l = RowPolicy.label(FoundRow(f.name, f.txt), saved, guest)) {
             is RowLabel.Paired -> {
                 val mac = l.mac
                 if (mac.macID in suspected) {
-                    ask(Target(address, label, f.name, mac, mac.fingerprintBytes, f.name))
+                    pairRow(f, l, Target(address, label, f.name, mac, mac.fingerprintBytes, f.name))
                 } else {
                     open(Target(address, label, mac.name, mac, mac.fingerprintBytes, f.name))
                 }
             }
-            is RowLabel.NotPaired -> ask(Target(address, label, f.name, l.revoked, l.revoked?.fingerprintBytes, f.name))
+            is RowLabel.NotPaired -> pairRow(f, l, Target(address, label, f.name, l.revoked, l.revoked?.fingerprintBytes, f.name))
             // A tap takes any key at an open door; the session keeps the key that answers, and its reconnect pins it (OpenDoorKeys).
             RowLabel.Open -> open(Target(address, label, f.name, null, null, f.name))
             RowLabel.NeedsUpdate -> status(res.getString(R.string.status_needs_update, f.name))
@@ -326,6 +369,48 @@ class StreamClient(
 
     /** The card's Cancel: the Mac takes its code down if it showed one (spec §7 step 6). */
     fun cancelPairing() = cancelPairing(quietly = false)
+
+    /**
+     * The Password tab's Pair (password spec §6): [typed] is zeroed here, whatever happens. Taken only on
+     * the Password tab, with a key to pin and once a pause or a busy's wait is over; never retried by itself.
+     */
+    fun submitPassword(typed: CharArray) {
+        try {
+            val p = pending ?: return
+            val card = _state.value.pairing ?: return
+            if (card.step != PairingUi.Step.PASSWORD) return
+            if (!PasswordCopy.mayTry(p.pin, card.retryAtMs, SystemClock.elapsedRealtime())) return
+            passwordPairing(p, PasswordPairing.classify(typed))
+        } finally {
+            typed.fill('\u0000')
+        }
+    }
+
+    /**
+     * The card's tabs. Code before the Mac was asked: "Ask ‹Mac› for a Code" ([askForCode]); after, its
+     * code field. Password: the field again; a code the Mac shows stays up (Cancel takes it down).
+     */
+    fun selectPairingTab(tab: PairingTab) {
+        val card = _state.value.pairing ?: return
+        if (tab !in card.tabs || card.tab == tab) return
+        // Nothing switches under a check or an ask in flight.
+        if (card.step in BUSY_STEPS) return
+        val step = when (tab) {
+            PairingTab.PASSWORD -> PairingUi.Step.PASSWORD
+            PairingTab.CODE -> if (asked != null) PairingUi.Step.CODE else PairingUi.Step.ASK
+        }
+        if (card.tab == PairingTab.PASSWORD) passwordError = card.error
+        val error = if (tab == PairingTab.PASSWORD) passwordError else null
+        _state.update { s -> s.copy(pairing = s.pairing?.copy(tab = tab, step = step, error = error)) }
+    }
+
+    /** The Code tab's "Ask ‹Mac› for a Code": the Mac shows its code, as a tap on a Mac without a password asks at once. */
+    fun askForCode() {
+        val p = pending ?: return
+        val card = _state.value.pairing ?: return
+        if (card.step != PairingUi.Step.ASK) return
+        ask(p.target, keepCard = true)
+    }
 
     fun select(source: StreamSource) {
         if (holdCommands && source is StreamSource.Window) return held("select window ${source.id}")
@@ -390,6 +475,8 @@ class StreamClient(
     /** Disconnect: no word to the Mac, and no reconnect. */
     fun disconnect() {
         val name = _state.value.stream?.macName
+        // The person ended the guest session: its Mac is forgotten now, not 60 s on.
+        if (live?.target?.guest == true || reconnect?.target?.guest == true) forgetGuest("ended by this device")
         stopReconnect()
         stopLive()
         Log.i(TAG, "session: disconnected by this device")
@@ -406,9 +493,14 @@ class StreamClient(
         resume = null
         when {
             t == null -> updateBrowsing()
+            // A guest away longer than its 60 s: the Mac has forgotten it, so nothing is dialed.
+            t.guest && (guest == null || !GuestPolicy.reconnectAllowed(resumeLostAtMs, SystemClock.elapsedRealtime())) -> {
+                Log.i(TAG, "lifecycle: in front again; the guest session on ${t.name} is over (away over 60 s)")
+                endGuest(t.name)
+            }
             _state.value.stream != null -> {
                 Log.i(TAG, "lifecycle: in front again; reconnecting to ${t.name}")
-                startReconnect(t, 0)
+                startReconnect(t, 0, lostAtMs = resumeLostAtMs)
             }
             else -> {
                 Log.i(TAG, "lifecycle: in front again; dialing ${t.name}")
@@ -423,6 +515,8 @@ class StreamClient(
         foreground = false
         val t = live?.target ?: reconnect?.target
         if (t != null) {
+            // A reconnect under way keeps when its session was lost; a live session is lost now.
+            resumeLostAtMs = reconnect?.lostAtMs ?: SystemClock.elapsedRealtime()
             if (_state.value.stream != null) resume = t else status(null)
             stopReconnect()
             stopLive()
@@ -475,11 +569,57 @@ class StreamClient(
 
     // Pairing (spec §7).
 
-    private fun ask(target: Target) {
-        // A saved row's walk may still hold a dial: it must never open a session under this pairing card.
+    /**
+     * A row that needs pairing (spec §7, password spec §6): a Mac that takes a password (TXT `w`) and a key
+     * to pin it to opens the card on its Password tab and sends nothing yet; any other asks the Mac for its
+     * code at once, as before. A row with no key to pin (a Mac with a new key, another Mac under a saved
+     * name) has the Code tab alone, and the card says why.
+     */
+    private fun pairRow(f: NsdBrowser.Found, label: RowLabel, target: Target) {
+        val pin = PasswordCopy.pinForRow(label, FoundRow(f.name, f.txt), saved, suspected)
+        val opening = PairingTabs.opening(PasswordTxt.takesPassword(f.txt), pin)
+        openCard(target, pin, opening)
+    }
+
+    private fun openCard(target: Target, pin: PasswordPin, opening: PairingOpening, fromSheet: Boolean = false) {
+        val note = (pin as? PasswordPin.CodeOnly)?.let { codeOnlyWords(it.why, target.name) }
+        if (opening.askNow) return ask(target, note = note)
         stopLive()
         cancelPairing(quietly = true)
-        _state.update { it.copy(status = null, pairing = PairingUi(target.name, PairingUi.Step.ASKING)) }
+        pending = Pending(target, pin, fromSheet)
+        val olderMac = opening == PairingTabs.OLDER_MAC
+        val step = if (opening.selected == PairingTab.PASSWORD) PairingUi.Step.PASSWORD else PairingUi.Step.ASK
+        val card = PairingUi(
+            target.name, step, error = if (olderMac) res.getString(R.string.pair_older_mac, target.name) else null,
+            tabs = opening.tabs, tab = opening.selected, note = note,
+        )
+        _state.update { it.copy(status = null, pairing = card) }
+        Log.i(TAG, "pairing: card for ${target.name} on its ${opening.selected.name.lowercase()} tab, nothing sent")
+    }
+
+    /** Why a card has no Password tab, in the words of PasswordCopy.passwordPin's reason; none for a door that takes no pairing. */
+    private fun codeOnlyWords(why: CodeOnlyReason, mac: String): String? {
+        val device = res.getString(R.string.device_noun)
+        return when (why) {
+            CodeOnlyReason.NEW_KEY -> res.getString(R.string.password_new_key, mac)
+            CodeOnlyReason.OTHER_MAC -> res.getString(R.string.password_other_mac, mac, device)
+            CodeOnlyReason.NO_KEY -> res.getString(R.string.password_no_key, mac, device)
+            CodeOnlyReason.NOT_PAIRABLE -> null
+        }
+    }
+
+    /**
+     * Asks the Mac to show its code. [keepCard]: the card's Code tab's button, so the card keeps its tabs
+     * (and the Password tab what was typed for it); else a card with the Code tab alone, and [note] on it.
+     */
+    private fun ask(target: Target, keepCard: Boolean = false, note: String? = null) {
+        val card = if (keepCard) _state.value.pairing else null
+        // A saved row's walk may still hold a dial: it must never open a session under this pairing card.
+        stopLive()
+        cancelPairing(quietly = true, keepPending = keepCard)
+        val asking = card?.copy(step = PairingUi.Step.ASKING, tab = PairingTab.CODE, error = null)
+            ?: PairingUi(target.name, PairingUi.Step.ASKING, note = note)
+        _state.update { it.copy(status = null, pairing = asking) }
         Log.i(TAG, "pairing: asking ${target.name} at ${target.label}")
         val dial = SillTls.Dial().also { pairingDial = it }
         pairingJob = scope.launch {
@@ -505,34 +645,22 @@ class StreamClient(
                 Log.i(TAG, "pairing: card for ${target.name}")
                 pairingStep(PairingUi.Step.CODE, null)
             }
-            PairResult.OPEN_ON_MAC -> endPairing(res.getString(R.string.pair_open_on_mac, target.name))
-            PairResult.LOCKED -> endPairing(res.getString(R.string.pair_locked, target.name))
-            else -> endPairing(refusal(target, answer))
+            PairResult.OPEN_ON_MAC -> askFailed(res.getString(R.string.pair_open_on_mac, target.name))
+            PairResult.LOCKED -> askFailed(res.getString(R.string.pair_locked, target.name))
+            else -> askFailed(refusal(target, answer))
         }
+    }
+
+    /** An ask that showed no code: a card with a Password tab stays, on its Code tab, with the words; any other ends. */
+    private fun askFailed(words: String) {
+        if (pending == null) return endPairing(words)
+        pairingStep(PairingUi.Step.ASK, words)
     }
 
     private fun onCodeAnswer(a: Asked, answer: PairingClient.Answer) {
         when (answer) {
-            is PairingClient.Answer.Paired -> {
-                val mac = SavedMac(
-                    macID = answer.macID,
-                    fingerprint = Base64Url.encode(answer.macFingerprint),
-                    name = answer.name,
-                    recognitionKey = Base64Url.encode(answer.recognitionKey),
-                    bonjourName = a.target.rowName,
-                    pairedAt = now(),
-                    // Pairing again (the Mac ID is its key's): where that key was reached before still reaches it.
-                    worked = saved.byMacID(answer.macID)?.reached.orEmpty(),
-                ).reachedAt(a.target.label)
-                save(saved.paired(mac))
-                suspected.remove(mac.macID)
-                asked = null
-                _state.update { it.copy(pairing = null) }
-                Log.i(TAG, "pairing: paired with ${mac.name} (${mac.macID})")
-                _paired.tryEmit(Unit)
-                open(a.target.copy(name = mac.name, mac = mac, pin = answer.macFingerprint))
-            }
-            // The 12-digit code never lets a guest in; the password path is a later task's.
+            is PairingClient.Answer.Paired -> paired(a.target, answer)
+            // The 12-digit code never lets a guest in (only the one-time password does).
             is PairingClient.Answer.Guest -> endPairing(res.getString(R.string.pair_incomplete))
             is PairingClient.Answer.Refused -> if (answer.reason == PairResult.CODE) {
                 val left = answer.triesLeft
@@ -548,6 +676,152 @@ class StreamClient(
                 endPairing(res.getString(R.string.pair_incomplete))
             }
         }
+    }
+
+    /** Paired for good (the code, or the unattended password): saved, then its session, pinned to its key. */
+    private fun paired(target: Target, answer: PairingClient.Answer.Paired) {
+        val mac = SavedMac(
+            macID = answer.macID,
+            fingerprint = Base64Url.encode(answer.macFingerprint),
+            name = answer.name,
+            recognitionKey = Base64Url.encode(answer.recognitionKey),
+            bonjourName = target.rowName,
+            pairedAt = now(),
+            // Pairing again (the Mac ID is its key's): where that key was reached before still reaches it.
+            worked = saved.byMacID(answer.macID)?.reached.orEmpty(),
+        ).reachedAt(target.label)
+        save(saved.paired(mac))
+        suspected.remove(mac.macID)
+        // A guest of this very Mac is one no longer: it is saved now.
+        if (guest?.macID == mac.macID) forgetGuest("paired for good")
+        asked = null
+        pending = null
+        passwordError = null
+        _state.update { it.copy(pairing = null) }
+        Log.i(TAG, "pairing: paired with ${mac.name} (${mac.macID})")
+        _paired.tryEmit(Unit)
+        open(target.copy(name = mac.name, mac = mac, pin = answer.macFingerprint, guest = false))
+    }
+
+    /**
+     * K, then the pinned exchange (password spec §6): a key known is pinned alone; none yet, and a probe
+     * sees the key first (R11: that key is then the card's, so a second try neither probes nor drifts).
+     * K is made on Dispatchers.Default before the sill-pair/1 connection opens (the Mac waits 4 s after
+     * TLS for kind 19, and K takes longer than that on a slow phone). What was typed, K and the proofs
+     * are zeroed; none is ever logged.
+     */
+    private fun passwordPairing(p: Pending, classified: PasswordPairing.Typed) {
+        val method = classified.method ?: return classified.wipe()
+        stepFor(p, PairingUi.Step.CHECKING_PASSWORD, null)
+        val dial = SillTls.Dial().also { pairingDial = it }
+        pairingJob = scope.launch {
+            val started = SystemClock.elapsedRealtime()
+            val result = try {
+                runCatching {
+                    val address = withContext(Dispatchers.IO) { resolved(p.target.address) }
+                    val macKey = when (val pin = p.pin) {
+                        is PasswordPin.Key -> pin.fingerprint.copyOf()
+                        PasswordPin.AnyKey -> withContext(Dispatchers.IO) { pairing.probeKey(address, dial) }.also { probed ->
+                            // The card's key from here on: the next try pins it and probes no more.
+                            if (pending === p) pending = Pending(p.target, PasswordPin.Key(probed.copyOf()), p.fromSheet)
+                        }
+                        is PasswordPin.CodeOnly -> throw IllegalStateException("no key to pin")
+                    }
+                    // NonCancellable: a cancel waits for K and zeroes it, rather than leaving it to the collector.
+                    val key = withContext(Dispatchers.Default + NonCancellable) { PasswordPairing.key(classified, macKey) }
+                        ?: throw IllegalArgumentException("nothing typed")
+                    try {
+                        Log.i(TAG, "pairing: K made in ${SystemClock.elapsedRealtime() - started} ms")
+                        ensureActive()
+                        withContext(Dispatchers.IO) { pairing.pairWithPasswordKey(address, macKey, method, key, dial) } to address
+                    } finally {
+                        key.fill(0)
+                    }
+                }
+            } finally {
+                classified.wipe()
+            }
+            if (pairingDial !== dial) return@launch
+            pairingDial = null
+            result.fold({ (answer, address) -> onPasswordAnswer(p, method, answer, address) }, { onPairingError(p.target, it) })
+        }
+    }
+
+    /** [a] looked up (blocking: Dispatchers.IO) when it is still a name. */
+    private fun resolved(a: InetSocketAddress): InetSocketAddress =
+        if (a.isUnresolved) InetSocketAddress(InetAddress.getByName(a.hostString), a.port) else a
+
+    private fun onPasswordAnswer(p: Pending, method: String, answer: PairingClient.Answer, address: InetSocketAddress) {
+        when (answer) {
+            is PairingClient.Answer.Paired -> paired(p.target, answer)
+            is PairingClient.Answer.Guest -> {
+                val label = hostPort(address.address?.hostAddress ?: p.target.label, address.port)
+                // Kept in memory alone: never saved, never in PinSet, a Remote row or `worked`. Its recognition
+                // key is random (no tag) and is never kept.
+                val g = GuestPolicy.of(answer, p.target.rowName, label)
+                guest = g
+                guestLost(SystemClock.elapsedRealtime()) // forgotten in 60 s unless its session comes
+                pending = null
+                passwordError = null
+                asked = null
+                _state.update { it.copy(pairing = null) }
+                _paired.tryEmit(Unit)
+                refreshRows()
+                Log.i(TAG, "pairing: let in as a guest of ${answer.name} (${answer.macID}), kept in memory alone")
+                open(Target(address, label, answer.name, mac = null, pin = g.fingerprint.copyOf(), rowName = p.target.rowName, guest = true))
+            }
+            is PairingClient.Answer.Refused -> {
+                val name = p.target.name
+                when (val r = PasswordCopy.refusal(answer.reason, answer.triesLeft, answer.retryAfter, oneTime = method == PairRequest.ONE_TIME)) {
+                    null -> stepFor(p, PairingUi.Step.PASSWORD, refusal(p.target, answer))
+                    // An older Mac: the code alone, asked for from the card's button.
+                    PasswordRefusal.OlderMac -> {
+                        Log.i(TAG, "pairing: ${p.target.name} takes no password; the code only")
+                        _state.update { s ->
+                            s.copy(pairing = s.pairing?.copy(
+                                tabs = PairingTabs.OLDER_MAC.tabs, tab = PairingTabs.OLDER_MAC.selected, step = PairingUi.Step.ASK,
+                                error = res.getString(R.string.pair_older_mac, name), retryAtMs = null,
+                            ))
+                        }
+                    }
+                    else -> {
+                        val words = passwordWords(r, name)
+                        Log.i(TAG, "pairing: the password was refused (${answer.reason})")
+                        stepFor(p, PairingUi.Step.PASSWORD, words, PasswordCopy.retryAtMs(r, SystemClock.elapsedRealtime()))
+                    }
+                }
+            }
+            is PairingClient.Answer.Invalid -> {
+                Log.i(TAG, "pairing: incomplete (${answer.why})")
+                endPairing(res.getString(R.string.pair_incomplete))
+            }
+        }
+    }
+
+    /** A refused password's words (PasswordCopy.swift's, password spec §7.1). */
+    private fun passwordWords(r: PasswordRefusal, mac: String): String = when (r) {
+        is PasswordRefusal.Wrong -> r.triesLeft?.let { res.getQuantityString(R.plurals.pair_wrong_password_tries, it, it) }
+            ?: res.getString(R.string.pair_wrong_password)
+        PasswordRefusal.WrongOneTimeLast -> res.getString(R.string.pair_wrong_one_time_last, mac)
+        is PasswordRefusal.Paused -> res.getString(R.string.pair_paused, waitWords(r.wait))
+        is PasswordRefusal.Off -> res.getString(if (r.oneTime) R.string.pair_off_one_time else R.string.pair_off_password, mac)
+        PasswordRefusal.OlderMac -> res.getString(R.string.pair_older_mac, mac)
+        is PasswordRefusal.Busy -> res.getString(R.string.pair_password_busy, mac, waitWords(r.wait))
+    }
+
+    private fun waitWords(w: Wait): String = res.getQuantityString(
+        when (w.unit) {
+            Wait.Unit.SECONDS -> R.plurals.wait_seconds
+            Wait.Unit.MINUTES -> R.plurals.wait_minutes
+            Wait.Unit.HOURS -> R.plurals.wait_hours
+        },
+        w.value, w.value,
+    )
+
+    /** The card of [p] at [step]; Add a Mac's sheet (Task 15) takes [Pending.fromSheet]'s. */
+    private fun stepFor(p: Pending, step: PairingUi.Step, error: String?, retryAtMs: Long? = null) {
+        if (pending !== p && pending?.target !== p.target) return
+        _state.update { s -> s.copy(pairing = s.pairing?.copy(step = step, error = error, retryAtMs = retryAtMs)) }
     }
 
     /** A refusal in this build's words, else the Mac's own. */
@@ -570,10 +844,17 @@ class StreamClient(
 
     private fun endPairing(words: String) {
         asked = null
+        pending = null
+        passwordError = null
         _state.update { it.copy(pairing = null, status = words) }
     }
 
-    private fun cancelPairing(quietly: Boolean) {
+    /** [keepPending]: the card stays up (its Code tab's ask); else the card goes, and what it waited for with it. */
+    private fun cancelPairing(quietly: Boolean, keepPending: Boolean = false) {
+        if (!keepPending) {
+            pending = null
+            passwordError = null
+        }
         pairingDial?.cancel()
         pairingDial = null
         pairingJob?.cancel()
@@ -581,6 +862,7 @@ class StreamClient(
         val a = asked
         asked = null
         if (a != null) scope.launch(Dispatchers.IO) { runCatching { pairing.cancel(a.target.address, a.macKey) } }
+        if (keepPending) return
         _state.update { if (quietly) it.copy(pairing = null) else it.copy(pairing = null, status = null) }
     }
 
@@ -596,6 +878,8 @@ class StreamClient(
     private fun open(target: Target, reconnecting: Boolean = false) {
         if (!foreground) {
             resume = target
+            // A dial held back has no session yet: a guest's 60 s count from now (its own timer runs from when it was let in).
+            resumeLostAtMs = SystemClock.elapsedRealtime()
             Log.i(TAG, "session: ${target.name} is dialed once the app is in front")
             return
         }
@@ -737,7 +1021,28 @@ class StreamClient(
             Kind.GOODBYE -> l.goodbye = WireJson.decode<Goodbye>(m.payload) ?: Goodbye("")
             Kind.APP_LIST -> WireJson.decode<List<AppInfo>>(m.payload)?.let { appList(it) }
             Kind.HOST_SETTINGS -> WireJson.decode<HostSettingsState>(m.payload)?.let(hostSettings::receive)
-            else -> Unit // kind 18: plan 4
+            Kind.MAC_INFO -> WireJson.decode<SignedMacInfo>(m.payload)?.let { macInfo(l, it) }
+            else -> Unit
+        }
+    }
+
+    /**
+     * Kind 18: where the Mac says it can be found from afar, its name and its form, taken only as
+     * MacInfoAcceptance says (a session pinned to a saved Mac's own key, signed by that key, newer than
+     * the one kept; never a guest's, an open door's or an unsaved address's).
+     */
+    private fun macInfo(l: Live, signed: SignedMacInfo) {
+        val s = l.session ?: return
+        val t = l.target
+        // The record as saved now (a kind 18 earlier in this session may have moved its issuedAt on).
+        val mac = t.mac?.let { saved.byMacID(it.macID) }
+        when (val v = MacInfoAcceptance.judge(signed, s.macFingerprint, t.pin, mac, t.guest, allowLoopback = BuildConfig.TEST_HOOKS)) {
+            is MacInfoAcceptance.Verdict.Accepted -> {
+                val m = mac ?: return
+                save(saved.updated(m.macID) { it.applying(v) })
+                Log.i(TAG, "macinfo: ${v.addresses.size} addresses from ${m.name}${v.info.form?.let { ", a $it" } ?: ""}")
+            }
+            is MacInfoAcceptance.Verdict.Refused -> Log.i(TAG, "macinfo: not taken (${v.why})")
         }
     }
 
@@ -755,7 +1060,7 @@ class StreamClient(
                     macName = macName, windows = list.windows, active = list.active,
                     thumbnails = stream.thumbnails.filterKeys { it in listed }, reconnectLine = null,
                     // A new session's route, and no round trip until it has measured one.
-                    routeWord = l.routeWord, rttMs = if (first) null else stream.rttMs,
+                    routeWord = l.routeWord, rttMs = if (first) null else stream.rttMs, guest = l.target.guest,
                 ),
             )
         }
@@ -774,6 +1079,11 @@ class StreamClient(
         val t = l.target
         t.mac?.let { mac ->
             save(saved.updated(mac.macID) { it.reachedAt(t.label).copy(name = macName, lastConnectedAt = now(), bonjourName = t.rowName ?: it.bonjourName) })
+        }
+        // A guest's session is up: nothing is saved (t.mac is null), and its 60 s wait for none.
+        if (t.guest) {
+            guestForget?.cancel()
+            guestForget = null
         }
         _state.update { it.copy(status = null, pairing = null) }
         l.routeWord = routeWord()
@@ -892,9 +1202,18 @@ class StreamClient(
                 }
                 OpenDoorKeys.PinRefused.NOT_THAT_MAC -> toConnect(res.getString(R.string.status_not_that_mac, t.name))
                 // Another key answered as the guest's Mac: the guest session is over; nothing is saved, so nothing is marked.
-                OpenDoorKeys.PinRefused.GUEST_ENDED -> toConnect(res.getString(R.string.guest_ended, t.name))
+                OpenDoorKeys.PinRefused.GUEST_ENDED -> endGuest(t.name)
             }
         }
+        // A guest closed right after its handshake, or its key refused, before a first list: the Mac has forgotten it.
+        if (t.guest && !connected && l.goodbye == null &&
+            (error is ClosedAfterHandshakeException || (error != null && SillTls.peerRefusedOurKey(error)))
+        ) {
+            Log.i(TAG, "guest: ${t.name} no longer knows this device")
+            return endGuest(t.name)
+        }
+        // A guest's session lost: its 60 s start now (a reconnect's dial that never connected keeps the first loss's).
+        if (t.guest && connected) guestLost(SystemClock.elapsedRealtime())
         val dropped = !connected && l.goodbye == null && t.mac != null &&
             (error is ClosedAfterHandshakeException || (l.session != null && error !is NoAnswerException))
         if (dropped) {
@@ -912,6 +1231,7 @@ class StreamClient(
             return toConnect(res.getString(if (error is NoAnswerException) R.string.status_no_answer else R.string.status_unreachable, t.name))
         }
         val outcome = GoodbyePolicy.outcome(l.goodbye, saved = t.mac != null, guest = t.guest)
+        if (outcome.words == GoodbyePolicy.Words.GUEST_ENDED) return endGuest(_state.value.stream?.macName ?: t.name, outcome.message)
         t.mac?.let { mac -> if (outcome.revoke) save(saved.updated(mac.macID) { it.copy(revoked = true) }) }
         val words = outcome.message ?: goodbyeWords(outcome, _state.value.stream?.macName ?: t.name)
         // Removed, or asked to pair: "Pair" taps the Mac's row again, which asks.
@@ -926,7 +1246,10 @@ class StreamClient(
                 stopReconnect()
                 return toConnect(words, action)
             }
-            return startReconnect(t, outcome.firstDialDelayMs, if (outcome.words == GoodbyePolicy.Words.DISCONNECTED) null else words)
+            return startReconnect(
+                t, outcome.firstDialDelayMs, if (outcome.words == GoodbyePolicy.Words.DISCONNECTED) null else words,
+                lostAtMs = SystemClock.elapsedRealtime(),
+            )
         }
         stopReconnect()
         toConnect(words, action)
@@ -948,6 +1271,8 @@ class StreamClient(
     private fun stopLive() {
         val l = live ?: return
         live = null
+        // A guest's session closed here (the background, another Mac's session): its 60 s start now.
+        if (l.target.guest && l.windowList != null) guestLost(SystemClock.elapsedRealtime())
         l.cancelDial()
         l.noAnswer?.cancel()
         l.desktopAsk?.cancel()
@@ -959,9 +1284,9 @@ class StreamClient(
 
     // Reconnect (spec §12, ReconnectPolicy).
 
-    private fun startReconnect(target: Target, firstDelayMs: Long, line: String? = null) {
+    private fun startReconnect(target: Target, firstDelayMs: Long, line: String? = null, lostAtMs: Long = SystemClock.elapsedRealtime()) {
         stopReconnect()
-        val r = Reconnect(target)
+        val r = Reconnect(target, lostAtMs)
         reconnect = r
         r.listed = found.any { sameMac(it, target) }
         Log.i(TAG, "reconnect: to ${target.name}")
@@ -981,6 +1306,11 @@ class StreamClient(
 
     private fun reconnectDial(r: Reconnect) {
         if (reconnect !== r || live != null || !foreground) return
+        // The Mac forgets its guest 60 s after the guest's last session: never a dial past that.
+        if (r.target.guest && (guest == null || !GuestPolicy.reconnectAllowed(r.lostAtMs, SystemClock.elapsedRealtime()))) {
+            Log.i(TAG, "reconnect: the guest's 60 s are over; not dialing ${r.target.name}")
+            return endGuest(r.target.name)
+        }
         val row = currentTarget(r.target)
         // Never with any key once a session under the row's name saw one (OpenDoorKeys): another key ends the reconnect.
         val target = row.copy(pin = openKeys.redial(row.door, row.pin, row.rowName))
@@ -1042,11 +1372,49 @@ class StreamClient(
         return mac.matchesTag(tag)
     }
 
+    // The guest (password spec §6.5, GuestPolicy).
+
+    /**
+     * The guest's session was lost at [atMs] (or it was let in and has none yet): once its 60 s are
+     * over, a reconnect or a dial still waiting for it ends ([endGuest]), else its Mac is forgotten.
+     */
+    private fun guestLost(atMs: Long) {
+        val g = guest ?: return
+        guestForget?.cancel()
+        guestForget = scope.launch {
+            delay(GuestPolicy.forgetInMs(atMs, SystemClock.elapsedRealtime()))
+            guestForget = null
+            if (guest !== g) return@launch
+            // Connected again meanwhile (connected() cancels this; a check in case it raced).
+            if (live?.target?.guest == true && live?.windowList != null) return@launch
+            if (reconnect?.target?.guest == true || live?.target?.guest == true) endGuest(g.name) else forgetGuest("no session for 60 s")
+        }
+    }
+
+    /** The guest's Mac out of memory: its row is a plain one again. */
+    private fun forgetGuest(why: String) {
+        val g = guest ?: return
+        guest = null
+        guestForget?.cancel()
+        guestForget = null
+        Log.i(TAG, "guest: ${g.name} forgotten ($why)")
+        refreshRows()
+    }
+
+    /** The guest session is over: its Mac forgotten, no reconnect, the connect screen with [message] or "Your guest session on ‹Mac› ended." */
+    private fun endGuest(name: String, message: String? = null) {
+        forgetGuest("the guest session ended")
+        stopReconnect()
+        stopLive()
+        resume = null
+        toConnect(message ?: res.getString(R.string.guest_ended, name))
+    }
+
     // Rows (spec §6, §12).
 
     private fun refreshRows() {
         val browsingFor = browsingSince?.let { SystemClock.elapsedRealtime() - it } ?: 0L
-        val rows = ConnectRows.rows(found.map { FoundRow(it.name, it.txt) }, saved, browsingFor)
+        val rows = ConnectRows.rows(found.map { FoundRow(it.name, it.txt) }, saved, browsingFor, guest)
         _state.update { it.copy(rows = rows.map(::rowUi)) }
     }
 
@@ -1142,5 +1510,8 @@ class StreamClient(
         const val WALK_HANDSHAKE_MS = 5_000
 
         /** A saved row's key: this, then the Mac's ID. */
+
+        /** Steps with a check or an ask in flight: the card's tabs stay put. */
+        private val BUSY_STEPS = setOf(PairingUi.Step.ASKING, PairingUi.Step.CHECKING, PairingUi.Step.CHECKING_PASSWORD)
     }
 }

@@ -24,6 +24,9 @@ object GuestPolicy {
     /** A reconnect may still dial the guest's Mac, [lostAtMs] being when its session was lost. */
     fun reconnectAllowed(lostAtMs: Long, nowMs: Long): Boolean = nowMs - lostAtMs < GRACE_MS
 
+    /** How long until the guest lost at [lostAtMs] is forgotten: what is left of the grace, never below 0. */
+    fun forgetInMs(lostAtMs: Long, nowMs: Long): Long = (GRACE_MS - (nowMs - lostAtMs)).coerceAtLeast(0L)
+
     fun of(answer: PairingClient.Answer.Guest, bonjourName: String?, hostPort: String): GuestMac =
         GuestMac(answer.macID, answer.macFingerprint.copyOf(), answer.name, bonjourName, hostPort)
 }

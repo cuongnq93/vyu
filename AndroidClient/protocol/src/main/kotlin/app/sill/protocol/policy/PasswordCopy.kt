@@ -108,6 +108,13 @@ object PasswordCopy {
     }
 
     /**
+     * Whether a password may go now: never with no key to pin it to ([PasswordPin.CodeOnly]), and never
+     * before [retryAtMs] (a pause or a busy's wait; never retried by itself).
+     */
+    fun mayTry(pin: PasswordPin, retryAtMs: Long?, nowMs: Long): Boolean =
+        pin !is PasswordPin.CodeOnly && (retryAtMs == null || nowMs >= retryAtMs)
+
+    /**
      * The key a password typed at a row may go to: a saved Mac's row (by its tag: a Mac that may no longer
      * know this device, or one that removed it) its saved key, unless the Mac is in [suspected] (it answered
      * with another key: the code alone); a guest's row the guest's key; an unsaved row under a saved Mac's

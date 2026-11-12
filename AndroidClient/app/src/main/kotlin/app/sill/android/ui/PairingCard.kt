@@ -81,6 +81,7 @@ import app.sill.android.ui.theme.deckText
 import app.sill.protocol.layout.StreamLayout
 import app.sill.protocol.pairing.PairingCode
 import app.sill.protocol.pairing.PairingEntry
+import app.sill.protocol.policy.PairingTab
 
 /**
  * The pairing card (design/android/components/PairingCode.md, Numpad.md): the 12 digits the Mac shows,
@@ -110,7 +111,7 @@ fun PairingCard(pairing: PairingUi, client: StreamClient, prefs: DevicePrefs) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        CardBody(pairing, code, { code = it }, typo, submit, drawn = true, actions = false, onCancel = client::cancelPairing)
+                        CardBody(pairing, code, { code = it }, typo, submit, drawn = true, actions = false, onCancel = client::cancelPairing, onAsk = askForCode(client))
                     }
                 },
                 bottom = {
@@ -131,14 +132,24 @@ fun PairingCard(pairing: PairingUi, client: StreamClient, prefs: DevicePrefs) {
                 contentAlignment = Alignment.Center,
             ) {
                 Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(16.dp).verticalScroll(rememberScrollState())) {
-                    CardBody(pairing, code, { code = it }, typo, submit, drawn = false, actions = true, onCancel = client::cancelPairing)
+                    CardBody(pairing, code, { code = it }, typo, submit, drawn = false, actions = true, onCancel = client::cancelPairing, onAsk = askForCode(client))
                 }
             }
         }
     }
 }
 
-/** The card itself; [actions] draws Scan, Cancel and Pair (the laptop posture has them on the Numpad). */
+/** The Code tab's ask, from whichever tab the card shows. */
+private fun askForCode(client: StreamClient): () -> Unit = {
+    client.selectPairingTab(PairingTab.CODE)
+    client.askForCode()
+}
+
+/**
+ * The card itself; [actions] draws Scan, Cancel and Pair (the laptop posture has them on the Numpad).
+ * Until the Password tab is drawn (Task 14), a card that has not asked the Mac yet (Password or ASK)
+ * offers "Ask ‹Mac› for a Code" ([onAsk]), with the card's note and error over it.
+ */
 @Composable
 internal fun CardBody(
     pairing: PairingUi,
@@ -151,6 +162,7 @@ internal fun CardBody(
     onCancel: () -> Unit,
     /** TEST ONLY (the gallery): the code field never asks for the focus, so no IME comes up and the page keeps its scroll. */
     preview: Boolean = false,
+    onAsk: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val complete = PairingEntry.complete(code) && !typo
@@ -160,6 +172,16 @@ internal fun CardBody(
             Text(stringResource(R.string.pair_title, pairing.macName), style = MaterialTheme.typography.headlineSmall)
             if (pairing.step == PairingUi.Step.ASKING) {
                 Wait(stringResource(R.string.pair_asking, pairing.macName))
+            } else if (pairing.step == PairingUi.Step.CHECKING_PASSWORD) {
+                Wait(stringResource(R.string.pair_checking_password))
+            } else if (pairing.step == PairingUi.Step.PASSWORD || pairing.step == PairingUi.Step.ASK) {
+                pairing.note?.let {
+                    Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                }
+                pairing.error?.let { ErrorLine(it) }
+                Button(onClick = onAsk, modifier = Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.pair_ask_button, pairing.macName))
+                }
             } else {
                 Text(
                     stringResource(R.string.pair_enter_code, pairing.macName), Modifier.padding(top = 8.dp),
@@ -178,7 +200,7 @@ internal fun CardBody(
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onCancel, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cancel)) }
-                    if (pairing.step != PairingUi.Step.ASKING) {
+                    if (pairing.step == PairingUi.Step.CODE || pairing.step == PairingUi.Step.CHECKING) {
                         Button(onClick = submit, enabled = pairing.step == PairingUi.Step.CODE && complete, modifier = Modifier.padding(start = 8.dp).heightIn(min = 48.dp)) {
                             Text(stringResource(R.string.pair))
                         }

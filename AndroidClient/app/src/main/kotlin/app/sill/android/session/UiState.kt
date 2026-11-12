@@ -6,6 +6,7 @@ import app.sill.protocol.model.HostSettingsState
 import app.sill.protocol.model.StreamSettings
 import app.sill.protocol.model.StreamSource
 import app.sill.protocol.model.WindowInfo
+import app.sill.protocol.policy.PairingTab
 import app.sill.protocol.policy.RowStatus
 import app.sill.protocol.policy.SettingsField
 import app.sill.protocol.policy.StatusAction
@@ -22,8 +23,31 @@ data class UiState(
     val stream: StreamUi? = null,
 )
 
-data class PairingUi(val macName: String, val step: Step, val error: String? = null) {
-    enum class Step { ASKING, CODE, CHECKING }
+/**
+ * The pairing card. [tabs]: Password and Code for a Mac that takes a password, else Code alone; [tab]
+ * the one shown. [note]: why there is no password (a Mac with a new key, another Mac under a saved
+ * name). [retryAtMs]: until when Pair stays off after a pause or a busy (SystemClock.elapsedRealtime).
+ */
+data class PairingUi(
+    val macName: String,
+    val step: Step,
+    val error: String? = null,
+    val tabs: List<PairingTab> = listOf(PairingTab.CODE),
+    val tab: PairingTab = PairingTab.CODE,
+    val note: String? = null,
+    val retryAtMs: Long? = null,
+) {
+    enum class Step {
+        /** The Password tab: nothing sent yet, Pair once something is typed. */
+        PASSWORD,
+
+        /** The Code tab before the Mac was asked: "Ask ‹Mac› for a Code". */
+        ASK,
+        ASKING,
+        CODE,
+        CHECKING,
+        CHECKING_PASSWORD,
+    }
 }
 
 data class StreamUi(
@@ -44,6 +68,8 @@ data class StreamUi(
     val icons: Map<String, ImageBitmap> = emptyMap(),
     /** Aa (kind 9's scale): null until the first pick, which leaves the Mac window alone. Kept across a reconnect. */
     val scale: Double? = null,
+    /** A guest's session (the one-time password): saved nowhere, over 60 s after it is lost. */
+    val guest: Boolean = false,
 )
 
 /** The Settings panel's data (HostSettingsController). */

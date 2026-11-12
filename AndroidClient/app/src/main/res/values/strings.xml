@@ -172,4 +172,29 @@
     <string name="password_new_key">%1$s has a new key. Pair with the code it shows.</string>
     <string name="password_other_mac">This isn’t the %1$s this %2$s paired with. Pair with the code it shows.</string>
     <string name="password_no_key">This %2$s keeps no key for %1$s. Pair with the code it shows.</string>
+    <string name="pair_tab_password">Password</string>
+    <string name="pair_tab_code">Code on %1$s</string>
+    <string name="pair_password_caption">The password set in Sill on %1$s, or the one-time password its menu shows.</string>
+    <string name="pair_password_field">Password</string>
+    <string name="pair_password_show">Show password</string>
+    <string name="pair_password_hide">Hide password</string>
+    <string name="pair_checking_password">Checking the password…</string>
+    <string name="pair_ask_button">Ask %1$s for a Code</string>
+    <string name="pair_older_mac">Update Sill on %1$s to use a password.</string>
+    <string name="pair_wrong_password">Wrong password.</string>
+    <plurals name="pair_wrong_password_tries">
+        <item quantity="one">Wrong password. %d try left.</item>
+        <item quantity="other">Wrong password. %d tries left.</item>
+    </plurals>
+    <string name="pair_wrong_one_time_last">Wrong one-time password. %1$s shows a new one now.</string>
+    <string name="pair_paused">Too many wrong passwords. Try again in %1$s.</string>
+    <string name="pair_password_busy">%1$s is checking another password. Try again in %2$s.</string>
+    <string name="pair_off_password">%1$s has no password set.</string>
+    <string name="pair_off_one_time">%1$s’s one-time password is off.</string>
+    <plurals name="wait_seconds"><item quantity="one">%d second</item><item quantity="other">%d seconds</item></plurals>
+    <plurals name="wait_minutes"><item quantity="one">%d minute</item><item quantity="other">%d minutes</item></plurals>
+    <plurals name="wait_hours"><item quantity="one">%d hour</item><item quantity="other">%d hours</item></plurals>
+    <string name="guest_session">Guest session</string>
+    <!-- What password_other_mac and password_no_key call this device ("This isn’t the Studio this device paired with."). -->
+    <string name="device_noun">device</string>
 </resources>

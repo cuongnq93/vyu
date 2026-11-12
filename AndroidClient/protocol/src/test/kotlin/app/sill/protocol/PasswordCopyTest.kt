@@ -223,4 +223,18 @@ class PasswordCopyTest {
         b.clear()
         assertTrue(b.isEmpty)
     }
+
+    @Test fun aPasswordMayBeTriedOnlyWithAKeyAndOnceTheWaitIsOver() {
+        val key = PasswordPin.Key(fp)
+        assertTrue(PasswordCopy.mayTry(key, retryAtMs = null, nowMs = 10))
+        assertTrue(PasswordCopy.mayTry(PasswordPin.AnyKey, retryAtMs = null, nowMs = 10))
+        assertFalse(PasswordCopy.mayTry(key, retryAtMs = 11, nowMs = 10))
+        assertTrue(PasswordCopy.mayTry(key, retryAtMs = 10, nowMs = 10))
+        for (why in CodeOnlyReason.entries) assertFalse(PasswordCopy.mayTry(PasswordPin.CodeOnly(why), retryAtMs = null, nowMs = 10))
+        // A paused password's wait, as the refusal says it.
+        val paused = PasswordCopy.refusal(app.sill.protocol.model.PairResult.PAUSED, null, 300.0, oneTime = false)!!
+        val at = PasswordCopy.retryAtMs(paused, 1_000)
+        assertFalse(PasswordCopy.mayTry(key, at, 300_999))
+        assertTrue(PasswordCopy.mayTry(key, at, 301_000))
+    }
 }
