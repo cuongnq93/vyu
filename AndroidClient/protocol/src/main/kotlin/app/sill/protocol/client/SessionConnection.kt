@@ -33,6 +33,9 @@ class SessionConnection private constructor(
     /** The Mac's key as this connection saw it. */
     val macFingerprint: ByteArray get() = tls.peerFingerprint
 
+    /** This end's address on the connection (which interface carried it: a tunnel's, say). */
+    val localAddress: java.net.InetAddress? get() = tls.socket.localAddress
+
     val reader = MessageReader(tls.input, Caps.DEVICE, onBytes, reuseFrameBuffer)
     private val writeLock = Any()
 

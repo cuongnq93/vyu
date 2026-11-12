@@ -1,0 +1,139 @@
+package app.sill.protocol
+
+import app.sill.protocol.client.RemoteConnector
+import app.sill.protocol.policy.RemoteDialPolicy.Candidate
+import app.sill.protocol.tls.PinMismatchException
+import app.sill.protocol.tls.SillTls
+import java.io.IOException
+import java.util.Collections
+import kotlin.concurrent.thread
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RemoteConnectorTest {
+    private val a = Candidate("100.64.0.1", 7455, "vpn", "Tailscale")
+    private val b = Candidate("192.168.1.9", 7455, "lan", "Wi-Fi")
+    private val c = Candidate("203.0.113.9", 7455, "internet", "Router")
+    private val pin = ByteArray(32) { 1 }
+    private val other = ByteArray(32) { 2 }
+
+    /** A connector whose every session value says [pin] as its peer key unless [peerKey] says otherwise. */
+    private fun connector(
+        candidates: List<Candidate>,
+        attempt: (Candidate, SillTls.Dial) -> String,
+        discard: (String) -> Unit = {},
+        staggerMs: Long = 1_000,
+        wholeMs: Long = 20_000,
+        peerKey: (String) -> ByteArray? = { pin },
+    ) = RemoteConnector(candidates, attempt, discard, pin, peerKey, staggerMs, wholeMs)
+
+    /** An attempt that waits until its dial is cancelled, then fails as a cancelled dial does. */
+    private fun hang(dial: SillTls.Dial): Nothing {
+        while (!dial.isCancelled) Thread.sleep(5)
+        throw IOException("cancelled")
+    }
+
+    @Test fun theFirstToAnswerWinsAndTheRestNeverStart() {
+        val started = Collections.synchronizedList(mutableListOf<Candidate>())
+        val r = connector(listOf(a, b), { cand, _ -> started += cand; "won" }, staggerMs = 200).run()
+        assertTrue(r is RemoteConnector.Result.Won)
+        assertEquals(a, (r as RemoteConnector.Result.Won).candidate)
+        Thread.sleep(300)
+        assertEquals(listOf(a), started.toList())
+    }
+
+    @Test fun aSlowFirstLetsTheNextStartAfterTheStaggerAndIsCancelled() {
+        val dials = Collections.synchronizedMap(mutableMapOf<Candidate, SillTls.Dial>())
+        val t0 = System.nanoTime()
+        val r = connector(listOf(a, b), { cand, dial ->
+            dials[cand] = dial
+            if (cand == a) hang(dial) else "b"
+        }, staggerMs = 100).run() as RemoteConnector.Result.Won
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        assertEquals(b, r.candidate)
+        assertTrue("won after $ms ms", ms in 90..1_000)
+        Thread.sleep(50)
+        assertTrue(dials.getValue(a).isCancelled)
+        assertTrue(!dials.getValue(b).isCancelled) // the winner's dial is its session's socket
+    }
+
+    @Test fun aFailureStartsTheNextAtOnce() {
+        val t0 = System.nanoTime()
+        val r = connector(listOf(a, b), { cand, _ -> if (cand == a) throw IOException("refused") else "b" }, staggerMs = 5_000).run()
+        assertEquals(b, (r as RemoteConnector.Result.Won).candidate)
+        assertTrue((System.nanoTime() - t0) / 1_000_000 < 1_000)
+    }
+
+    @Test fun allFailingTellsEachEndInTheOrderTheyEnded() {
+        val r = connector(listOf(a, b, c), { cand, _ -> throw IOException(cand.host) }, staggerMs = 5_000).run()
+        val ends = (r as RemoteConnector.Result.Failed).ends
+        assertEquals(listOf(a, b, c), ends.map { it.first })
+        assertEquals(listOf("100.64.0.1", "192.168.1.9", "203.0.113.9"), ends.map { it.second.message })
+    }
+
+    @Test fun theWholeDialRunsOut() {
+        val t0 = System.nanoTime()
+        val r = connector(listOf(a, b), { _, dial -> hang(dial) }, staggerMs = 50, wholeMs = 300).run()
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        assertTrue("ran $ms ms", ms in 280..1_500)
+        val ends = (r as RemoteConnector.Result.Failed).ends
+        assertEquals(setOf(a, b), ends.map { it.first }.toSet())
+        assertTrue(ends.all { it.second is java.net.SocketTimeoutException })
+    }
+
+    @Test fun aLateWinnerIsDiscarded() {
+        val discarded = Collections.synchronizedList(mutableListOf<String>())
+        val r = connector(listOf(a, b), { cand, _ -> if (cand == a) { Thread.sleep(200); "a" } else "b" }, { discarded += it }, staggerMs = 20).run()
+        assertEquals("b", (r as RemoteConnector.Result.Won).value)
+        Thread.sleep(400)
+        assertEquals(listOf("a"), discarded.toList())
+    }
+
+    @Test fun cancelEndsTheDial() {
+        val connector = connector(listOf(a), { _, dial -> hang(dial) }, staggerMs = 50, wholeMs = 10_000)
+        thread { Thread.sleep(100); connector.cancel() }
+        val t0 = System.nanoTime()
+        assertTrue(connector.run() is RemoteConnector.Result.Failed)
+        assertTrue((System.nanoTime() - t0) / 1_000_000 < 2_000)
+    }
+
+    @Test fun noCandidatesIsAFailureWithNoEnds() =
+        assertTrue((connector(emptyList(), { _, _ -> "x" }).run() as RemoteConnector.Result.Failed).ends.isEmpty())
+
+    @Test fun aCandidateAnsweringWithAnotherKeyNeverWinsEvenFirst() {
+        val discarded = Collections.synchronizedList(mutableListOf<String>())
+        val r = connector(
+            listOf(a, b),
+            { cand, _ -> if (cand == a) "a" else { Thread.sleep(100); "b" } },
+            { discarded += it },
+            staggerMs = 20,
+            peerKey = { if (it == "a") other else pin },
+        ).run()
+        assertEquals(b, (r as RemoteConnector.Result.Won).candidate)
+        Thread.sleep(100)
+        assertEquals(listOf("a"), discarded.toList())
+    }
+
+    @Test fun onlyWrongKeysFailAsAPinMismatch() {
+        val discarded = Collections.synchronizedList(mutableListOf<String>())
+        val r = connector(listOf(a), { _, _ -> "a" }, { discarded += it }, peerKey = { other }).run()
+        val ends = (r as RemoteConnector.Result.Failed).ends
+        assertTrue(ends.single().second is PinMismatchException)
+        assertTrue((ends.single().second as PinMismatchException).seen.contentEquals(other))
+        assertEquals(listOf("a"), discarded.toList())
+    }
+
+    @Test fun aSessionWithNoKeyNeverWins() {
+        val r = connector(listOf(a), { _, _ -> "a" }, peerKey = { null }).run()
+        assertTrue(r is RemoteConnector.Result.Failed)
+    }
+
+    @Test fun aLateWrongKeyIsDiscardedOnce() {
+        val discarded = Collections.synchronizedList(mutableListOf<String>())
+        val r = connector(listOf(a, b), { cand, _ -> if (cand == a) { Thread.sleep(200); "a" } else "b" }, { discarded += it }, staggerMs = 20, peerKey = { pin }).run()
+        assertEquals(b, (r as RemoteConnector.Result.Won).candidate)
+        Thread.sleep(400)
+        assertEquals(listOf("a"), discarded.toList())
+    }
+}
