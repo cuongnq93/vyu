@@ -6,8 +6,6 @@
      reaches for the English "one". A no-break space (\u00A0) keeps a number with its unit. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedQuantity">
     <string name="connect_intro">Truyền các cửa sổ của Mac sang thiết bị này.</string>
-    <string name="connect_by_address">Kết nối bằng địa chỉ</string>
-    <string name="address_label">Địa chỉ</string>
     <string name="connect">Kết nối</string>
     <string name="cancel">Hủy</string>
     <string name="pair">Ghép đôi</string>
@@ -193,4 +191,12 @@
     <plurals name="wait_hours"><item quantity="one">%d\u00A0giờ</item><item quantity="other">%d\u00A0giờ</item></plurals>
     <string name="guest_session">Phiên khách</string>
     <string name="device_noun">thiết bị</string>
+    <string name="add_mac">Thêm Mac…</string>
+    <string name="add_mac_title">Thêm Mac</string>
+    <string name="add_mac_text">Nhập địa chỉ của Mac kia, kèm mật khẩu hoặc mã nó hiện.</string>
+    <string name="add_mac_address_label">Địa chỉ, hoặc một link sill://pair</string>
+    <string name="add_mac_link">Ghép đôi bằng link: %1$s.</string>
+    <string name="add_mac_bad_link">Đây không phải link ghép đôi của Sill.</string>
+    <string name="pair_and_connect">Ghép đôi và kết nối</string>
+    <string name="status_pairing_link">Đang ghép đôi với %1$s…</string>
 </resources>

@@ -176,6 +176,30 @@ class RemoteRowsTest {
         assertEquals(AddMacPlan.Invalid(AddMacPlan.Why.CODE_TYPO), decide("203.0.113.9", PairingTab.CODE, false, typo))
     }
 
+    @Test fun aCodeTakesAnyKeyWhereAPasswordWouldGetTheCodeOnly() {
+        // R2: the code proves the Mac, so a Mac with no key to pin (suspected, shared with the guest) takes the code with any key.
+        val digits = List(11) { it }.map { it % 10 }
+        val code = (digits + PairingCode.checkDigit(digits)).joinToString("")
+        assertEquals(AddMacPlan.Code("100.64.0.1", 7455, code, PasswordPin.AnyKey), decide("100.64.0.1", PairingTab.CODE, false, code, suspected = setOf("A")))
+        val g = GuestMac("G", Random.nextBytes(32), "Lab", "Lab", "100.64.0.1:5000")
+        assertEquals(PasswordPin.AnyKey, (decide("100.64.0.1", PairingTab.CODE, false, code, guest = g) as AddMacPlan.Code).pin)
+        // A known Mac's address keeps its key for the code too.
+        assertTrue((decide("100.64.0.1", PairingTab.CODE, false, code) as AddMacPlan.Code).pin is PasswordPin.Key)
+    }
+
+    @Test fun aPasswordTypedIsOneThatIsNotAllWhitespace() {
+        assertFalse(AddMacPlans.passwordTyped(CharArray(0)))
+        assertFalse(AddMacPlans.passwordTyped(" \t\u00A0".toCharArray()))
+        assertTrue(AddMacPlans.passwordTyped(" x ".toCharArray()))
+    }
+
+    @Test fun aLinkIsTextThatStartsWithTheScheme() {
+        assertTrue(AddMacPlans.isLink("  sill://pair?v=1"))
+        assertTrue(AddMacPlans.isLink("SILL://"))
+        assertFalse(AddMacPlans.isLink("sill:7455"))
+        assertFalse(AddMacPlans.isLink("192.168.1.20"))
+    }
+
     @Test fun aPastedLinkIsALink() {
         val fp = ByteArray(32) { 7 }
         val text = "sill://pair?v=1&m=${app.sill.protocol.pairing.MacId.make(fp)}&k=${Base64Url.encode(fp)}&s=${Base64Url.encode(ByteArray(16))}&n=Studio&p=7455&a=100.64.0.1"

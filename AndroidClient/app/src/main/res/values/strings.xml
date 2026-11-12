@@ -5,8 +5,6 @@
          real keyboard's (design/android/README.md, "Câu chữ"). A key's state is translated. -->
     <string name="app_title" translatable="false">Sill</string>
     <string name="connect_intro">Stream your Mac’s windows to this device.</string>
-    <string name="connect_by_address">Connect by address</string>
-    <string name="address_label">Address</string>
     <string name="address_placeholder" translatable="false">192.168.1.20:7455</string>
     <string name="connect">Connect</string>
     <string name="cancel">Cancel</string>
@@ -221,4 +219,12 @@
     <string name="guest_session">Guest session</string>
     <!-- What password_other_mac and password_no_key call this device ("This isn’t the Studio this device paired with."). -->
     <string name="device_noun">device</string>
+    <string name="add_mac">Add a Mac…</string>
+    <string name="add_mac_title">Add a Mac</string>
+    <string name="add_mac_text">Type the other Mac’s address, and its password or the code it shows.</string>
+    <string name="add_mac_address_label">Address, or a sill://pair link</string>
+    <string name="add_mac_link">Pairs by the link: %1$s.</string>
+    <string name="add_mac_bad_link">That isn’t a Sill pairing link.</string>
+    <string name="pair_and_connect">Pair and Connect</string>
+    <string name="status_pairing_link">Pairing with %1$s…</string>
 </resources>

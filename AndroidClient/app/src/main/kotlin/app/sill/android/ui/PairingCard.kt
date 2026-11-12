@@ -342,7 +342,7 @@ private fun Note(words: String) {
 }
 
 @Composable
-private fun Wait(words: String) {
+internal fun Wait(words: String) {
     Row(Modifier.padding(top = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         Text(words, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -351,7 +351,7 @@ private fun Wait(words: String) {
 
 /** The line under the field (`.sl-support.is-error`): the `error` glyph and the words, in `error`. */
 @Composable
-private fun ErrorLine(words: String) {
+internal fun ErrorLine(words: String) {
     val error = MaterialTheme.colorScheme.error
     Row(Modifier.padding(start = 16.dp, top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Glyph(R.drawable.ms_error, error, 16.dp)
@@ -366,7 +366,7 @@ private fun ErrorLine(words: String) {
  * the same width, so "0000 0000 0000" measures the whole code at any length).
  */
 @Composable
-private fun CodeField(code: String, onCode: (String) -> Unit, onDone: () -> Unit, enabled: Boolean, error: Boolean, drawn: Boolean, modifier: Modifier = Modifier, preview: Boolean = false) {
+internal fun CodeField(code: String, onCode: (String) -> Unit, onDone: () -> Unit, enabled: Boolean, error: Boolean, drawn: Boolean, modifier: Modifier = Modifier, preview: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
     val active = (drawn && enabled) || focused

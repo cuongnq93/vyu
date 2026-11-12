@@ -21,7 +21,24 @@ data class UiState(
     val rows: List<RowUi> = emptyList(),
     val pairing: PairingUi? = null,
     val stream: StreamUi? = null,
+    /** The Add a Mac sheet; null while it is closed. */
+    val addMac: AddMacUi? = null,
 )
+
+/**
+ * The Add a Mac sheet (spec Q6): an address, then a password or the code, or a pasted sill://pair link.
+ * [tab]: the one shown; [step] CHECKING while a password or a code is being checked (its fields locked);
+ * [error] under the fields; [retryAtMs]: until when the action stays off after a pause or a busy
+ * (SystemClock.elapsedRealtime). What was typed is the sheet's own, never here.
+ */
+data class AddMacUi(
+    val step: Step = Step.EDITING,
+    val error: String? = null,
+    val tab: PairingTab = PairingTab.PASSWORD,
+    val retryAtMs: Long? = null,
+) {
+    enum class Step { EDITING, CHECKING }
+}
 
 /**
  * The pairing card. [tabs]: Password and Code for a Mac that takes a password, else Code alone; [tab]
@@ -93,7 +110,8 @@ data class SettingsUi(
 
 /**
  * [kind]: a row of the Macs on this network, or a saved Mac this network does not list. [subtitle]: a
- * Remote row's second line ("Away from home"), which the connect screen draws (Task 15).
+ * second line under the name (a Remote row's "Away from home"). [laptop]: the row's glyph is a laptop
+ * (a saved Mac whose kind 18 said so), else a desktop Mac.
  */
 data class RowUi(
     val key: String,
@@ -102,6 +120,7 @@ data class RowUi(
     val status: RowStatus,
     val kind: Kind = Kind.LAN,
     val subtitle: String? = null,
+    val laptop: Boolean = false,
 ) {
     enum class Kind { LAN, REMOTE }
 }

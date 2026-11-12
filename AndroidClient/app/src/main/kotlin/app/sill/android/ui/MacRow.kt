@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -30,7 +31,8 @@ import app.sill.protocol.policy.RowStatus
 
 /**
  * One Mac on the connect screen (design/android/components/MacRow.md; preview.css .sl-item): its glyph
- * in a round `secondary-container`, its name, and a chip that always says in words what a tap does.
+ * in a round `secondary-container` (a laptop for a Mac that said it is one, else a desktop Mac: spec Q9),
+ * its name with its second line under it, and a chip that always says in words what a tap does.
  * [connecting]: the row is `primary-container`. The row is at least 72 dp tall and one touch target.
  */
 @Composable
@@ -39,19 +41,27 @@ fun MacRow(row: RowUi, connecting: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 72.dp)
             .background(if (connecting) colors.primaryContainer else Color.Transparent)
-            .semantics(mergeDescendants = true) { contentDescription = "${row.name}, ${row.word}" }
+            .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(row.name, row.subtitle, row.word).joinToString(", ") }
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box(Modifier.size(40.dp).background(colors.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-            Glyph(R.drawable.glyph_mac, colors.onSecondaryContainer, 24.dp)
+            Glyph(if (row.laptop) R.drawable.ms_laptop_mac else R.drawable.ms_desktop_mac, colors.onSecondaryContainer, 24.dp)
         }
-        Text(
-            row.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-            color = if (connecting) colors.onPrimaryContainer else colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                row.name, style = MaterialTheme.typography.titleMedium,
+                color = if (connecting) colors.onPrimaryContainer else colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            row.subtitle?.let {
+                Text(
+                    it, style = MaterialTheme.typography.bodyMedium,
+                    color = if (connecting) colors.onPrimaryContainer else colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         StatusChip(row.status, row.word)
     }
 }
