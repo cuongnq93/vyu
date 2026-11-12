@@ -38,6 +38,9 @@ final class StreamInputView: NSView {
     override var acceptsFirstResponder: Bool { true }
     /// The click that brings the window forward is this Mac's, not the other one's.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { false }
+    /// A press on the picture is the other Mac's wherever it lands, never a drag of this window: in the
+    /// full-window style (ViewerChrome) the picture reaches under the title bar.
+    override var mouseDownCanMoveWindow: Bool { false }
 
     // MARK: The keyboard's comings and goings
 
@@ -169,7 +172,12 @@ final class StreamInputView: NSView {
     }
 
     override func mouseExited(with event: NSEvent) { NSCursor.arrow.set() }
-    override func mouseMoved(with event: NSEvent) { pointer(.move, event, toPicture: false) }
+    override func mouseMoved(with event: NSEvent) {
+        // Under the title bar while it lies over the picture (the full-window style, ViewerChrome), the
+        // pointer is this Mac's: a tracking area reports moves whatever is in front of its view.
+        guard isUnderPointer(at: event.locationInWindow) else { NSCursor.arrow.set(); return }
+        pointer(.move, event, toPicture: false)
+    }
     override func mouseDragged(with event: NSEvent) { pointer(.move, event, toPicture: true) }
     override func rightMouseDragged(with event: NSEvent) { pointer(.move, event, toPicture: true) }
     override func mouseDown(with event: NSEvent) {
@@ -206,8 +214,16 @@ final class StreamInputView: NSView {
     private func cursorChanged() {
         guard let window, window.isKeyWindow, let video = display?.videoSize else { return }
         let p = convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        guard bounds.contains(p), MacInputMapping.fraction(of: p, in: bounds, video: video) != nil else { return }
+        guard bounds.contains(p), isUnderPointer(at: window.mouseLocationOutsideOfEventStream),
+              MacInputMapping.fraction(of: p, in: bounds, video: video) != nil else { return }
         (cursor ?? .arrow).set()
+    }
+
+    /// Whether this view is what a click at `point` (the window's coordinates) would land on: not while
+    /// something of the window's own lies over it there (its title bar and toolbar, in the full-window style).
+    private func isUnderPointer(at point: NSPoint) -> Bool {
+        guard let frame = window?.contentView?.superview else { return true }
+        return frame.hitTest(point) === self
     }
 
     // MARK: Gestures

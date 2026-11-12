@@ -87,6 +87,10 @@ final class ViewerToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate {
         return view
     }
 
+    /// Whether `menu` is the toolbar's own (Text Size's pull-down): while it tracks, the full-window style's
+    /// toolbar stays over the picture (ViewerChrome.Bar).
+    func owns(_ menu: NSMenu) -> Bool { menu === textSize.menu }
+
     // MARK: NSToolbarDelegate
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { Self.order }

@@ -13,7 +13,8 @@ import StreamProtocol
 /// - Quality, Resolution, Frame Rate; Prioritize Encoding Speed; Virtual Display; Send Audio with Mute; Direct
 ///   Wireless Connection; each with its footnote, and a spinner on a pick 300 ms unanswered.
 /// - "Update Sill on ‹Mac› to change these from here." for a Mac without settings, "Loading settings…" before.
-/// - This Mac: Share Clipboard (while the Mac shares its clipboard) and Capture System Shortcuts.
+/// - This Mac: Share Clipboard (while the Mac shares its clipboard), Capture System Shortcuts, and Hide
+///   Toolbar and Title Bar (the window's style, ViewerChrome).
 /// Every Mac control shows `client.settings.displayed` and sends through `client.changeSettings`, one field per
 /// control, from its action only. The iPad panel's Away from home group (Pair This iPad…) and Take the Tour
 /// have no place on the Mac: it pairs from the connect window, and has no tour.
@@ -21,10 +22,15 @@ struct ViewerSettingsView: View {
     @ObservedObject var client: StreamClient
     /// Capture System Shortcuts changed (SystemShortcutCapture.isOn holds the new value).
     let onCaptureChange: () -> Void
+    /// Hide Toolbar and Title Bar changed (ViewerChrome.isFullWindow holds the new value).
+    let onChromeChange: () -> Void
 
     @State private var olderMac = false
     @AppStorage(StreamClient.clipboardKey) private var clipboardOn = true
     @AppStorage(SystemShortcutCapture.defaultsKey) private var captureOn = false
+    /// Read as the popover opens, which it does anew each time: a launch argument's "0" counts, as
+    /// ViewerChrome.isFullWindow reads it and @AppStorage would not.
+    @State private var fullWindowOn = ViewerChrome.isFullWindow
 
     private var mac: String { client.macName.isEmpty ? "the Mac" : client.macName }
     private var device: String { ClientPlatform.deviceWord }
@@ -221,6 +227,12 @@ struct ViewerSettingsView: View {
         Switch(title: "Capture System Shortcuts", since: nil, isOn: $captureOn)
             .onChange(of: captureOn) { _, _ in onCaptureChange() }
         Note(text: ViewerSettingsCopy.captureFooter(mac: mac))
+        Switch(title: ViewerChrome.switchTitle, since: nil, isOn: $fullWindowOn)
+            .onChange(of: fullWindowOn) { _, on in
+                ViewerChrome.isFullWindow = on
+                onChromeChange()
+            }
+        Note(text: ViewerChrome.footnote(on: fullWindowOn))
     }
 }
 

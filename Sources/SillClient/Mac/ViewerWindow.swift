@@ -7,6 +7,9 @@ import StreamProtocol
 /// - the picture, letterboxed, in a resizable window that can go full screen, titled "‹Mac› — ‹what streams›";
 /// - its toolbar (ViewerToolbar): Windows, Apps, Desktop, Text Size, Settings, Disconnect, hidden with the menu
 ///   bar in full screen; their popovers;
+/// - its style (ViewerChrome, `Sill.viewerFullWindow`): the title bar and toolbar above the picture, or, by
+///   default, the picture filling the window, as FaceTime's, with the title bar and toolbar over its top only
+///   while the pointer is at the window's top edge, a popover hangs from it or no session runs;
 /// - a line over the picture while the session is gone and a reconnect runs, and the link's line while the
 ///   link cannot carry the quality (AwayCopy's LinkLine);
 /// - while it is key, the other Mac's menus and the Viewer menu in the menu bar (MacMenusBar, ViewerMenu);
@@ -37,6 +40,18 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     private var closingPopover: (item: ViewerToolbar.Item, at: TimeInterval)?
     /// Menus of Sill's that track now (the menu bar's, the status item's, a context menu): the keyboard is theirs.
     private var menusTracking: Set<ObjectIdentifier> = []
+    /// The full-window style's title bar and toolbar over the picture (ViewerChrome.Bar): whether they show,
+    /// this Mac's pointer as the content view last reported it, whether the toolbar's own menu tracks, the
+    /// rule's next look, and what the title bar's view was last told (`showTitleBar`).
+    private var bar = ViewerChrome.Bar()
+    private var barPointer = ViewerChrome.Pointer.away
+    private var toolbarMenuOpen = false
+    private var barCheck: DispatchWorkItem?
+    private var titleBarShown = true
+    /// Full screen, from the moment the window begins to enter it until it has left: the system hides the
+    /// toolbar with the menu bar there, and Sill leaves it alone.
+    private var fullScreen = false
+    private var voiceOverWatch: NSKeyValueObservation?
     /// The link's line over the picture (AwayCopy.LinkLine) and its next look.
     private var linkLine = LinkLine()
     private var linkLineCheck: DispatchWorkItem?
@@ -80,6 +95,16 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         window.setFrameAutosaveName("SillViewer")
         window.delegate = self
         ClientHost.log("Viewer: toolbar: \(ViewerToolbar.titles).")
+        // After the saved frame: the style keeps the window's frame, and the picture takes what it frees.
+        applyStyle(announce: true)
+        content.onPointer = { [weak self] pointer in
+            self?.barPointer = pointer
+            self?.updateBar()
+        }
+        // VoiceOver turned on finds the toolbar (ViewerChrome.Bar): not at the pointer's next move.
+        voiceOverWatch = NSWorkspace.shared.observe(\.isVoiceOverEnabled) { [weak self] _, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateBar() } }
+        }
         content.postsFrameChangedNotifications = true
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(contentResized(_:)), name: NSView.frameDidChangeNotification, object: content)
@@ -146,7 +171,14 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         // comes or goes.
         toolbar.sessionRuns = client.connected
         client.$connected.removeDuplicates().dropFirst()
-            .sink { [weak self] runs in DispatchQueue.main.async { MainActor.assumeIsolated { self?.toolbar.sessionRuns = runs } } }
+            .sink { [weak self] runs in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        self?.toolbar.sessionRuns = runs
+                        self?.updateBar()
+                    }
+                }
+            }
             .store(in: &watching)
         toolbar.textSizeChoices = { [weak self] in self?.textSizeChoices ?? ([], 1, false) }
         toolbar.onTextScale = { [weak self] scale in self?.setTextScale(scale) }
@@ -162,6 +194,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         }
         menu.onGesture = { [weak self] item in _ = self?.client.sendGesture(ViewerGestures.gesture(for: item), fingers: 3) }
         menu.onCaptureChange = { [weak self] in self?.captureSwitched() }
+        menu.onChromeChange = { [weak self] in self?.applyStyle() }
         menu.onDisconnect = { [weak self] in self?.closeAsDisconnect() }
     }
 
@@ -205,12 +238,17 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         isOpen = true
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(content.input)
+        updateBar()
     }
 
     /// The window opens (not shown again while open): what is on this Mac's clipboard now never goes to the
     /// other Mac (StreamClient.viewerOpened). Before the window becomes key, so the look that follows comes after.
     private func opening() {
         client.viewerOpened()
+        // Its title bar shows at first, whatever the rule made of a session's comings and goings while the
+        // window was closed (ViewerChrome.Bar: a new one shows).
+        bar = ViewerChrome.Bar()
+        barPointer = .away
     }
 
     /// TEST ONLY (MacViewer.quiet): open, but where no one sees it: off every display, never key or in front
@@ -223,6 +261,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         isOpen = true
         window.orderInOffScreen()
         window.makeFirstResponder(content.input)
+        updateBar()
     }
 
     /// Closed by Sill (the session over for good), not by the person: no Disconnect.
@@ -286,6 +325,13 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         popover = nil
         popoverItem = nil
         menusTracking.removeAll()
+        // The next opening starts with its title bar showing, as a new window does.
+        toolbarMenuOpen = false
+        barPointer = .away
+        bar = ViewerChrome.Bar()
+        barCheck?.cancel()
+        barCheck = nil
+        showTitleBar(true, animated: false)
         if !closingQuietly { onClosedByPerson?() }
         onClosed?()
     }
@@ -297,8 +343,24 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
     }
 
     func windowDidChangeScreen(_ notification: Notification) { scheduleViewport() }
+    /// Into full screen with its title bar showing: there the system hides it with the menu bar (`fullScreen`).
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        fullScreen = true
+        updateBar()
+    }
     func windowDidEnterFullScreen(_ notification: Notification) { scheduleViewport() }
-    func windowDidExitFullScreen(_ notification: Notification) { scheduleViewport() }
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) { leftFullScreen() }
+    func windowDidExitFullScreen(_ notification: Notification) {
+        leftFullScreen()
+        scheduleViewport()
+    }
+
+    /// Out of full screen the title bar is Sill's to hide again, from however the system left it.
+    private func leftFullScreen() {
+        fullScreen = false
+        showTitleBar(true, animated: false)
+        updateBar()
+    }
     @objc private func contentResized(_ notification: Notification) { scheduleViewport() }
     /// Low Power Mode or a screen's mode changed (either can come off the main thread, so this is not
     /// isolated to it, and hops there).
@@ -316,11 +378,19 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         guard let menu = notification.object as? NSMenu else { return }
         menusTracking.insert(ObjectIdentifier(menu))
         content.input.releaseAll()
+        if toolbar.owns(menu) {
+            toolbarMenuOpen = true
+            updateBar()
+        }
     }
 
     @objc private func menuEnded(_ notification: Notification) {
         guard let menu = notification.object as? NSMenu else { return }
         menusTracking.remove(ObjectIdentifier(menu))
+        if toolbar.owns(menu) {
+            toolbarMenuOpen = false
+            updateBar()
+        }
     }
 
     // MARK: Sleep and wake
@@ -374,7 +444,9 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         switch item {
         case .windows: rootView = AnyView(ViewerWindowsView(client: client, done: { [weak self] in self?.closePopover() }))
         case .apps: rootView = AnyView(ViewerAppsView(client: client, done: { [weak self] in self?.closePopover() }))
-        case .settings: rootView = AnyView(ViewerSettingsView(client: client, onCaptureChange: { [weak self] in self?.captureSwitched() }))
+        case .settings:
+            rootView = AnyView(ViewerSettingsView(client: client, onCaptureChange: { [weak self] in self?.captureSwitched() },
+                                                  onChromeChange: { [weak self] in self?.applyStyle() }))
         default: return
         }
         let p = NSPopover()
@@ -385,6 +457,8 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         popover = p
         popoverItem = item
         updateLinkLine()
+        // Before it is shown: in the full-window style the toolbar it hangs from comes back for it.
+        updateBar()
         if let anchor = (view?.window != nil ? view : nil) ?? toolbar.view(of: item) {
             p.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
         } else {
@@ -411,6 +485,7 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         popoverItem = nil
         if isOpen { window.makeFirstResponder(content.input) }
         updateLinkLine()
+        updateBar()
     }
 
     /// The popover is gone. What it lent went back as it began to close (`popoverWillClose`), so this finds
@@ -421,6 +496,103 @@ final class ViewerWindowController: NSObject, NSWindowDelegate, NSPopoverDelegat
         popoverItem = nil
         if isOpen { window.makeFirstResponder(content.input) }
         updateLinkLine()
+        updateBar()
+    }
+
+    // MARK: The window's style
+
+    /// The style the setting says now (ViewerChrome.isFullWindow), at once, the window open or not: the picture
+    /// reaches under the title bar or stops below it. The window keeps its frame (AppKit keeps the content's
+    /// size instead, measured 2026-11-12: 52 pt taller or shorter at each change), so the picture takes what
+    /// the title bar frees, and its viewport follows by the content view's frame change. One line at a change,
+    /// and when the window is made (`announce`).
+    func applyStyle(announce: Bool = false) {
+        let full = ViewerChrome.isFullWindow
+        let changes = full != window.styleMask.contains(.fullSizeContentView)
+        if changes {
+            let frame = window.frame
+            if full { window.styleMask.insert(.fullSizeContentView) } else { window.styleMask.remove(.fullSizeContentView) }
+            if !window.styleMask.contains(.fullScreen) { window.setFrame(frame, display: true) }
+        }
+        if changes || announce { ClientHost.log(ViewerChrome.logLine(fullWindow: full)) }
+        updateBar()
+    }
+
+    /// The title bar's view with the toolbar in it: the close button's ancestor right under the window's
+    /// frame view. Found by where it is, not by its class; nil if AppKit ever arranges them otherwise, and
+    /// then the title bar stays as AppKit shows it.
+    private var titleBar: NSView? {
+        guard let frame = window.contentView?.superview else { return nil }
+        var view = window.standardWindowButton(.closeButton)?.superview
+        while let v = view, let parent = v.superview, parent !== frame { view = parent }
+        return view?.superview === frame ? view : nil
+    }
+
+    /// The rule's look (ViewerChrome.Bar), at every change of what it follows and at the moment it would
+    /// hide the title bar.
+    private func updateBar() {
+        let height = titleBar?.frame.height ?? 0
+        bar.update(ViewerChrome.Inputs(fullWindow: window.styleMask.contains(.fullSizeContentView),
+                                       fullScreen: fullScreen || window.styleMask.contains(.fullScreen),
+                                       sessionRuns: client.connected, popoverOpen: popover != nil,
+                                       menuOpen: toolbarMenuOpen, voiceOver: NSWorkspace.shared.isVoiceOverEnabled,
+                                       pointer: barPointer, barHeight: height),
+                   now: ProcessInfo.processInfo.systemUptime)
+        showTitleBar(bar.shown, animated: isOpen)
+        // The link's line clears a title bar that lies over the picture.
+        content.topInset = bar.hides && bar.shown ? height : 0
+        barCheck?.cancel()
+        barCheck = nil
+        guard let at = bar.recheckAt else { return }
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.updateBar() } }
+        barCheck = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.01, at - ProcessInfo.processInfo.systemUptime), execute: work)
+    }
+
+    /// The title bar with its toolbar, there or gone. Gone is hidden, not only clear: a hidden view takes no
+    /// click, so a press at the picture's top is the other Mac's (measured 2026-11-12: at alpha 0 the title bar
+    /// still takes it, hidden the content view does).
+    private func showTitleBar(_ shown: Bool, animated: Bool) {
+        guard let titleBar else { return }
+        guard shown != titleBarShown || !animated else { return }
+        titleBarShown = shown
+        if shown { titleBar.isHidden = false }
+        guard animated else {
+            titleBar.alphaValue = shown ? 1 : 0
+            titleBar.isHidden = !shown
+            return
+        }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = shown ? 0.12 : 0.25
+            titleBar.animator().alphaValue = shown ? 1 : 0
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated { self?.titleBarFaded() }
+        })
+    }
+
+    /// The style as the window has it now, for the log (the TEST ONLY input script's `chrome`): "style: full
+    /// window; window 960×652, content 960×652; title bar 52 pt, hidden; a press 10 pt under the top edge
+    /// lands on the picture".
+    var styleReport: String {
+        let full = window.styleMask.contains(.fullSizeContentView)
+        let size = { (s: NSSize) in "\(Int(s.width))×\(Int(s.height))" }
+        var parts = ["style: \(full ? "full window" : "toolbar")", "window \(size(window.frame.size)), content \(size(content.frame.size))"]
+        if let titleBar {
+            parts.append("title bar \(Int(titleBar.frame.height)) pt, \(titleBar.isHidden ? "hidden" : "shown")")
+        } else {
+            parts.append("title bar not found")
+        }
+        if let frame = window.contentView?.superview {
+            let hit = frame.hitTest(NSPoint(x: frame.bounds.midX, y: frame.bounds.maxY - 10))
+            parts.append("a press 10 pt under the top edge lands on \(hit === content.input ? "the picture" : "the title bar")")
+        }
+        return parts.joined(separator: "; ")
+    }
+
+    /// A fade is over: a title bar that is still to be gone takes no click from here on.
+    private func titleBarFaded() {
+        guard !titleBarShown, let titleBar else { return }
+        titleBar.isHidden = true
     }
 
     // MARK: Text Size
@@ -530,6 +702,31 @@ final class ViewerContentView: NSView {
         didSet { display.setCursorShape(cursorShape); input.cursorShape = cursorShape }
     }
 
+    /// How much of the top the window's title bar covers now (the full-window style, while it shows; else 0):
+    /// the link's line goes under it.
+    var topInset: CGFloat = 0 {
+        didSet { if topInset != oldValue { needsLayout = true } }
+    }
+
+    /// This Mac's pointer over the window's content, and as it leaves (ViewerChrome.Pointer): what the
+    /// full-window style's title bar follows. Whether Sill is active or not, as the window's own buttons.
+    var onPointer: ((ViewerChrome.Pointer) -> Void)?
+    private var pointerArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let pointerArea { removeTrackingArea(pointerArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        pointerArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) { onPointer?(ViewerChrome.pointer(inside: convert(event.locationInWindow, from: nil), in: bounds)) }
+    override func mouseMoved(with event: NSEvent) { onPointer?(ViewerChrome.pointer(inside: convert(event.locationInWindow, from: nil), in: bounds)) }
+    override func mouseExited(with event: NSEvent) { onPointer?(ViewerChrome.pointer(exitedAt: convert(event.locationInWindow, from: nil), in: bounds)) }
+    /// No press on the content drags the window (StreamInputView's rule, for the black around the picture too).
+    override var mouseDownCanMoveWindow: Bool { false }
+
     init(display: HEVCDisplayView) {
         self.display = display
         super.init(frame: .zero)
@@ -566,7 +763,7 @@ final class ViewerContentView: NSView {
         label.frame = NSRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
         let link = linkLabel.sizeThatFits(NSSize(width: bounds.width - 40, height: 40))
         let linkWidth = min(link.width + 16, bounds.width - 20)
-        linkLabel.frame = NSRect(x: bounds.midX - linkWidth / 2, y: bounds.maxY - link.height - 12, width: linkWidth, height: link.height)
+        linkLabel.frame = NSRect(x: bounds.midX - linkWidth / 2, y: bounds.maxY - topInset - link.height - 12, width: linkWidth, height: link.height)
     }
 }
 
