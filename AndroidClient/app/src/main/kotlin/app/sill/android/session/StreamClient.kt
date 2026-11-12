@@ -171,6 +171,11 @@ class StreamClient(
         val candidates: List<RemoteDialPolicy.Candidate> = emptyList(),
         /** The guest's Mac (GuestMac): pinned to its key, saved nowhere. */
         val guest: Boolean = false,
+        /**
+         * Its session reached the Mac from afar (ReconnectPolicy.wasAway, set as it connects): its reconnect never
+         * dials that address by itself once remote dials are off, and waits for a row instead.
+         */
+        val away: Boolean = false,
     ) {
         /** What the dial is, as far as its pin goes: a saved Mac's, a typed address's key set, or an open door's. */
         val door: OpenDoorKeys.Door get() = OpenDoorKeys.door(saved = mac != null, byKey = byKey, guest = guest)
@@ -229,8 +234,11 @@ class StreamClient(
     private class Reconnect(
         val target: Target,
         val lostAtMs: Long,
-        /** A saved Mac whose session ended without a word that rules it out (GoodbyePolicy.Outcome.remoteAllowed): it may be dialed from afar. */
-        val remoteAllowed: Boolean,
+        /**
+         * A saved Mac whose session ended without a word that rules it out (GoodbyePolicy.Outcome.remoteAllowed): it
+         * may be dialed from afar; off for good once the Mac answers for good, or the 120 s are over (ReconnectPolicy.next).
+         */
+        var remoteAllowed: Boolean,
         /** The network in use at the loss (NetworkFacts.pathKey): another one since, and the remote dial need not wait for the row's 10 s. */
         val pathAtLoss: String,
         /**
@@ -239,17 +247,19 @@ class StreamClient(
          */
         val remoteFromMs: Long = lostAtMs,
     ) {
-        var dials = 0
-        var lastDialAt = 0L
+        /** Dials at home (the Mac's row, or its last address) that did not connect, the last started at [lastRowDialAt]: the line and the stop count these alone (Swift's rowDials). */
+        var rowDials = 0
+        var lastRowDialAt: Long? = null
         var listed = false
         var job: Job? = null
 
-        /** The last dial was from afar; [remoteFailures] of them failed (the retry's 2, 4, 8, 10 s). */
+        /** The first look has run (a goodbye "quit" holds it 3 s): from then on a row listed afresh is looked at at once. */
+        var looked = false
+
+        /** The last dial was from afar; [remoteFailures] of them failed, and the next may go at [nextRemoteAt] (2, 4, 8, 10 s). */
         var lastWasRemote = false
         var remoteFailures = 0
-
-        /** Waiting for a remote dial to come due ([ReconnectPolicy.remoteDialAt]): the Mac listed meanwhile is dialed at once. */
-        var waitingForRemote = false
+        var nextRemoteAt = 0L
     }
 
     private class NoAnswerException : IOException("no window list within 10 s")
@@ -286,7 +296,7 @@ class StreamClient(
     private val connectivity: ConnectivityManager? = context.getSystemService(ConnectivityManager::class.java)
     private val facts = NetworkFacts(connectivity)
 
-    /** When each saved Mac's row left the network: when a lost Mac may be dialed from afar (ReconnectPolicy.remoteDialAt). */
+    /** When each saved Mac's row left the network: when a lost Mac may be dialed from afar (ReconnectPolicy.next). */
     private val sightings = LanSightings()
 
     /** The Mac's streaming settings on the live session (kinds 16 and 17), onto the stream screen's state. */
@@ -536,7 +546,10 @@ class StreamClient(
 
     /**
      * The activity is in front (onStart): a session the background closed comes back under the stream
-     * screen's line (spec §8); a dial the background held back goes from the connect screen.
+     * screen's line (spec §8); a dial the background held back goes from the connect screen. As on iOS,
+     * a saved Mac's reconnect then waits for the network to list it (NSD, usually within a second), or
+     * for the remote dial's 3 s, which count from this return (ReconnectPolicy.next); its last address is
+     * never dialed at once.
      */
     fun onForeground() {
         foreground = true
@@ -1168,6 +1181,10 @@ class StreamClient(
         _state.update { it.copy(status = null, pairing = null) }
         // From afar, the way in ("through Tailscale"); at home, this device's network ("Wi‑Fi").
         l.routeWord = l.remoteRoute?.let(::remoteRouteWord) ?: routeWord()
+        // Whether a reconnect may dial where this session ran by itself (ReconnectPolicy.next).
+        l.target = l.target.copy(
+            away = ReconnectPolicy.wasAway(l.remoteRoute != null, t.rowName != null, t.address.hostString ?: "", facts.localIPv4()),
+        )
         hostSettings.sessionStarted()
         Log.i(TAG, "session: connected to $macName, ${list.windows.size} windows, active ${list.active}")
         sendViewport()
@@ -1350,30 +1367,34 @@ class StreamClient(
     }
 
     /**
-     * A dial from afar that reached no address: a drop counts toward "may no longer know this device"
-     * (RefusalSuspicion), as one at home; the Mac's own clear answers (another key, this device removed,
-     * Remote Access off) end any reconnect; the rest is the reconnect's next dial, or the words why.
+     * A dial from afar that reached no address (ReconnectPolicy.afterRemoteFailure, Swift's remoteDialFailed):
+     * a drop counts toward "may no longer know this device" (RefusalSuspicion), as one at home; the
+     * reconnect's dial tries again after 2, 4, 8, then 10 s, or, when the Mac answered for good (another
+     * key, this device removed, Remote Access off), dials from afar no more and keeps watching the rows;
+     * a tap's says why.
      */
     private fun remoteDialEnded(l: Live, t: Target, e: RemoteDialFailed, r: Reconnect?) {
         val name = _state.value.stream?.macName ?: t.name
         val words = remoteWords(e.failure, name, e.candidate)
-        when (e.failure) {
-            RemoteDialPolicy.Failure.DROPPED -> {
-                val mac = t.mac
-                if (mac != null && suspicion.dropped(mac.macID)) {
-                    stopReconnect()
-                    suspected.add(mac.macID)
-                    return toConnect(res.getString(R.string.status_may_not_know, t.name))
-                }
-                if (r != null) return dialFailed(r)
-                // Once more, as a drop at home is dialed once more (a second one makes it suspected).
-                return open(l.target)
-            }
-            RemoteDialPolicy.Failure.WRONG_MAC, RemoteDialPolicy.Failure.REVOKED, RemoteDialPolicy.Failure.REMOTE_OFF -> {
+        val mac = t.mac
+        val suspectedNow = e.failure == RemoteDialPolicy.Failure.DROPPED && mac != null && suspicion.dropped(mac.macID)
+        when (ReconnectPolicy.afterRemoteFailure(e.failure, automatic = r != null, suspectedNow = suspectedNow)) {
+            ReconnectPolicy.AfterRemoteFailure.SUSPECT -> {
                 stopReconnect()
-                toConnect(words)
+                mac?.let { suspected.add(it.macID) }
+                toConnect(res.getString(R.string.status_may_not_know, t.name))
             }
-            else -> if (r != null) dialFailed(r) else toConnect(words)
+            ReconnectPolicy.AfterRemoteFailure.RETRY -> r?.let(::dialFailed)
+            ReconnectPolicy.AfterRemoteFailure.END_REMOTE -> {
+                val rr = r ?: return
+                rr.remoteAllowed = false
+                Log.i(TAG, "reconnect: ${t.name} answered for good (${e.failure}); no more dials from afar, the rows still count")
+                reconnectLine(words)
+                if (foreground) reconnectDial(rr)
+            }
+            // Once more, as a drop at home is dialed once more (a second one makes it suspected).
+            ReconnectPolicy.AfterRemoteFailure.DIAL_AGAIN -> open(l.target)
+            ReconnectPolicy.AfterRemoteFailure.SAY_WHY -> toConnect(words)
         }
     }
 
@@ -1467,80 +1488,86 @@ class StreamClient(
             Log.i(TAG, "reconnect: the guest's 60 s are over; not dialing ${r.target.name}")
             return endGuest(r.target.name)
         }
-        r.waitingForRemote = false
-        // A saved Mac this network does not list: from afar, once ReconnectPolicy.remoteDialAt says so.
-        if (found.none { sameMac(it, r.target) } && r.remoteAllowed) {
-            val mac = r.target.mac?.let { saved.byMacID(it.macID) }
-            if (mac != null && !mac.revoked) {
-                val now = SystemClock.elapsedRealtime()
-                val at = ReconnectPolicy.remoteDialAt(sightings, mac.macID, r.remoteFromMs, facts.pathKey() != r.pathAtLoss, now)
-                // Null while the sightings still list it (its row's tag, a moment from going): dialed at home below.
-                if (at == null && !sightings.isListed(mac.macID)) return remoteWindowOver(r)
-                if (at != null && at > now) {
-                    // Not a dial: the Mac's row may come back first (a blink), or its loss is too fresh.
-                    r.waitingForRemote = true
-                    Log.i(TAG, "reconnect: ${r.target.name} is not listed; from afar in ${at - now} ms")
-                    return scheduleDial(r, at - now)
-                }
-                val candidates = if (at != null) RemoteDialPolicy.candidatesFor(mac, facts.localIPv4()) else emptyList()
-                if (candidates.isNotEmpty()) {
-                    r.dials++
-                    r.lastDialAt = now
-                    r.lastWasRemote = true
-                    Log.i(TAG, "reconnect: dial ${r.dials} to ${r.target.name} from afar, ${candidates.size} addresses")
-                    return open(remoteTarget(mac, candidates).copy(name = r.target.name), reconnecting = true)
-                }
-            }
+        r.looked = true
+        val row = found.firstOrNull { sameMac(it, r.target) }
+        val mac = r.target.mac?.let { saved.byMacID(it.macID) }
+        val now = SystemClock.elapsedRealtime()
+        val candidates = if (row == null && r.remoteAllowed && mac != null) RemoteDialPolicy.candidatesFor(mac, facts.localIPv4()) else emptyList()
+        val decision = ReconnectPolicy.next(
+            ReconnectPolicy.Look(
+                listed = row != null, rowDials = r.rowDials, lastRowDialAtMs = r.lastRowDialAt, remoteAllowed = r.remoteAllowed,
+                saved = mac != null, revoked = mac?.revoked == true, guest = r.target.guest, hasCandidates = candidates.isNotEmpty(),
+                lastWasAway = r.target.away, remoteFromMs = r.remoteFromMs, nextRemoteAtMs = r.nextRemoteAt,
+                pathChanged = facts.pathKey() != r.pathAtLoss, goneAtMs = mac?.let { sightings.goneAt(it.macID) }, nowMs = now,
+            ),
+        )
+        if (r.remoteAllowed && !decision.remoteAllowed) {
+            r.remoteAllowed = false
+            Log.i(TAG, "reconnect: no more dials of ${r.target.name} from afar; its rows still count")
+            // Still trying: at home, or when its row comes back.
+            if (r.remoteFailures > 0) reconnectLine(res.getString(R.string.reconnect_quiet, r.target.name))
         }
-        r.lastWasRemote = false
-        val row = currentTarget(r.target)
-        // Never with any key once a session under the row's name saw one (OpenDoorKeys): another key ends the reconnect.
-        val target = row.copy(pin = openKeys.redial(row.door, row.pin, row.rowName))
-        r.dials++
-        r.lastDialAt = SystemClock.elapsedRealtime()
-        val pinned = if (target.door == OpenDoorKeys.Door.OPEN && target.pin != null) ", pinned to the key its last session saw" else ""
-        Log.i(TAG, "reconnect: dial ${r.dials} to ${target.name} at ${target.label}$pinned")
-        open(target, reconnecting = true)
+        when (val next = decision.next) {
+            ReconnectPolicy.Next.DialRow, ReconnectPolicy.Next.DialLast -> {
+                val home = if (row != null) currentTarget(r.target, row) else r.target.copy(candidates = emptyList())
+                // Never with any key once a session under the row's name saw one (OpenDoorKeys): another key ends the reconnect.
+                val target = home.copy(pin = openKeys.redial(home.door, home.pin, home.rowName))
+                r.rowDials++
+                r.lastRowDialAt = now
+                r.lastWasRemote = false
+                val pinned = if (target.door == OpenDoorKeys.Door.OPEN && target.pin != null) ", pinned to the key its last session saw" else ""
+                Log.i(TAG, "reconnect: dial ${r.rowDials} to ${target.name} at ${target.label}$pinned")
+                open(target, reconnecting = true)
+            }
+            ReconnectPolicy.Next.DialRemote -> {
+                val m = mac ?: return
+                r.lastWasRemote = true
+                Log.i(TAG, "reconnect: ${r.target.name} from afar, ${candidates.size} addresses (try ${r.remoteFailures + 1})")
+                open(remoteTarget(m, candidates).copy(name = r.target.name), reconnecting = true)
+            }
+            is ReconnectPolicy.Next.WaitRow -> scheduleDial(r, next.atMs - now)
+            is ReconnectPolicy.Next.WaitRemote -> {
+                Log.i(TAG, "reconnect: ${r.target.name} is not listed; from afar in ${next.atMs - now} ms")
+                scheduleDial(r, next.atMs - now)
+            }
+            ReconnectPolicy.Next.WaitForRow -> {
+                r.job?.cancel()
+                Log.i(TAG, "reconnect: ${r.target.name} was reached from afar; waiting for its row on this network")
+            }
+            ReconnectPolicy.Next.Stop -> stoppedTrying(r)
+        }
     }
 
-    /**
-     * The 120 s of remote dials are over (ReconnectPolicy.REMOTE_WINDOW_MS) and the network does not list
-     * the Mac: the reconnect stops, as after its last dial at home.
-     */
-    private fun remoteWindowOver(r: Reconnect) {
-        Log.i(TAG, "reconnect: ${r.target.name} is not listed and its 120 s from afar are over")
-        stoppedTrying(r)
-    }
-
-    /** This device's network changed: a reconnect waiting for its remote dial looks again now (it may have left home). */
+    /** This device's network changed: the reconnect looks again now (it may have left home, which lets a remote dial go). */
     private fun pathChanged() {
         val r = reconnect ?: return
-        if (!r.waitingForRemote || live != null || !foreground) return
+        if (!r.looked || live != null || !foreground) return
         reconnectDial(r)
     }
 
-    /** A reconnect dial that did not connect: the next one, or the end. */
+    /**
+     * A reconnect dial that did not connect: from afar, the next after 2, 4, 8, then every 10 s; at home,
+     * the line for the dials at home so far and the next look (ReconnectPolicy.next's back-off), or the end.
+     */
     private fun dialFailed(r: Reconnect) {
         if (reconnect !== r) return
-        val name = r.target.name
-        when (ReconnectPolicy.line(r.dials)) {
-            ReconnectPolicy.Line.STOPPED -> return stoppedTrying(r)
-            ReconnectPolicy.Line.QUIET -> reconnectLine(res.getString(R.string.reconnect_quiet, name))
-            ReconnectPolicy.Line.RECONNECTING -> reconnectLine(res.getString(R.string.reconnect_line, name))
-        }
         if (r.lastWasRemote) {
-            // From afar: again 2, 4, 8, then every 10 s after the failure, while the 120 s last (reconnectDial).
             r.remoteFailures++
-            if (foreground) scheduleDial(r, ReconnectPolicy.remoteRetryMs(r.remoteFailures))
-            return
+            r.nextRemoteAt = SystemClock.elapsedRealtime() + ReconnectPolicy.remoteRetryMs(r.remoteFailures)
+        } else {
+            val name = r.target.name
+            when (ReconnectPolicy.line(r.rowDials)) {
+                ReconnectPolicy.Line.STOPPED -> return stoppedTrying(r)
+                ReconnectPolicy.Line.QUIET -> reconnectLine(res.getString(R.string.reconnect_quiet, name))
+                ReconnectPolicy.Line.RECONNECTING -> reconnectLine(res.getString(R.string.reconnect_line, name))
+            }
         }
-        val wait = ReconnectPolicy.delayAfter(r.dials) ?: return stoppedTrying(r)
-        if (foreground) scheduleDial(r, maxOf(0L, r.lastDialAt + wait - SystemClock.elapsedRealtime()))
+        if (foreground) reconnectDial(r)
     }
 
     private fun stoppedTrying(r: Reconnect) {
         stopReconnect()
-        Log.i(TAG, "reconnect: stopped after ${r.dials} dials")
+        Log.i(TAG, "reconnect: stopped after ${r.rowDials} dials at home")
         toConnect(res.getString(R.string.reconnect_stopped, r.target.name))
     }
 
@@ -1553,13 +1580,8 @@ class StreamClient(
         _state.update { s -> s.stream?.let { s.copy(stream = it.copy(reconnectLine = words)) } ?: s }
     }
 
-    /**
-     * Where the reconnect dials at home: the Mac's row while this network lists it, else where its last
-     * session ran (a guest, an open door, a saved Mac not to be dialed from afar; reconnectDial dials the
-     * rest from afar).
-     */
-    private fun currentTarget(t: Target): Target {
-        val row = found.firstOrNull { sameMac(it, t) } ?: return t.copy(candidates = emptyList())
+    /** The reconnect's dial of [t]'s Mac at its [row] on this network. */
+    private fun currentTarget(t: Target, row: NsdBrowser.Found): Target {
         val address = dialAddress(row)
         return t.copy(address = address, label = hostPort(address.address.hostAddress ?: row.name, address.port), rowName = row.name, candidates = emptyList())
     }
@@ -1662,10 +1684,12 @@ class StreamClient(
         val r = reconnect
         if (r != null) {
             val listed = found.any { sameMac(it, r.target) }
-            // Only once the first scheduled dial has run (or waits for its remote dial): the quit wait and the back-off stand until then.
-            if (listed && !r.listed && (r.dials > 0 || r.waitingForRemote) && live == null && foreground) {
+            // Only once the first look has run: a goodbye "quit"'s 3 s stand until then.
+            if (listed && !r.listed && r.looked && live == null && foreground) {
                 Log.i(TAG, "reconnect: ${r.target.name} is listed again")
-                r.dials = 0 // a row listed afresh starts the schedule again, as iOS does
+                // A row listed afresh starts the home schedule again, as iOS does.
+                r.rowDials = 0
+                r.lastRowDialAt = null
                 scheduleDial(r, 0)
             }
             r.listed = listed

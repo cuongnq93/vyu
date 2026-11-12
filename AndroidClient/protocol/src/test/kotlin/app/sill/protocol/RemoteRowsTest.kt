@@ -76,32 +76,6 @@ class RemoteRowsTest {
         assertNull(s.goneAt("A"))
     }
 
-    /** Swift's remoteDialDue: max(lost + 3 s, left + 10 s), the path's change excepted, within 120 s of the loss. */
-    @Test fun theRemoteDialWaitsForTheLossAndTenSecondsAfterTheRowWent() {
-        val s = LanSightings()
-        s.update(setOf("A"), 0)
-        assertNull(ReconnectPolicy.remoteDialAt(s, "A", lostAtMs = 1_000, pathChanged = false, nowMs = 1_000)) // listed: at home
-        s.update(emptySet(), 2_000)
-        assertEquals(12_000L, ReconnectPolicy.remoteDialAt(s, "A", lostAtMs = 2_000, pathChanged = false, nowMs = 3_000))
-        assertEquals(15_000L, ReconnectPolicy.remoteDialAt(s, "A", lostAtMs = 2_000, pathChanged = false, nowMs = 15_000))
-        // This device's path changed since the loss (it left home): the row's 10 s no longer hold it back.
-        assertEquals(5_000L, ReconnectPolicy.remoteDialAt(s, "A", lostAtMs = 2_000, pathChanged = true, nowMs = 3_000))
-        // Never listed: 3 s after the loss.
-        assertEquals(5_000L, ReconnectPolicy.remoteDialAt(s, "B", lostAtMs = 2_000, pathChanged = false, nowMs = 4_000))
-        // A row that went long before the loss (the browser stopped while streaming): the loss's 3 s alone.
-        assertEquals(63_000L, ReconnectPolicy.remoteDialAt(s, "A", lostAtMs = 60_000, pathChanged = false, nowMs = 60_000))
-    }
-
-    @Test fun noRemoteDialOnceTheRedialWindowIsOver() {
-        val s = LanSightings()
-        assertEquals(121_999L, ReconnectPolicy.remoteDialAt(s, "B", lostAtMs = 2_000, pathChanged = false, nowMs = 121_999))
-        assertNull(ReconnectPolicy.remoteDialAt(s, "B", lostAtMs = 2_000, pathChanged = false, nowMs = 122_000))
-        // A due time past the window is no dial either.
-        s.update(setOf("A"), 0)
-        s.update(emptySet(), 115_000)
-        assertNull(ReconnectPolicy.remoteDialAt(s, "A", lostAtMs = 2_000, pathChanged = false, nowMs = 116_000))
-    }
-
     @Test fun aFailedRemoteDialIsTriedAgainAfterTwoFourEightThenTenSeconds() {
         assertEquals(listOf(2_000L, 2_000L, 4_000L, 8_000L, 10_000L, 10_000L),
             listOf(0, 1, 2, 3, 4, 9).map(ReconnectPolicy::remoteRetryMs))
@@ -132,7 +106,6 @@ class RemoteRowsTest {
         assertNull(s.goneAt("A"))
         s.update(emptySet(), 3_000)
         assertEquals(3_000L, s.goneAt("A"))
-        assertEquals(13_000L, ReconnectPolicy.remoteDialAt(s, "A", lostAtMs = 3_000, pathChanged = false, nowMs = 4_000))
     }
 
     @Test fun aStoppedBrowserMakesEveryListedMacGoneThen() {
@@ -142,7 +115,6 @@ class RemoteRowsTest {
         assertFalse(s.isListed("A"))
         assertEquals(5_000L, s.goneAt("A"))
         assertEquals(5_000L, s.goneAt("B"))
-        assertEquals(15_000L, ReconnectPolicy.remoteDialAt(s, "A", lostAtMs = 5_000, pathChanged = false, nowMs = 6_000))
         // A restarted browser lists it again.
         s.update(setOf("A"), 7_000)
         assertTrue(s.isListed("A"))

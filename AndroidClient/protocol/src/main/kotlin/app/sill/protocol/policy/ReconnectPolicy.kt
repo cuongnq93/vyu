@@ -3,8 +3,8 @@ package app.sill.protocol.policy
 /**
  * The automatic reconnect (iOSClient's DiscoveryPolicy.redialRow, reconnectLine and remoteDialDue,
  * spec §12): at home a dial at once, then 5, 10 and 20 s after the last one started, then every 30 s,
- * 12 dials at most; from afar ([remoteDialAt]) within 120 s of the loss, again 2, 4, 8, then every 10 s
- * after a failure. Only while the app is in front.
+ * 12 dials at most; from afar ([next]) within 120 s of the loss, again 2, 4, 8, then every 10 s after a
+ * failure, never counted among the dials at home. Only while the app is in front.
  */
 object ReconnectPolicy {
     const val MAX_DIALS = 12
@@ -19,24 +19,136 @@ object ReconnectPolicy {
     const val REMOTE_WINDOW_MS = 120_000L
 
     /**
-     * When the reconnect may dial [macID] from afar (iOSClient/DiscoveryPolicy.swift's `remoteDialDue`): never
-     * while this network lists it (it reconnects at home), never once [REMOTE_WINDOW_MS] have passed since
-     * the loss at [lostAtMs] (null: no dial, and none later). Otherwise [REMOTE_AFTER_LOSS_MS] after the loss,
-     * and not within [REMOTE_AFTER_LAN_MS] of the moment its row went (LanSightings: a Mac the network
-     * listed moments ago is taken to be blinking, not gone) unless this device's path changed since the
-     * loss ([pathChanged]: it left home, or Wi-Fi became cellular). The time returned is never before
-     * [nowMs]: a dial due already is due now.
-     *
-     * Callers filter out guests and revoked Macs first (neither is ever dialed from afar).
+     * What the reconnect knows at one look (iOSClient/StreamClient+Remote.swift's reconnectIfListed).
+     * [rowDials]: the dials at home (the Mac's row, or its last address) that did not connect, the last
+     * started at [lastRowDialAtMs]; remote attempts never count there. [remoteFromMs]: the loss, or the
+     * return to the front; [nextRemoteAtMs]: a failed remote dial's retry (0: none); [goneAtMs]: when the
+     * Mac's row left the network (LanSightings); [lastWasAway]: the lost session reached the Mac from afar
+     * ([wasAway]).
      */
-    fun remoteDialAt(sightings: LanSightings, macID: String, lostAtMs: Long, pathChanged: Boolean, nowMs: Long): Long? {
-        if (sightings.isListed(macID)) return null
-        val windowEnd = lostAtMs + REMOTE_WINDOW_MS
-        if (nowMs >= windowEnd) return null
-        var due = lostAtMs + REMOTE_AFTER_LOSS_MS
-        if (!pathChanged) sightings.goneAt(macID)?.let { due = maxOf(due, it + REMOTE_AFTER_LAN_MS) }
-        if (due >= windowEnd) return null
-        return maxOf(nowMs, due)
+    data class Look(
+        val listed: Boolean,
+        val rowDials: Int,
+        val lastRowDialAtMs: Long?,
+        val remoteAllowed: Boolean,
+        val saved: Boolean,
+        val revoked: Boolean,
+        val guest: Boolean,
+        val hasCandidates: Boolean,
+        val lastWasAway: Boolean,
+        val remoteFromMs: Long,
+        val nextRemoteAtMs: Long,
+        val pathChanged: Boolean,
+        val goneAtMs: Long?,
+        val nowMs: Long,
+    )
+
+    sealed interface Next {
+        /** The Mac's row, now. */
+        data object DialRow : Next
+
+        /** The home schedule's back-off: look again at [atMs] (or when the rows change). */
+        data class WaitRow(val atMs: Long) : Next
+
+        /** The saved Mac from afar, now. */
+        data object DialRemote : Next
+
+        /** A remote dial comes due at [atMs] (or the rows change first). */
+        data class WaitRemote(val atMs: Long) : Next
+
+        /** Where the lost session ran, on this network: a session at home whose Mac the browser does not list. */
+        data object DialLast : Next
+
+        /** Nothing to dial but a row: the rows are watched, and nothing else is dialed. */
+        data object WaitForRow : Next
+
+        /** The home schedule ran out: "Stopped trying…". */
+        data object Stop : Next
+    }
+
+    /** What to do, and whether remote dials are still allowed after this look (the window's end turns them off for good). */
+    data class Decision(val next: Next, val remoteAllowed: Boolean)
+
+    /**
+     * One look of the reconnect, as Swift's: a listed row on the home schedule ([delayAfter], 12 dials
+     * at most), never a remote dial while listed; else, for a saved Mac neither a guest nor removed with
+     * remote dials allowed, a remote dial (Swift's `remoteDialDue`: [REMOTE_AFTER_LOSS_MS] after
+     * [Look.remoteFromMs], not within [REMOTE_AFTER_LAN_MS] of its row going unless the path changed,
+     * not before a failure's retry); the end of [REMOTE_WINDOW_MS], or a due time at or past it, ends
+     * remote dials and the rows are still watched. Without remote dials, a session that was away waits
+     * for a row (its last address is a remote one: never dialed by itself, a guest's included); one at
+     * home dials its last address on the home schedule.
+     */
+    fun next(look: Look): Decision {
+        val now = look.nowMs
+        var allowed = look.remoteAllowed && look.saved && !look.guest && !look.revoked
+        if (look.listed) return Decision(homeDial(look, Next.DialRow), allowed)
+        if (allowed) {
+            val windowEnd = look.remoteFromMs + REMOTE_WINDOW_MS
+            var due = look.remoteFromMs + REMOTE_AFTER_LOSS_MS
+            if (!look.pathChanged) look.goneAtMs?.let { due = maxOf(due, it + REMOTE_AFTER_LAN_MS) }
+            due = maxOf(due, look.nextRemoteAtMs)
+            when {
+                now >= windowEnd || due >= windowEnd || !look.hasCandidates -> allowed = false
+                due <= now -> return Decision(Next.DialRemote, true)
+                else -> return Decision(Next.WaitRemote(due), true)
+            }
+        }
+        if (look.lastWasAway) return Decision(Next.WaitForRow, allowed)
+        return Decision(homeDial(look, Next.DialLast), allowed)
+    }
+
+    /** [dial] on the home schedule: now, after the back-off, or no more. */
+    private fun homeDial(look: Look, dial: Next): Next {
+        val wait = delayAfter(look.rowDials) ?: return Next.Stop
+        val last = look.lastRowDialAtMs ?: return dial
+        val at = last + wait
+        return if (look.rowDials == 0 || look.nowMs >= at) dial else Next.WaitRow(at)
+    }
+
+    /**
+     * Whether a session reached its Mac from afar: by a remote dial ([remoteRoute]), else at an address on no
+     * network this device is on (not a row of this network's, nor loopback, a link-local IPv6 address, a
+     * .local name, or an IPv4 address in one of [localIPv4]'s subnets).
+     */
+    fun wasAway(remoteRoute: Boolean, fromRow: Boolean, host: String, localIPv4: List<LocalIPv4>): Boolean {
+        if (remoteRoute) return true
+        if (fromRow) return false
+        val h = host.lowercase()
+        if (h == "localhost" || h == "::1" || h.startsWith("127.") || h.startsWith("fe8") || h.endsWith(".local")) return false
+        RemoteDialPolicy.IPv4.parse(h)?.let { a ->
+            return localIPv4.none { RemoteDialPolicy.IPv4.sameNetwork(a, it.address.toIntArray(), it.prefix) }
+        }
+        return true
+    }
+
+    enum class AfterRemoteFailure {
+        /** A drop that makes the Mac suspected of no longer knowing this device: it asks next time. */
+        SUSPECT,
+
+        /** The reconnect's next remote dial after [remoteRetryMs]. */
+        RETRY,
+
+        /** The Mac answered for good (another key, this device removed, Remote Access off): no more remote dials, the rows still count. */
+        END_REMOTE,
+
+        /** A tap's dial that dropped once: dialed once more, as a drop at home is. */
+        DIAL_AGAIN,
+
+        /** A tap's dial: the words why. */
+        SAY_WHY,
+    }
+
+    /** What a failed remote dial does (Swift's remoteDialFailed); [suspectedNow]: RefusalSuspicion's verdict on a drop. */
+    fun afterRemoteFailure(f: RemoteDialPolicy.Failure, automatic: Boolean, suspectedNow: Boolean): AfterRemoteFailure = when (f) {
+        RemoteDialPolicy.Failure.DROPPED -> when {
+            suspectedNow -> AfterRemoteFailure.SUSPECT
+            automatic -> AfterRemoteFailure.RETRY
+            else -> AfterRemoteFailure.DIAL_AGAIN
+        }
+        RemoteDialPolicy.Failure.WRONG_MAC, RemoteDialPolicy.Failure.REVOKED, RemoteDialPolicy.Failure.REMOTE_OFF ->
+            if (automatic) AfterRemoteFailure.END_REMOTE else AfterRemoteFailure.SAY_WHY
+        else -> if (automatic) AfterRemoteFailure.RETRY else AfterRemoteFailure.SAY_WHY
     }
 
     /** The wait before the next automatic remote dial after [failures] failed ones (Swift's remoteRetry: 2, 4, 8, then every 10 s). */

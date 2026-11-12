@@ -621,6 +621,18 @@ internal fun OpenHook(open: String?, stream: StreamUi, apply: (String) -> Unit) 
  * TEST ONLY (Sill check's sillTurnAfterMs, sillLayoutAfter): [act] once per stream screen, [delayMs]
  * after the session's window list is in, as [OpenHook]; nothing when [delayMs] is null.
  */
+@Composable
+private fun AfterWindowList(delayMs: Long?, stream: StreamUi, act: () -> Unit) {
+    val current by rememberUpdatedState(stream)
+    val action by rememberUpdatedState(act)
+    LaunchedEffect(Unit) {
+        val wait = delayMs ?: return@LaunchedEffect
+        snapshotFlow { current.reconnectLine == null }.first { it }
+        delay(wait)
+        action()
+    }
+}
+
 /**
  * "Guest session" for [GUEST_PILL_MS] once a guest's session has its window list (spec Q10), once per
  * stream screen; null otherwise.
@@ -640,18 +652,6 @@ private fun rememberGuestPill(stream: StreamUi): String? {
 
 /** How long a guest's session says "Guest session" over the picture. */
 private const val GUEST_PILL_MS = 4_000L
-
-@Composable
-private fun AfterWindowList(delayMs: Long?, stream: StreamUi, act: () -> Unit) {
-    val current by rememberUpdatedState(stream)
-    val action by rememberUpdatedState(act)
-    LaunchedEffect(Unit) {
-        val wait = delayMs ?: return@LaunchedEffect
-        snapshotFlow { current.reconnectLine == null }.first { it }
-        delay(wait)
-        action()
-    }
-}
 
 /** The system bars hide while the picture shows; a swipe from the edge brings them back for a moment. */
 @Composable
