@@ -36,6 +36,11 @@ shows its 12-digit code when asked; type it on the pairing card. The unicast que
 from this network's own subnets or a link-local address, at most 16 Macs a reply and 32 at a time
 (`UnicastReplies`).
 
+**Local network.** With targetSdk 36 Android asks no permission for the local network: NSD, the
+unicast mDNS query and the sockets to the Mac need only INTERNET and ACCESS_NETWORK_STATE. Android's
+`ACCESS_LOCAL_NETWORK` first appears in API 37's SDK (checked 2026-11-12): raising targetSdk to 37
+will need it asked for on the connect screen, with words for a refusal.
+
 The stream screen takes one of four arrangements, from the window's size and the fold (`StreamLayout`;
 the design is in `design/android/`):
 
