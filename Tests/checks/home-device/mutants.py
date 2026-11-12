@@ -247,7 +247,7 @@ M = [
     ("rowRecords: a record kept across domains (by browser and name alone)", F,
      "            next[item.key] = item.record ?? previous[item.key]",
      "            next[item.key] = item.record ?? previous.first(where: { $0.key.browser == item.key.browser && $0.key.name == item.key.name })?.value"),
-    # The guest's rows by name (the security review of 2026-11-08, H3).
+    # The guest's rows by name, and the viewer's clipboard on a pinned session (the security review of 2026-11-08).
     ("guestRow: a saved Mac's tagged row taken for the guest's", F, "        guard rowMacID == nil, savedByName == nil, let guestBonjourName else { return false }",
      "        guard savedByName == nil, let guestBonjourName else { return false }"),
     ("guestRow: a row a saved Mac takes by name taken for the guest's", F, "        guard rowMacID == nil, savedByName == nil, let guestBonjourName else { return false }",
@@ -255,5 +255,11 @@ M = [
     ("guestRow: any name", F, "        return rowName == guestBonjourName\n", "        return true\n"),
     ("guestRow: names without case", F, "        return rowName == guestBonjourName\n", "        return rowName.lowercased() == guestBonjourName.lowercased()\n"),
     ("guestRow: never (the rows found by nothing)", F, "        return rowName == guestBonjourName\n", "        return false\n"),
+    ("clipboard: an open door's session shares (the bug before it)", F, "        case .open?, .plain?, nil: return remote\n",
+     "        case .open?: return true\n        case .plain?, nil: return remote\n"),
+    ("clipboard: a remote session shares nothing", F, "        case .open?, .plain?, nil: return remote\n", "        case .open?, .plain?, nil: return false\n"),
+    ("clipboard: a saved Mac's session at home shares nothing", F, "        case .saved?: return true\n        case .open?, .plain?, nil: return remote", "        case .saved?: return remote\n        case .open?, .plain?, nil: return remote"),
+    ("clipboard: a plain session shares", F, "        case .open?, .plain?, nil: return remote\n", "        case .plain?: return true\n        case .open?, nil: return remote\n"),
+
 ]
 sys.exit(0 if module.mutate("home-device", M, sys.argv[1]) else 1)

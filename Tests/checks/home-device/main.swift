@@ -894,5 +894,13 @@ check("guest row: never a row a saved Mac's tag names, nor one a saved Mac takes
       && !P.guestRow(rowMacID: nil, savedByName: "M1", rowName: "Studio", guestBonjourName: "Studio"))
 check("guest row: names compared exactly, as Bonjour lists them", !P.guestRow(rowMacID: nil, savedByName: nil, rowName: "studio", guestBonjourName: "Studio"))
 
+// MARK: The viewer's clipboard by itself only on a pinned session (the security review of 2026-11-08, S6)
+let someKey = Data(repeating: 9, count: 32)
+check("clipboard by itself: a saved Mac's or the guest's session at home (pinned)", P.sharesClipboardByItself(remote: false, trust: .saved(pin: someKey)))
+check("clipboard by itself: every remote session (a saved Mac's or the guest's key pins it)", P.sharesClipboardByItself(remote: true, trust: nil))
+check("clipboard by itself: never an open door's session, whatever key it saw, nor a plain one, nor none",
+      !P.sharesClipboardByItself(remote: false, trust: .open(seen: nil)) && !P.sharesClipboardByItself(remote: false, trust: .open(seen: someKey))
+      && !P.sharesClipboardByItself(remote: false, trust: .plain) && !P.sharesClipboardByItself(remote: false, trust: nil))
+
 print(fails == 0 ? "ALL PASS (\(passes))" : "\(fails) FAIL, \(passes) pass")
 if fails > 0 { exit(1) }

@@ -986,6 +986,18 @@ enum DiscoveryPolicy {
         return rowName == guestBonjourName
     }
 
+    /// Whether Sill.app's viewer shares the clipboard with a session by itself, both ways (its subscription,
+    /// its look when its window becomes key, the other Mac's text written here): only with a session pinned to a
+    /// key this Mac knows, a saved Mac's or the guest's (`trust` `.saved`, and every remote session, which a
+    /// saved Mac's or the guest's key pins). Never with an open door's session, which took whatever key answered,
+    /// nor a plain one (the security review of 2026-11-08, S6). `trust` nil: no session at home.
+    static func sharesClipboardByItself(remote: Bool, trust: HomeTrust?) -> Bool {
+        switch trust {
+        case .saved?: return true
+        case .open?, .plain?, nil: return remote
+        }
+    }
+
     /// The door a row is dialed by: its record's, except that a row `otherTagUnderSavedName` on an
     /// open door (`p=0`) is dialed as one that requires pairing, so a tap asks and the Mac proves
     /// itself with its code. Any key there would hand a look-alike that took a saved Mac's name,

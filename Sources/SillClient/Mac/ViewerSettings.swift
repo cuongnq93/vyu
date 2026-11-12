@@ -208,7 +208,7 @@ struct ViewerSettingsView: View {
             .padding(.top, 10)
             .padding(.bottom, 4)
             .accessibilityAddTraits(.isHeader)
-        if ClipboardPolicy.hostTakes(client.hostClipboard) {
+        if ClipboardPolicy.hostTakes(client.clipboardHost) {
             Switch(title: ClipboardPolicy.Copy.switchTitle, since: nil, isOn: $clipboardOn)
                 .onChange(of: clipboardOn) { _, _ in client.clipboardSwitchChanged() }
             if clipboardOn, let warning = ClipboardPolicy.Copy.macAccessWarning(MacBoard.shared.access()) {
