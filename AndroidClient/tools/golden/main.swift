@@ -124,11 +124,11 @@ add("Goodbye.update", Goodbye(reason: "update", message: "Update Sill.", minimum
 add("MacAddress.port", MacAddress(host: "example.org", port: 17455, kind: "internet", via: "Address name"))
 add("MacInfo", MacInfo(macID: "GA5CA6G8FS50QJQV", name: "Mac mini", issuedAt: 1_760_000_000.5, remoteAccess: true,
     remotePort: 7455, internet: false, addresses: [MacAddress(host: "mac-mini.tail1234.ts.net", kind: "vpn", via: "Tailscale")]))
-let settings = StreamSettings(maxFPS: 120, bitrate: 15_000_000, captureScale: 2, prioritizeSpeed: false, virtualDisplay: false, directWireless: nil)
+let settings = StreamSettings(maxFPS: 120, bitrate: 15_000_000, captureScale: 2, prioritizeSpeed: false, virtualDisplay: false, directWireless: nil, sendAudio: nil)
 add("StreamSettings", settings)
 add("HostSettingsState.minimal", HostSettingsState(settings: settings, persistent: true, virtualDisplayAvailable: true, softwareEncoder: false))
 add("HostSettingsState.full", HostSettingsState(
-    settings: StreamSettings(maxFPS: 60, bitrate: 4_000_000, captureScale: 1, prioritizeSpeed: true, virtualDisplay: true, directWireless: false),
+    settings: StreamSettings(maxFPS: 60, bitrate: 4_000_000, captureScale: 1, prioritizeSpeed: true, virtualDisplay: true, directWireless: false, sendAudio: nil),
     persistent: false, virtualDisplayAvailable: false, virtualDisplayNote: "Needs macOS 14.", softwareEncoder: true,
     stream: RunningStream(width: 1512, height: 982, fps: 60, mbps: 4, onVirtualDisplay: true), answering: 3,
     away: AwayQuality(homeBitrate: 40_000_000, homeCaptureScale: 2, awayBitrate: 4_000_000, awayCaptureScale: 1,
@@ -139,6 +139,16 @@ add("HostSettingsChange", HostSettingsChange(token: 3, bitrate: 15_000_000))
 add("HostSettingsChange.all", HostSettingsChange(token: 4, maxFPS: 60, bitrate: 8_000_000, captureScale: 1, prioritizeSpeed: true, virtualDisplay: false))
 add("MacPointer.inside", MacPointer(x: 0.25, y: 0.75, inside: true, seen: 12))
 add("MacPointer.outside", MacPointer(inside: false, seen: 3))
+add("PairRequest.password", PairRequest(method: "password", proof: "AAEC", name: "Fold", model: "SM-F956B"))
+add("PairRequest.oneTime", PairRequest(method: "oneTime", proof: "AAEC", name: "Fold", model: nil))
+add("PairResult.guest", PairResult(ok: true, proof: "cHJvb2Y", macID: "GA5CA6G8FS50QJQV", name: "Mac mini",
+    recognitionKey: "a2V5", access: "guest"))
+add("PairResult.wrongPassword", PairResult(ok: false, reason: "password", triesLeft: 4, message: "Wrong password."))
+add("PairResult.paused", PairResult(ok: false, reason: "paused", retryAfter: 300, message: "Password pairing is paused."))
+add("PairResult.off", PairResult(ok: false, reason: "off", message: "No password is set."))
+add("Goodbye.guestEnded", Goodbye(reason: "guestEnded", message: "Mac mini ended your guest session.", reconnect: false))
+add("MacInfo.form", MacInfo(macID: "GA5CA6G8FS50QJQV", name: "MacBook Pro", issuedAt: 1_760_000_001.25, remoteAccess: true,
+    remotePort: 7455, internet: false, addresses: [MacAddress(host: "100.101.102.103", kind: "vpn", via: "Tailscale")], form: "laptop"))
 write("json.json", cases)
 
 // MARK: pairing.json
@@ -209,6 +219,8 @@ write("pairing.json", [
         "matches": tagMatches.map { ["tag": $0.0, "keyHex": hex($0.1), "matches": RecognitionTag.matches($0.0, recognitionKey: $0.1)] },
     ],
     "doors": doors.map { ["txt": $0, "door": doorName(HomeDoorTXT.door($0))] },
+    "passwordTxt": ([["w": "1"], ["W": "1"], ["w": "0"], [:], ["w": ""], ["w": "1", "W": "0"], ["w": "yes"], ["p": "1"]] as [[String: String]])
+        .map { ["txt": $0, "takesPassword": PasswordTXT.takesPassword($0)] },
 ])
 
 // MARK: links.json

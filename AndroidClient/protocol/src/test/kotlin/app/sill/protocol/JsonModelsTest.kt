@@ -94,6 +94,17 @@ class JsonModelsTest {
         "MacInfo" to case(MacInfo.serializer(), MacInfo(
             macID = "GA5CA6G8FS50QJQV", name = "Mac mini", issuedAt = 1_760_000_000.5, remoteAccess = true, remotePort = 7455,
             internet = false, addresses = listOf(MacAddress("mac-mini.tail1234.ts.net", null, "vpn", "Tailscale")))),
+        "PairRequest.password" to case(PairRequest.serializer(), PairRequest.make("password", "AAEC", "Fold", "SM-F956B")),
+        "PairRequest.oneTime" to case(PairRequest.serializer(), PairRequest.make("oneTime", "AAEC", "Fold", null)),
+        "PairResult.guest" to case(PairResult.serializer(), PairResult(ok = true, proof = "cHJvb2Y", macID = "GA5CA6G8FS50QJQV", name = "Mac mini", recognitionKey = "a2V5", access = "guest")),
+        "PairResult.wrongPassword" to case(PairResult.serializer(), PairResult(ok = false, reason = "password", triesLeft = 4, message = "Wrong password.")),
+        "PairResult.paused" to case(PairResult.serializer(), PairResult(ok = false, reason = "paused", retryAfter = 300.0, message = "Password pairing is paused.")),
+        "PairResult.off" to case(PairResult.serializer(), PairResult(ok = false, reason = "off", message = "No password is set.")),
+        "Goodbye.guestEnded" to case(Goodbye.serializer(), Goodbye(reason = "guestEnded", message = "Mac mini ended your guest session.", reconnect = false)),
+        "MacInfo.form" to case(MacInfo.serializer(), MacInfo(
+            macID = "GA5CA6G8FS50QJQV", name = "MacBook Pro", issuedAt = 1_760_000_001.25, remoteAccess = true, remotePort = 7455,
+            internet = false, addresses = listOf(MacAddress("100.101.102.103", null, "vpn", "Tailscale")), form = "laptop",
+        )),
         "StreamSettings" to case(StreamSettings.serializer(), settings),
         "HostSettingsState.minimal" to case(HostSettingsState.serializer(), HostSettingsState(settings, true, true, softwareEncoder = false)),
         "HostSettingsState.full" to case(HostSettingsState.serializer(), HostSettingsState(
@@ -148,5 +159,20 @@ class JsonModelsTest {
         assertEquals(choices.getValue("bitrate").jsonArray.map { it.jsonPrimitive.int }, SettingsChoices.BITRATE)
         assertEquals(constants.getValue("pairRequestVersion").jsonPrimitive.int, PairRequest.VERSION)
         assertEquals(constants.getValue("protocol").jsonPrimitive.int, SillProtocol.CURRENT)
+    }
+
+    @Test fun theSecondGenerationsVersionFollowsItsMethod() {
+        assertEquals(2, PairRequest.versionFor(PairRequest.PASSWORD))
+        assertEquals(2, PairRequest.versionFor(PairRequest.ONE_TIME))
+        for (m in listOf(PairRequest.QR, PairRequest.CODE, PairRequest.ASK, PairRequest.CANCEL, "later")) assertEquals(1, PairRequest.versionFor(m))
+        assertEquals(1, PairRequest.make(PairRequest.ASK, "", "Fold", null).v)
+    }
+
+    @Test fun theFrozenReasonsStayFrozen() =
+        assertEquals(setOf("code", "closed", "expired", "stopped", "busy", "shown", "openOnMac", "locked"), PairResult.KNOWN_REASONS)
+
+    @Test fun aMacInfoFromBeforeFormDecodesWithout() {
+        val old = """{"v":1,"macID":"GA5CA6G8FS50QJQV","name":"Mac","issuedAt":1,"remoteAccess":false,"remotePort":7455,"internet":false,"addresses":[]}"""
+        assertNull(WireJson.decode<MacInfo>(old.toByteArray())!!.form)
     }
 }

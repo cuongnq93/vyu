@@ -78,49 +78,49 @@
   "checkDigits" : [
     {
       "check" : 6,
-      "digits" : "75767449890"
+      "digits" : "41360271901"
     },
     {
-      "check" : 4,
-      "digits" : "27750699652"
-    },
-    {
-      "check" : 0,
-      "digits" : "07286648479"
+      "check" : 9,
+      "digits" : "86675597969"
     },
     {
       "check" : 8,
-      "digits" : "26928184883"
+      "digits" : "02571023199"
+    },
+    {
+      "check" : 3,
+      "digits" : "08633177852"
     },
     {
       "check" : 6,
-      "digits" : "93388291568"
+      "digits" : "15054747200"
     }
   ],
   "codeChecks" : [
     {
-      "code" : "757674498906",
-      "input" : "757674498906",
+      "code" : "413602719016",
+      "input" : "413602719016",
       "result" : "ok"
     },
     {
-      "code" : "277506996524",
-      "input" : "277506996524",
+      "code" : "866755979699",
+      "input" : "866755979699",
       "result" : "ok"
     },
     {
-      "code" : "072866484790",
-      "input" : "072866484790",
+      "code" : "025710231998",
+      "input" : "025710231998",
       "result" : "ok"
     },
     {
-      "code" : "269281848838",
-      "input" : "269281848838",
+      "code" : "086331778523",
+      "input" : "086331778523",
       "result" : "ok"
     },
     {
-      "code" : "933882915686",
-      "input" : "933882915686",
+      "code" : "150547472006",
+      "input" : "150547472006",
       "result" : "ok"
     },
     {
@@ -164,48 +164,48 @@
       "result" : "length"
     },
     {
-      "input" : "757674498907",
+      "input" : "413602719017",
       "result" : "typo"
     },
     {
-      "code" : "757674498906",
-      "input" : "7576 7449-8906",
+      "code" : "413602719016",
+      "input" : "4136 0271-9016",
       "result" : "ok"
     },
     {
-      "input" : "277506996525",
+      "input" : "866755979690",
       "result" : "typo"
     },
     {
-      "code" : "277506996524",
-      "input" : "2775 0699-6524",
+      "code" : "866755979699",
+      "input" : "8667 5597-9699",
       "result" : "ok"
     },
     {
-      "input" : "072866484791",
+      "input" : "025710231999",
       "result" : "typo"
     },
     {
-      "code" : "072866484790",
-      "input" : "0728 6648-4790",
+      "code" : "025710231998",
+      "input" : "0257 1023-1998",
       "result" : "ok"
     },
     {
-      "input" : "269281848839",
+      "input" : "086331778524",
       "result" : "typo"
     },
     {
-      "code" : "269281848838",
-      "input" : "2692 8184-8838",
+      "code" : "086331778523",
+      "input" : "0863 3177-8523",
       "result" : "ok"
     },
     {
-      "input" : "933882915687",
+      "input" : "150547472007",
       "result" : "typo"
     },
     {
-      "code" : "933882915686",
-      "input" : "9338 8291-5686",
+      "code" : "150547472006",
+      "input" : "1505 4747-2006",
       "result" : "ok"
     }
   ],
@@ -384,24 +384,24 @@
   ],
   "grouped" : [
     {
-      "code" : "757674498906",
-      "grouped" : "7576 7449 8906"
+      "code" : "413602719016",
+      "grouped" : "4136 0271 9016"
     },
     {
-      "code" : "277506996524",
-      "grouped" : "2775 0699 6524"
+      "code" : "866755979699",
+      "grouped" : "8667 5597 9699"
     },
     {
-      "code" : "072866484790",
-      "grouped" : "0728 6648 4790"
+      "code" : "025710231998",
+      "grouped" : "0257 1023 1998"
     },
     {
-      "code" : "269281848838",
-      "grouped" : "2692 8184 8838"
+      "code" : "086331778523",
+      "grouped" : "0863 3177 8523"
     },
     {
-      "code" : "933882915686",
-      "grouped" : "9338 8291 5686"
+      "code" : "150547472006",
+      "grouped" : "1505 4747 2006"
     }
   ],
   "macIDs" : [
@@ -418,11 +418,62 @@
       "macID" : "G20R50W4GP38F249"
     }
   ],
+  "passwordTxt" : [
+    {
+      "takesPassword" : true,
+      "txt" : {
+        "w" : "1"
+      }
+    },
+    {
+      "takesPassword" : true,
+      "txt" : {
+        "W" : "1"
+      }
+    },
+    {
+      "takesPassword" : false,
+      "txt" : {
+        "w" : "0"
+      }
+    },
+    {
+      "takesPassword" : false,
+      "txt" : {
+
+      }
+    },
+    {
+      "takesPassword" : false,
+      "txt" : {
+        "w" : ""
+      }
+    },
+    {
+      "takesPassword" : true,
+      "txt" : {
+        "w" : "1",
+        "W" : "0"
+      }
+    },
+    {
+      "takesPassword" : false,
+      "txt" : {
+        "w" : "yes"
+      }
+    },
+    {
+      "takesPassword" : false,
+      "txt" : {
+        "p" : "1"
+      }
+    }
+  ],
   "proofs" : {
-    "code" : "757674498906",
-    "codeDeviceProofHex" : "cedd77623202d833febf122a0e999d584ce5e10c87bc56da703ff86bda0c8f06",
-    "codeKeyHex" : "ddefefcd631689103c79d89a67112ca7e7867b29e2f87c148e32a5998febf38c",
-    "codeMacProofHex" : "c885b8478904ba5518286fd1d0b548c13728573641e1793a67f027b4c37db2d4",
+    "code" : "413602719016",
+    "codeDeviceProofHex" : "187c9cee24601873dc6f955575b233cf9a5819603abf616b2c03ad705e99a435",
+    "codeKeyHex" : "c225eeac77298d175eae17debafad636cce96e8d9201a9fd88f4962b84e19ed6",
+    "codeMacProofHex" : "d977ce2ad869851a8e95bc4996cb97a148fafcc278e96b60102a81c79c81eb7e",
     "deviceFingerprintHex" : "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f",
     "macFingerprintHex" : "101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
     "qrDeviceProofHex" : "c4781a846f8cacc03d74c34ff8f6b9357cf62cd6ca8039f1ca2bc2768366f95a",
@@ -476,25 +527,25 @@
   },
   "spki" : [
     {
-      "derHex" : "3059301306072a8648ce3d020106082a8648ce3d03010703420004e6a3895a6624c13c7e3cb5d5335cbad18933ec976f7c4be3ea7c7542d69ad911a8ac4fd04d5524624d367b4fde933d6daeb1a1e630c0582a40e2138d4149e16c",
-      "fingerprintHex" : "8a3a54c3a031c9c6c5144e367d78369a6773b0ad3c58475bdf1818d13f4f2b23",
-      "macID" : "H8X59GX0674WDH8M",
-      "pointHex" : "04e6a3895a6624c13c7e3cb5d5335cbad18933ec976f7c4be3ea7c7542d69ad911a8ac4fd04d5524624d367b4fde933d6daeb1a1e630c0582a40e2138d4149e16c",
-      "shortName" : "H8X59G"
+      "derHex" : "3059301306072a8648ce3d020106082a8648ce3d0301070342000431db91885bedfd8ef12aaf46220ecb98f4422a498708977781bf879170acc6876e03e96b0bc753f9624c4a8321bb60526f67630eec4c2019ac5f27511c3af869",
+      "fingerprintHex" : "0545e146acc61eb18a9f9a87b4b25acef878fb5f0a6e60af70dac90cbcff02e7",
+      "macID" : "0N2Y2HNCRRFB32MZ",
+      "pointHex" : "0431db91885bedfd8ef12aaf46220ecb98f4422a498708977781bf879170acc6876e03e96b0bc753f9624c4a8321bb60526f67630eec4c2019ac5f27511c3af869",
+      "shortName" : "0N2Y2H"
     },
     {
-      "derHex" : "3059301306072a8648ce3d020106082a8648ce3d0301070342000455dc539f62d2a0c289225fc954ff19fe98423515a23603398f73dffa2432df746687038753be8719ca0be55db4372e9641b3ddb09d94e42a66ebe18028b0585c",
-      "fingerprintHex" : "64de28705bd9b633b2a9a0e562287d7b99f6b2e5b571b3d28fa3dee5b92cde20",
-      "macID" : "CKF2GW2VV6V37CN9",
-      "pointHex" : "0455dc539f62d2a0c289225fc954ff19fe98423515a23603398f73dffa2432df746687038753be8719ca0be55db4372e9641b3ddb09d94e42a66ebe18028b0585c",
-      "shortName" : "CKF2GW"
+      "derHex" : "3059301306072a8648ce3d020106082a8648ce3d030107034200042144ba369121498ff31e487cef9337eb7ca1a78c18dd84b7241dbfbe43ed054d47fa2f934760b22146f1b528010267c4d5652eec6c7a2482793ce51991c865f1",
+      "fingerprintHex" : "637278928014bc43a6b7a36a503e52d1789f82fbbc0c3bfc7470b09b56373428",
+      "macID" : "CDS7H4M02JY479NQ",
+      "pointHex" : "042144ba369121498ff31e487cef9337eb7ca1a78c18dd84b7241dbfbe43ed054d47fa2f934760b22146f1b528010267c4d5652eec6c7a2482793ce51991c865f1",
+      "shortName" : "CDS7H4"
     },
     {
-      "derHex" : "3059301306072a8648ce3d020106082a8648ce3d03010703420004b998242ea7391c9764623445152dda47bab76f9f137c8a547c4249bf6ad48c86e6f534ab9940aa34c2111de26217ba84554d2bd8142e2b261479f24b3dc879da",
-      "fingerprintHex" : "a548de8eed1da3061792efd73a6bb49c350ca46465b6c6a6140f0dedb6d781bc",
-      "macID" : "MN4DX3QD3PHGC5WJ",
-      "pointHex" : "04b998242ea7391c9764623445152dda47bab76f9f137c8a547c4249bf6ad48c86e6f534ab9940aa34c2111de26217ba84554d2bd8142e2b261479f24b3dc879da",
-      "shortName" : "MN4DX3"
+      "derHex" : "3059301306072a8648ce3d020106082a8648ce3d030107034200042c3365160b33f3a359b8f3a047d75ff599e3f885e33022763a5bb884ada12c7789eb9b31e1fc6181d7cc4e0a7ad90690605c916d3acf9b851017cc37c3e79820",
+      "fingerprintHex" : "6d0583ef8ed521f49d595abd142ebf09c859c5104b86a5e28ca1a58810fea5c0",
+      "macID" : "DM2R7VWETMGZ97AS",
+      "pointHex" : "042c3365160b33f3a359b8f3a047d75ff599e3f885e33022763a5bb884ada12c7789eb9b31e1fc6181d7cc4e0a7ad90690605c916d3acf9b851017cc37c3e79820",
+      "shortName" : "DM2R7V"
     }
   ]
 }
