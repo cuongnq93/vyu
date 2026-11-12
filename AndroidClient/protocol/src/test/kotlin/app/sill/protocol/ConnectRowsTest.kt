@@ -4,6 +4,7 @@ import app.sill.protocol.pairing.Base64Url
 import app.sill.protocol.pairing.RecognitionTag
 import app.sill.protocol.policy.ConnectRows
 import app.sill.protocol.policy.FoundRow
+import app.sill.protocol.policy.RemoteDialPolicy
 import app.sill.protocol.policy.RowLabel
 import app.sill.protocol.saved.SavedMac
 import app.sill.protocol.saved.SavedMacs
@@ -61,31 +62,35 @@ class ConnectRowsTest {
             ConnectRows.rows(emptyList(), SavedMacs(listOf(studio, air, mini)), browsingForMs = 3_000),
         )
 
-    @Test fun aSavedRowDialsEveryAddressThatWorkedNewestFirst() {
+    private fun dials(m: SavedMac) = RemoteDialPolicy.candidatesFor(m, emptyList()).map { it.host to it.port }
+
+    @Test fun aSavedRowDialsEveryAddressThatWorkedInRemoteDialPolicysOrder() {
         // Paired at home (192.168.1.20:7455), then reached on a scoped link-local address, then through Tailscale's name.
         val m = studio.reachedAt(hostPort("fe80::1%wlan0", 51711)).reachedAt("mac.example.ts.net:7455")
-        assertEquals(
-            listOf("mac.example.ts.net" to 7455, "fe80::1%wlan0" to 51711, "192.168.1.20" to 7455),
-            ConnectRows.dialList(m),
-        )
-        assertEquals(listOf("::1" to 7455, "100.101.102.103" to 7455), ConnectRows.dialList(studio.copy(worked = listOf("[::1]:7455", "100.101.102.103:7455"))))
+        assertEquals(listOf("mac.example.ts.net" to 7455, "fe80::1%wlan0" to 51711, "192.168.1.20" to 7455), dials(m))
+        assertEquals(listOf("::1" to 7455, "100.101.102.103" to 7455), dials(studio.copy(worked = listOf("[::1]:7455", "100.101.102.103:7455"))))
     }
 
     @Test fun aRecordFromBeforeTheListDialsWhereItLastWorked() {
-        assertEquals(listOf("192.168.1.20" to 7455), ConnectRows.dialList(studio))
-        assertEquals(listOf("::1" to 7455), ConnectRows.dialList(studio.copy(lastWorked = "[::1]:7455")))
+        assertEquals(listOf("192.168.1.20" to 7455), dials(studio))
+        assertEquals(listOf("::1" to 7455), dials(studio.copy(lastWorked = "[::1]:7455")))
     }
 
     @Test fun anAddressThatDoesNotReadIsSkippedAndARepeatIsDialedOnce() {
         val m = studio.copy(worked = listOf("host:x", "10.0.0.2:7455", "[::1]", "[::1]:7455", "10.0.0.2:7455", "mac.local:7455"))
-        assertEquals(listOf("10.0.0.2" to 7455, "::1" to 7455, "mac.local" to 7455), ConnectRows.dialList(m))
+        assertEquals(listOf("::1" to 7455, "10.0.0.2" to 7455, "mac.local" to 7455), dials(m))
         for (bad in listOf("", "192.168.1.20", "[::1]", "fe80::1:7455", "host:0", "host:65536", "host:x", ":7455", "[]:7455", "host:123456")) {
-            assertEquals("worked $bad", emptyList<Pair<String, Int>>(), ConnectRows.dialList(studio.copy(lastWorked = bad, worked = listOf(bad))))
+            assertEquals("worked $bad", emptyList<Pair<String, Int>>(), dials(studio.copy(lastWorked = bad, worked = listOf(bad))))
         }
     }
 
+    @Test fun anIPv6HostWrittenTwoWaysIsDialedOnce() {
+        val m = studio.copy(worked = listOf("[fe80::1%wlan0]:7455", "[FE80:0:0:0:0:0:0:0001%wlan0]:7455", "[fe80::0001]:7455"))
+        assertEquals(listOf("fe80::1%wlan0" to 7455, "fe80::0001" to 7455), dials(m))
+    }
+
     @Test fun aMacNeverReachedHasNothingToDial() {
-        assertEquals(emptyList<Pair<String, Int>>(), ConnectRows.dialList(studio.copy(lastWorked = null)))
-        assertEquals(emptyList<Pair<String, Int>>(), ConnectRows.dialList(studio.copy(lastWorked = null, worked = emptyList())))
+        assertEquals(emptyList<Pair<String, Int>>(), dials(studio.copy(lastWorked = null)))
+        assertEquals(emptyList<Pair<String, Int>>(), dials(studio.copy(lastWorked = null, worked = emptyList())))
     }
 }

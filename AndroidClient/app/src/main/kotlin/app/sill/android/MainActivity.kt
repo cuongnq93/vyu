@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
         }
         val client = graph.client
         if (hooks.serviceType != null || hooks.dialLoopback || hooks.tapRow != null || hooks.holdCommands) {
-            client.useTestHooks(hooks.serviceType, hooks.dialLoopback, hooks.tapRow, hooks.holdCommands)
+            client.useTestHooks(hooks.serviceType, hooks.dialLoopback, hooks.tapRow, hooks.holdCommands, hooks.tapRemote)
         }
         // TEST ONLY: null in every build but Sill check, and then only with the extra.
         graph.decoder.testMaxWidth = hooks.decoderMaxWidth

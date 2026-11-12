@@ -123,6 +123,8 @@ class SavedMacsTest {
         assertEquals(listOf("10.0.0.2:52000"), mac("B", lastWorked = "10.0.0.2:51000").reachedAt("10.0.0.2:52000").worked)
         // A name is one host whatever its case.
         assertEquals(listOf("mac.example.TS.NET:7456"), mac("C").reachedAt("Mac.Example.ts.net:7455").reachedAt("mac.example.TS.NET:7456").worked)
+        // An IPv6 host is one host however it is written.
+        assertEquals(listOf("[fe80::0001%wlan0]:7456"), mac("C6").reachedAt("[fe80::1%wlan0]:7455").reachedAt("[fe80::0001%wlan0]:7456").worked)
         // Four hosts are kept, a host's new port not counting twice.
         val four = mac("D").reachedAt("a:1").reachedAt("b:1").reachedAt("c:1").reachedAt("d:1").reachedAt("b:2").reachedAt("e:1")
         assertEquals(listOf("e:1", "b:2", "d:1", "c:1"), four.worked)

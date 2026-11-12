@@ -3,7 +3,6 @@ package app.sill.protocol.policy
 import app.sill.protocol.pairing.RecognitionTag
 import app.sill.protocol.saved.SavedMac
 import app.sill.protocol.saved.SavedMacs
-import app.sill.protocol.saved.splitHostPort
 
 /**
  * The connect screen's rows (spec §6, §12): the Macs this network lists, each labelled by RowPolicy,
@@ -41,18 +40,4 @@ object ConnectRows {
 
     /** The row's glyph (spec Q9): a laptop's for "laptop", a desktop's for any other value, an unknown one and none. */
     fun isLaptop(form: String?): Boolean = form == "laptop"
-
-    /**
-     * Until Task 13's remote dial: where a Remote row, and a reconnect to a Mac this network does not list, dial: every address in
-     * [SavedMac.reached] (newest first; [SavedMac.lastWorked] alone in a record from before the list),
-     * split back into its host and port ([splitHostPort]), in order, each once; one that does not read
-     * is skipped. StreamClient tries them in turn, pinned to the Mac's key.
-     */
-    fun dialList(mac: SavedMac): List<Pair<String, Int>> {
-        val reached = mac.reached.mapNotNull(::splitHostPort)
-        // Kind 18's addresses follow, so a Mac never reached but with addresses still has a dial (Task 13 orders both by RemoteDialPolicy).
-        val advertised = mac.addresses.map { it.host to (it.port ?: mac.remotePort ?: RemoteDialPolicy.DEFAULT_PORT) }
-        val seen = HashSet<String>()
-        return (reached + advertised).filter { seen.add(it.first.lowercase() + ":" + it.second) }
-    }
 }

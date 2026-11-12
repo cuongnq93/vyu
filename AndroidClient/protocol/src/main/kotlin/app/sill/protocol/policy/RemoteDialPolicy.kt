@@ -5,6 +5,7 @@ import app.sill.protocol.model.Goodbye as GoodbyeMessage
 import app.sill.protocol.model.MacAddress
 import app.sill.protocol.pairing.PairLink
 import app.sill.protocol.saved.SavedMac
+import app.sill.protocol.saved.canonicalHost
 import app.sill.protocol.saved.hostPort
 import app.sill.protocol.saved.splitHostPort
 import app.sill.protocol.tls.PinMismatchException
@@ -44,7 +45,8 @@ object RemoteDialPolicy {
     /**
      * The dial order: a loopback address (only a test host lists one); VPN names, VPN IPv4, VPN IPv6; LAN
      * addresses in a subnet this device shares; internet names, then internet addresses; the other LAN
-     * addresses. The one that last worked goes first. Duplicates (host and port, any case) once.
+     * addresses. The one that last worked goes first. Duplicates (host and port, the host in
+     * [canonicalHost]'s form: any case, an IPv6 one however it is written) once, the first kept.
      */
     fun order(addresses: List<MacAddress>, remotePort: Int, lastWorked: String?, localIPv4: List<LocalIPv4>): List<Candidate> {
         val all = addresses.map { Candidate(it.host, it.port ?: remotePort, it.kind, it.via) }
@@ -60,13 +62,13 @@ object RemoteDialPolicy {
         ordered += lans.filter { shared(it) && !loopback(it) }
         ordered += internet.filter { it.isName } + internet.filter { !it.isName }
         ordered += lans.filter { !shared(it) && !loopback(it) }
-        // lastWorked matches case-sensitively, as in Swift; the dedupe below is case-insensitive.
+        // lastWorked matches as written, as in Swift; the dedupe below reads hosts in their canonical form.
         if (lastWorked != null) {
             val i = ordered.indexOfFirst { it.key == lastWorked }
             if (i > 0) ordered.add(0, ordered.removeAt(i))
         }
         val seen = HashSet<String>()
-        return ordered.filter { seen.add(it.key.lowercase()) }
+        return ordered.filter { seen.add(canonicalHost(it.host) + " " + it.port) }
     }
 
     /** A saved Mac's candidates: its kind 18 addresses and where its sessions reached it (worked), in [order]. */

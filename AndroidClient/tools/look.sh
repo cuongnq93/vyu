@@ -18,6 +18,9 @@
 #                     time, so the saved Mac is found by that address and dialled pinned, no ask. The first
 #                     --paired run pairs as usual (the Mac unlocked); later ones connect while it is locked.
 #                     Delete build/look/paired-host and clear Sill check's data to start over.
+#                 LOOK_HOST_FLAGS="--remote" in the environment starts the host with those flags too (the
+#                 remote door, whose port gets an adb reverse of its own, the same port on the device, so
+#                 kind 18's 127.0.0.1 address reaches it; --keep keeps that reverse with the host's)
 #   tools/look.sh shoot NAME   the screenshot alone
 #   tools/look.sh tap TEXT     tap the middle of the first thing on screen whose text is TEXT
 #   tools/look.sh stop         end what --keep left: the host, the adb reverse, Sill check
@@ -85,7 +88,7 @@ tap() {
 # A warning when the host an earlier --keep left has gone (shoot and tap would show a dead session).
 check_kept() {
     [ -f "$kept" ] || return 0
-    local host_pid="" home_port="" work=""
+    local host_pid="" home_port="" remote_port="" work=""
     source "$kept"
     if [ -n "$host_pid" ] && ! is_test_host "$host_pid"; then
         echo "WARNING: the host --keep left (pid $host_pid) is gone"
@@ -95,9 +98,10 @@ check_kept() {
 # What an earlier --keep left, from kept.env: the host stopped, its reverse removed, Sill check stopped.
 end_kept() {
     [ -f "$kept" ] || return 0
-    local host_pid="" home_port="" work=""
+    local host_pid="" home_port="" remote_port="" work=""
     source "$kept"
     if [ -n "$home_port" ]; then adb reverse --remove "tcp:$home_port" >/dev/null 2>&1 || true; fi
+    if [ -n "$remote_port" ]; then adb reverse --remove "tcp:$remote_port" >/dev/null 2>&1 || true; fi
     adb reverse --remove "tcp:$paired_port" >/dev/null 2>&1 || true
     if [ -n "$host_pid" ]; then
         if is_test_host "$host_pid"; then kill "$host_pid" 2>/dev/null || true; else echo "note: pid $host_pid is not a test host any more; not killed"; fi
@@ -135,10 +139,12 @@ end_kept
 work="$(mktemp -d "${TMPDIR:-/tmp}/sill-look.XXXXXX")"
 host_pid=""
 home_port=""
+remote_port=""
 kept_now=0
 cleanup() {
     [ "$kept_now" = 1 ] && return 0
     if [ -n "$home_port" ]; then adb reverse --remove "tcp:$home_port" >/dev/null 2>&1 || true; fi
+    if [ -n "$remote_port" ]; then adb reverse --remove "tcp:$remote_port" >/dev/null 2>&1 || true; fi
     if [ "$paired" = 1 ]; then adb reverse --remove "tcp:$paired_port" >/dev/null 2>&1 || true; fi
     if [ -n "$host_pid" ]; then kill "$host_pid" 2>/dev/null || true; fi
     adb shell am force-stop "$app" >/dev/null 2>&1 || true
@@ -161,14 +167,18 @@ if [ "$connect" = 1 ]; then
     if [ "$paired" = 1 ]; then
         mkdir -p -m 700 "$paired_dir"
         chmod 700 "$paired_dir"
-        HOST_DIR="$paired_dir" start_host look
+        # shellcheck disable=SC2086 # LOOK_HOST_FLAGS is a list of flags
+        HOST_DIR="$paired_dir" start_host look ${LOOK_HOST_FLAGS:-}
         adb reverse "tcp:$paired_port" "tcp:$home_port" >/dev/null
         launch+=(--es sillConnect "127.0.0.1:$paired_port" --es sillCode "$code")
     else
-        start_host look
+        # shellcheck disable=SC2086 # LOOK_HOST_FLAGS is a list of flags
+        start_host look ${LOOK_HOST_FLAGS:-}
         adb reverse "tcp:$home_port" "tcp:$home_port" >/dev/null
         launch+=(--es sillConnect "127.0.0.1:$home_port" --es sillCode "$code")
     fi
+    # The remote door, at its own port on the device too: kind 18 names it at 127.0.0.1.
+    if [ -n "$remote_port" ]; then adb reverse "tcp:$remote_port" "tcp:$remote_port" >/dev/null; fi
 fi
 adb logcat -c
 "${launch[@]}" ${extras[@]+"${extras[@]}"} >/dev/null
@@ -188,10 +198,10 @@ fi
 sleep 3
 shoot "$name"
 if [ "$keep" = 1 ]; then
-    printf 'host_pid=%q\nhome_port=%q\nwork=%q\n' "$host_pid" "$home_port" "$work" > "$kept"
+    printf 'host_pid=%q\nhome_port=%q\nremote_port=%q\nwork=%q\n' "$host_pid" "$home_port" "$remote_port" "$work" > "$kept"
     kept_now=1
     if [ "$connect" = 1 ]; then
-        echo "kept: the host's home door $home_port, its log $work/look.log; tools/look.sh stop ends it"
+        echo "kept: the host's home door $home_port${remote_port:+, remote door $remote_port}, its log $work/look.log; tools/look.sh stop ends it"
     else
         echo "kept: Sill check on its connect screen; tools/look.sh stop ends it"
     fi

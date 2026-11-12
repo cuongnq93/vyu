@@ -16,6 +16,7 @@ import app.sill.protocol.client.ClosedAfterHandshakeException
 import app.sill.protocol.client.LinkSecond
 import app.sill.protocol.client.LiveSession
 import app.sill.protocol.client.PairingClient
+import app.sill.protocol.client.RemoteConnector
 import app.sill.protocol.input.PadAnchor
 import app.sill.protocol.input.PointerSprite
 import app.sill.protocol.input.TextScale
@@ -26,6 +27,7 @@ import app.sill.protocol.model.HostSettingsState
 import app.sill.protocol.model.InputEvent
 import app.sill.protocol.model.InputEventSerializer
 import app.sill.protocol.model.LaunchApp
+import app.sill.protocol.model.MacAddress
 import app.sill.protocol.model.MacPointer
 import app.sill.protocol.model.PairRequest
 import app.sill.protocol.model.PairResult
@@ -52,6 +54,7 @@ import app.sill.protocol.policy.GuestMac
 import app.sill.protocol.policy.GuestPolicy
 import app.sill.protocol.policy.ImageLimits
 import app.sill.protocol.policy.KeepNewest
+import app.sill.protocol.policy.LanSightings
 import app.sill.protocol.policy.MacInfoAcceptance
 import app.sill.protocol.policy.OpenDoorKeys
 import app.sill.protocol.policy.PairingOpening
@@ -65,6 +68,8 @@ import app.sill.protocol.policy.RowStatuses
 import app.sill.protocol.policy.StatusAction
 import app.sill.protocol.policy.ReconnectPolicy
 import app.sill.protocol.policy.RefusalSuspicion
+import app.sill.protocol.policy.RemoteDialPolicy
+import app.sill.protocol.policy.RemoteRoute
 import app.sill.protocol.policy.RowKey
 import app.sill.protocol.policy.RowKeys
 import app.sill.protocol.policy.RowLabel
@@ -159,8 +164,11 @@ class StreamClient(
          * Mac (PinSet, as it is dialed) and is that Mac's; a key none of them has, and it asks.
          */
         val byKey: Boolean = false,
-        /** Where else the saved Mac was reached, tried in turn when [address] fails before its key answers (ConnectRows.dialList). */
-        val fallbacks: List<Pair<String, Int>> = emptyList(),
+        /**
+         * A saved Mac's dial from afar: its addresses in RemoteDialPolicy's order, raced by RemoteConnector,
+         * each pinned to [pin], the Mac's own key ([address] is the first). Empty for every other dial.
+         */
+        val candidates: List<RemoteDialPolicy.Candidate> = emptyList(),
         /** The guest's Mac (GuestMac): pinned to its key, saved nowhere. */
         val guest: Boolean = false,
     ) {
@@ -186,15 +194,25 @@ class StreamClient(
         /** How this device reaches the Mac, read as the session connects (the Settings panel's connection line). */
         var routeWord: String? = null
 
-        /** The dial for the next address (a saved Mac's walk dials several in turn); after [cancelDial], one that fails at once. */
+        /** A session from afar: its way in, as the winning address and its socket's interface say; null at home. Set on the dial's thread. */
+        @Volatile var remoteRoute: RemoteRoute? = null
+
+        private var connector: RemoteConnector<LiveSession>? = null
+
+        /** The dial's own; after [cancelDial], one that fails at once. */
         fun newDial(): SillTls.Dial = synchronized(dialLock) { SillTls.Dial().also { d -> dial = d; if (cancelled) d.cancel() } }
 
-        val isCancelled: Boolean get() = synchronized(dialLock) { cancelled }
+        /** The remote dial's race, kept so [cancelDial] stops it; after [cancelDial], cancelled at once (as [newDial]). */
+        fun useConnector(c: RemoteConnector<LiveSession>) = synchronized(dialLock) {
+            connector = c
+            if (cancelled) c.cancel()
+        }
 
-        /** Thread-safe: the address being dialed fails at once, and no other is tried. */
+        /** Thread-safe: the dial under way fails at once (a remote dial's whole race: Disconnect, the background, another dial). */
         fun cancelDial() = synchronized(dialLock) {
             cancelled = true
             dial?.cancel()
+            connector?.cancel()
         }
     }
 
@@ -208,14 +226,37 @@ class StreamClient(
      * The automatic reconnect to one Mac (ReconnectPolicy), while the app is in front. [lostAtMs]: when
      * its session was lost (elapsedRealtime), from which a guest's 60 s run (GuestPolicy).
      */
-    private class Reconnect(val target: Target, val lostAtMs: Long) {
+    private class Reconnect(
+        val target: Target,
+        val lostAtMs: Long,
+        /** A saved Mac whose session ended without a word that rules it out (GoodbyePolicy.Outcome.remoteAllowed): it may be dialed from afar. */
+        val remoteAllowed: Boolean,
+        /** The network in use at the loss (NetworkFacts.pathKey): another one since, and the remote dial need not wait for the row's 10 s. */
+        val pathAtLoss: String,
+        /**
+         * Where the remote dials' 3 s and 120 s count from: the loss, or the return to the front for a session
+         * the background closed (the person is back now; a guest's 60 s still count from [lostAtMs]).
+         */
+        val remoteFromMs: Long = lostAtMs,
+    ) {
         var dials = 0
         var lastDialAt = 0L
         var listed = false
         var job: Job? = null
+
+        /** The last dial was from afar; [remoteFailures] of them failed (the retry's 2, 4, 8, 10 s). */
+        var lastWasRemote = false
+        var remoteFailures = 0
+
+        /** Waiting for a remote dial to come due ([ReconnectPolicy.remoteDialAt]): the Mac listed meanwhile is dialed at once. */
+        var waitingForRemote = false
     }
 
     private class NoAnswerException : IOException("no window list within 10 s")
+
+    /** A remote dial that reached no address: the worst of its ends (RemoteDialPolicy.worst), and the address that ended so. */
+    private class RemoteDialFailed(val failure: RemoteDialPolicy.Failure, val candidate: RemoteDialPolicy.Candidate?) :
+        IOException("remote dial failed: $failure")
 
     /**
      * A pairing card that has not asked the Mac yet (its Password tab, or its Code tab before "Ask ‹Mac›
@@ -243,6 +284,10 @@ class StreamClient(
     private val autoDesktop = AutoDesktop()
     private val suspicion = RefusalSuspicion()
     private val connectivity: ConnectivityManager? = context.getSystemService(ConnectivityManager::class.java)
+    private val facts = NetworkFacts(connectivity)
+
+    /** When each saved Mac's row left the network: when a lost Mac may be dialed from afar (ReconnectPolicy.remoteDialAt). */
+    private val sightings = LanSightings()
 
     /** The Mac's streaming settings on the live session (kinds 16 and 17), onto the stream screen's state. */
     private val hostSettings = HostSettingsController(
@@ -277,16 +322,23 @@ class StreamClient(
     // TEST ONLY (Sill check, useTestHooks).
     private var dialLoopback = false
     private var tapRowHook: String? = null
+    private var tapRemoteHook = false
     private var holdCommands = false
 
     init {
         scope.launch {
             browser.found.collect { list ->
                 found = list
+                // Only a running browser's list says who is listed; a stopped one's is browserStopped's (updateBrowsing).
+                if (browsingSince != null) {
+                    sightings.update(list.mapNotNull { f -> f.txt[RecognitionTag.TXT_KEY]?.let(saved::byTag)?.macID }.toSet(), SystemClock.elapsedRealtime())
+                }
                 refreshRows()
                 rowsChanged()
             }
         }
+        // A reconnect waiting for its remote dial dials once this device's path changes (it left home).
+        facts.watch { scope.launch { pathChanged() } }
     }
 
     // The screens call these, on the main thread.
@@ -306,25 +358,24 @@ class StreamClient(
 
     /**
      * A row (spec §6–§7, §12): a network row's paired Mac's session, an ask, an open door's session,
-     * or why not; a saved row ("remote:‹macID›") dials each address its Mac was reached at in turn.
+     * or why not; a Remote row ("remote:‹macID›") dials its saved Mac from afar (RemoteDialPolicy's
+     * order, raced, pinned to its own key).
      */
     fun tapRow(key: String) {
         _state.update { it.copy(statusAction = null) }
         val parsed = RowKeys.parse(key) ?: return
         if (parsed is RowKey.Remote) {
-            val mac = saved.byMacID(parsed.macID)
-            val to = mac?.let(ConnectRows::dialList).orEmpty()
-            if (mac != null && to.isNotEmpty()) {
-                // One that may no longer know this device asks where it was last reached, as before.
-                if (mac.revoked || mac.macID in suspected) {
-                    Log.i(TAG, "rows: ${mac.name} is not on this network; asking where it was last reached")
-                    return dialHost(to[0].first, to[0].second, mac.macID)
-                }
-                Log.i(TAG, "rows: ${mac.name} is not on this network; dialing the ${to.size} addresses it was reached at")
-                stopReconnect()
-                cancelPairing(quietly = true)
-                return open(savedTarget(mac, to))
+            val mac = saved.byMacID(parsed.macID) ?: return
+            val candidates = RemoteDialPolicy.candidatesFor(mac, facts.localIPv4())
+            val first = candidates.firstOrNull() ?: return status(res.getString(R.string.status_unreachable, mac.name))
+            // One that may no longer know this device asks at its first address, pinned to its saved key, as before.
+            if (mac.revoked || mac.macID in suspected) {
+                Log.i(TAG, "rows: ${mac.name} is not on this network; asking at ${first.key}")
+                return dialHost(first.host, first.port, mac.macID)
             }
+            stopReconnect()
+            cancelPairing(quietly = true)
+            return open(remoteTarget(mac, candidates))
         }
         val name = (parsed as? RowKey.Lan)?.serviceName ?: return
         val f = found.firstOrNull { it.name == name } ?: return
@@ -502,7 +553,7 @@ class StreamClient(
             }
             _state.value.stream != null -> {
                 Log.i(TAG, "lifecycle: in front again; reconnecting to ${t.name}")
-                startReconnect(t, 0, lostAtMs = resumeLostAtMs)
+                startReconnect(t, 0, lostAtMs = resumeLostAtMs, remoteFromMs = SystemClock.elapsedRealtime())
             }
             else -> {
                 Log.i(TAG, "lifecycle: in front again; dialing ${t.name}")
@@ -529,13 +580,14 @@ class StreamClient(
 
     /**
      * TEST ONLY (Sill check): browse another service type, dial rows on this device's loopback (adb
-     * reverse), tap a row once it is listed, and hold back what a test host would do to this Mac's
+     * reverse), tap a row once it is listed (or the first Remote row once it shows), and hold back what a test host would do to this Mac's
      * real windows and apps (a window picked, a window's light, an app launched: logged, never sent).
      */
-    fun useTestHooks(serviceType: String?, dialLoopback: Boolean, tapRow: String?, holdCommands: Boolean) {
+    fun useTestHooks(serviceType: String?, dialLoopback: Boolean, tapRow: String?, holdCommands: Boolean, tapRemote: Boolean = false) {
         serviceType?.let { browser.serviceType = it }
         this.dialLoopback = dialLoopback
         tapRowHook = tapRow
+        tapRemoteHook = tapRemote
         this.holdCommands = holdCommands
         if (holdCommands) Log.i(TAG, "test hooks: window picks, window commands and launches are held")
     }
@@ -901,7 +953,8 @@ class StreamClient(
         if (!reconnecting) status(res.getString(R.string.status_connecting, target.name))
         val also = when {
             target.byKey -> " (any of ${keys.size} saved Macs' keys)"
-            target.fallbacks.isNotEmpty() -> " (then ${target.fallbacks.joinToString { (h, p) -> hostPort(h, p) }})"
+            target.candidates.size > 1 -> " from afar (racing ${target.candidates.joinToString { it.key }})"
+            target.candidates.isNotEmpty() -> " from afar"
             else -> ""
         }
         Log.i(TAG, "session: dialing ${target.name} at ${target.label}$also")
@@ -929,46 +982,63 @@ class StreamClient(
     }
 
     /**
-     * Blocking, on Dispatchers.IO: [target]'s session at its address, then at each of its fallbacks in
-     * turn while one fails before the Mac's key answers (each but the last given [WALK_HANDSHAKE_MS]
-     * to connect and shake hands); a key-set dial ([Target.byKey]) takes any of [keys] and names the
-     * Mac whose key answered. A failure that shows the Mac's key answered (it closed at once, or chose
-     * another protocol) ends the walk there. Told when all fail: the first failure that is not a key
-     * mismatch, else the last.
+     * Blocking, on Dispatchers.IO: [target]'s session at its address; a key-set dial ([Target.byKey]) takes
+     * any of [keys] and names the Mac whose key answered; a dial from afar ([Target.candidates]) races its
+     * addresses ([dialRemote]).
      */
     private fun dial(l: Live, target: Target, keys: List<SavedMac>): Dialed {
+        if (target.candidates.isNotEmpty()) return dialRemote(l, target)
         // Never a key-set dial with no keys: a null pin takes any key.
         if (target.byKey && keys.isEmpty()) return Dialed(target, error = PinMismatchException(ByteArray(0), null))
         val pin = if (target.byKey) keys.first().fingerprintBytes else target.pin
         val alsoAccept = if (target.byKey) keys.drop(1).map { it.fingerprintBytes } else emptyList()
-        val tries = listOf(target.copy(fallbacks = emptyList())) + target.fallbacks.map { (host, port) ->
-            target.copy(address = InetSocketAddress.createUnresolved(host, port), label = hostPort(host, port), fallbacks = emptyList())
-        }
-        var told: Dialed? = null
-        for ((i, t) in tries.withIndex()) {
-            if (l.isCancelled) break
-            val last = i == tries.lastIndex
-            var at = t
-            try {
-                val address = if (t.address.isUnresolved) InetSocketAddress(InetAddress.getByName(t.address.hostString), t.address.port) else t.address
-                at = t.copy(address = address)
-                val s = LiveSession.open(
-                    address, credentials, pin, device.hello(), device.label, listener(l), l.newDial(), alsoAccept = alsoAccept,
-                    connectTimeoutMs = if (last) SillTls.CONNECT_TIMEOUT_MS else WALK_HANDSHAKE_MS,
-                )
-                val named = named(at, keys, s.macFingerprint)
-                if (named == null) s.stop() else return Dialed(named, s)
+        var at = target
+        return try {
+            val address = resolved(target.address)
+            at = target.copy(address = address)
+            val s = LiveSession.open(address, credentials, pin, device.hello(), device.label, listener(l), l.newDial(), alsoAccept = alsoAccept)
+            val named = named(at, keys, s.macFingerprint)
+            if (named != null) {
+                Dialed(named, s)
+            } else {
                 // The pin set takes no other key; were one to answer, it is no saved Mac's.
-                throw PinMismatchException(s.macFingerprint, null)
-            } catch (e: Exception) {
-                val keyAnswered = e is ClosedAfterHandshakeException || e is SillTls.AlpnMismatchException
-                val failure = Dialed(if (e is ClosedAfterHandshakeException) named(at, keys, e.macFingerprint) ?: at else at, error = e)
-                if (keyAnswered) return failure
-                if (told == null || told.error is PinMismatchException) told = failure
-                if (!last && !l.isCancelled) Log.i(TAG, "session: ${t.name} at ${t.label}: ${e::class.simpleName}: ${e.message}; trying ${tries[i + 1].label}")
+                s.stop()
+                Dialed(at, error = PinMismatchException(s.macFingerprint, null))
+            }
+        } catch (e: Exception) {
+            Dialed(if (e is ClosedAfterHandshakeException) named(at, keys, e.macFingerprint) ?: at else at, error = e)
+        }
+    }
+
+    /**
+     * Blocking, on Dispatchers.IO: a saved Mac from afar (spec §12): its [Target.candidates] raced by
+     * RemoteConnector, each a second after the one before, every one pinned to the Mac's own key and none
+     * other's (spec Q1); the winner's address and route, or the worst of every attempt's end. The race is
+     * [Live.useConnector]'s, so Disconnect, the background or another dial stops it at any moment.
+     */
+    private fun dialRemote(l: Live, target: Target): Dialed {
+        val pin = target.pin?.takeIf { it.size == 32 } ?: return Dialed(target, error = RemoteDialFailed(RemoteDialPolicy.Failure.WRONG_MAC, null))
+        val connector = RemoteConnector(target.candidates, { c, d ->
+            val address = InetSocketAddress(InetAddress.getByName(c.host), c.port)
+            LiveSession.open(address, credentials, pin, device.hello(), device.label, listener(l), d, connectTimeoutMs = RemoteDialPolicy.ATTEMPT_MS)
+        }, { it.stop() }, pin, { it.macFingerprint })
+        l.useConnector(connector)
+        return when (val r = connector.run()) {
+            is RemoteConnector.Result.Won -> {
+                val c = r.candidate
+                l.remoteRoute = RemoteRoute.of(c, facts.usedTunnel(r.value.localAddress))
+                Log.i(TAG, "remote: ${target.name} answered at ${c.key} (${l.remoteRoute})")
+                // Looked up as it is dialed again (open's resolved): nothing here may throw with the session open.
+                Dialed(target.copy(address = InetSocketAddress.createUnresolved(c.host, c.port), label = c.key, candidates = emptyList()), r.value)
+            }
+            is RemoteConnector.Result.Failed -> {
+                val vpn = facts.vpnActive()
+                val judged = r.ends.mapNotNull { (c, e) -> RemoteDialPolicy.classify(RemoteDialPolicy.End.of(e), c, vpn)?.let { it to c } }
+                val worst = RemoteDialPolicy.worst(judged.map { it.first }) ?: RemoteDialPolicy.Failure.NO_ANSWER
+                Log.i(TAG, "remote: ${target.name} not reached (${r.ends.joinToString { (c, e) -> "${c.key}: ${e::class.simpleName}" }}); $worst")
+                Dialed(target, error = RemoteDialFailed(worst, judged.firstOrNull { it.first == worst }?.second))
             }
         }
-        return told ?: Dialed(target, error = IOException("cancelled"))
     }
 
     /** [t] as the Mac whose key [fingerprint] is, for a key-set dial (null when none of [keys] has it); any other target as it is. */
@@ -978,10 +1048,10 @@ class StreamClient(
         return t.copy(name = mac.name, mac = mac, pin = mac.fingerprintBytes, byKey = false)
     }
 
-    /** A saved Mac's session at each address of [to] (ConnectRows.dialList, not empty) in turn, pinned to its key. */
-    private fun savedTarget(mac: SavedMac, to: List<Pair<String, Int>>, rowName: String? = null): Target {
-        val (host, port) = to.first()
-        return Target(InetSocketAddress.createUnresolved(host, port), hostPort(host, port), mac.name, mac, mac.fingerprintBytes, rowName, fallbacks = to.drop(1))
+    /** A saved Mac dialed from afar: its [candidates] (RemoteDialPolicy.candidatesFor, not empty), pinned to its own key. */
+    private fun remoteTarget(mac: SavedMac, candidates: List<RemoteDialPolicy.Candidate>): Target {
+        val first = candidates.first()
+        return Target(InetSocketAddress.createUnresolved(first.host, first.port), first.key, mac.name, mac, mac.fingerprintBytes, candidates = candidates)
     }
 
     private fun listener(l: Live) = object : LiveSession.Listener {
@@ -1070,6 +1140,7 @@ class StreamClient(
                     thumbnails = stream.thumbnails.filterKeys { it in listed }, reconnectLine = null,
                     // A new session's route, and no round trip until it has measured one.
                     routeWord = l.routeWord, rttMs = if (first) null else stream.rttMs, guest = l.target.guest,
+                    remote = l.remoteRoute != null,
                 ),
             )
         }
@@ -1095,7 +1166,8 @@ class StreamClient(
             guestForget = null
         }
         _state.update { it.copy(status = null, pairing = null) }
-        l.routeWord = routeWord()
+        // From afar, the way in ("through Tailscale"); at home, this device's network ("Wi‑Fi").
+        l.routeWord = l.remoteRoute?.let(::remoteRouteWord) ?: routeWord()
         hostSettings.sessionStarted()
         Log.i(TAG, "session: connected to $macName, ${list.windows.size} windows, active ${list.active}")
         sendViewport()
@@ -1143,6 +1215,13 @@ class StreamClient(
         return if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) res.getString(R.string.route_wifi) else null
     }
 
+    /** A session from afar, in the panel's connection line ("Connected · through Tailscale · 48 ms"). */
+    private fun remoteRouteWord(route: RemoteRoute): String = when (route) {
+        is RemoteRoute.Vpn -> route.service?.let { res.getString(R.string.route_through, it) } ?: res.getString(R.string.route_through_vpn)
+        RemoteRoute.Internet -> res.getString(R.string.route_internet)
+        RemoteRoute.ByAddress -> res.getString(R.string.route_by_address)
+    }
+
     /** Nothing streams: the Desktop, by AutoDesktop's rule. A list that repeats while it waits does not cut the wait short. */
     private fun scheduleDesktop(l: Live, active: StreamSource, previous: StreamSource?) {
         if (active != StreamSource.None) {
@@ -1176,7 +1255,9 @@ class StreamClient(
         val (w, h) = viewport ?: return
         val l = live ?: return
         if (l.windowList == null) return
-        val v = Viewport(w, h, scale = _state.value.stream?.scale, fps = device.wantedFps())
+        // Through a VPN or over the internet, at most 60 fps (iOS's away rule); by address, what the screen shows.
+        val fps = if (l.remoteRoute?.capsFrameRate == true) minOf(device.wantedFps(), 60) else device.wantedFps()
+        val v = Viewport(w, h, scale = _state.value.stream?.scale, fps = fps)
         l.session?.send(Kind.VIEWPORT, Viewport.serializer(), v)
         Log.i(TAG, "session: viewport ${w.roundToInt()}×${h.roundToInt()} dp, ${v.fps} fps, scale ${v.scale?.let(TextScale::label) ?: "none"}")
     }
@@ -1214,6 +1295,7 @@ class StreamClient(
                 OpenDoorKeys.PinRefused.GUEST_ENDED -> endGuest(t.name)
             }
         }
+        if (error is RemoteDialFailed) return remoteDialEnded(l, t, error, r)
         // A guest closed right after its handshake, or its key refused, before a first list: the Mac has forgotten it.
         if (t.guest && !connected && l.goodbye == null &&
             (error is ClosedAfterHandshakeException || (error != null && SillTls.peerRefusedOurKey(error)))
@@ -1260,11 +1342,63 @@ class StreamClient(
             }
             return startReconnect(
                 t, outcome.firstDialDelayMs, if (outcome.words == GoodbyePolicy.Words.DISCONNECTED) null else words,
-                lostAtMs = SystemClock.elapsedRealtime(),
+                lostAtMs = SystemClock.elapsedRealtime(), remoteAllowed = outcome.remoteAllowed,
             )
         }
         stopReconnect()
         toConnect(words, action)
+    }
+
+    /**
+     * A dial from afar that reached no address: a drop counts toward "may no longer know this device"
+     * (RefusalSuspicion), as one at home; the Mac's own clear answers (another key, this device removed,
+     * Remote Access off) end any reconnect; the rest is the reconnect's next dial, or the words why.
+     */
+    private fun remoteDialEnded(l: Live, t: Target, e: RemoteDialFailed, r: Reconnect?) {
+        val name = _state.value.stream?.macName ?: t.name
+        val words = remoteWords(e.failure, name, e.candidate)
+        when (e.failure) {
+            RemoteDialPolicy.Failure.DROPPED -> {
+                val mac = t.mac
+                if (mac != null && suspicion.dropped(mac.macID)) {
+                    stopReconnect()
+                    suspected.add(mac.macID)
+                    return toConnect(res.getString(R.string.status_may_not_know, t.name))
+                }
+                if (r != null) return dialFailed(r)
+                // Once more, as a drop at home is dialed once more (a second one makes it suspected).
+                return open(l.target)
+            }
+            RemoteDialPolicy.Failure.WRONG_MAC, RemoteDialPolicy.Failure.REVOKED, RemoteDialPolicy.Failure.REMOTE_OFF -> {
+                stopReconnect()
+                toConnect(words)
+            }
+            else -> if (r != null) dialFailed(r) else toConnect(words)
+        }
+    }
+
+    /** Why a dial from afar failed (iOS's RemoteCopy.dialFailure, "this ‹iPad›" as "this device"). */
+    private fun remoteWords(f: RemoteDialPolicy.Failure, mac: String, c: RemoteDialPolicy.Candidate?): String = when (f) {
+        RemoteDialPolicy.Failure.WRONG_MAC -> res.getString(R.string.remote_wrong_mac, mac)
+        RemoteDialPolicy.Failure.REVOKED -> res.getString(R.string.remote_revoked, mac)
+        RemoteDialPolicy.Failure.DROPPED -> res.getString(R.string.status_unreachable, mac)
+        RemoteDialPolicy.Failure.REMOTE_OFF -> res.getString(R.string.remote_off, mac)
+        RemoteDialPolicy.Failure.BUSY -> res.getString(R.string.remote_busy, mac)
+        RemoteDialPolicy.Failure.REFUSED -> res.getString(R.string.remote_refused, mac)
+        RemoteDialPolicy.Failure.VPN_OFF -> c?.let(RemoteDialPolicy::vpnLabel)?.let { res.getString(R.string.remote_vpn_off_named, it, mac) }
+            ?: res.getString(R.string.remote_vpn_off, mac)
+        RemoteDialPolicy.Failure.NAME_NOT_FOUND -> c?.host?.let {
+            res.getString(if (RemoteDialPolicy.isTailscaleName(it)) R.string.remote_name_not_found_ts else R.string.remote_name_not_found, it)
+        } ?: res.getString(R.string.status_unreachable, mac)
+        RemoteDialPolicy.Failure.NOT_SILL -> res.getString(R.string.remote_not_sill, c?.display ?: mac)
+        RemoteDialPolicy.Failure.NO_ANSWER -> {
+            val vpn = c?.let(RemoteDialPolicy::vpnLabel)
+            when {
+                c != null && c.kind == MacAddress.INTERNET && !c.isName -> res.getString(R.string.remote_no_answer_internet, mac, c.display)
+                vpn != null -> res.getString(R.string.remote_no_answer_vpn, mac, vpn)
+                else -> res.getString(R.string.remote_no_answer, mac)
+            }
+        }
     }
 
     private fun goodbyeWords(o: GoodbyePolicy.Outcome, mac: String): String = when (o.words) {
@@ -1296,9 +1430,16 @@ class StreamClient(
 
     // Reconnect (spec §12, ReconnectPolicy).
 
-    private fun startReconnect(target: Target, firstDelayMs: Long, line: String? = null, lostAtMs: Long = SystemClock.elapsedRealtime()) {
+    /**
+     * [remoteAllowed]: the reconnect may dial a saved Mac from afar (GoodbyePolicy.Outcome.remoteAllowed);
+     * a session lost without a word (the background, the link), a saved Mac's. Never a guest's.
+     */
+    private fun startReconnect(
+        target: Target, firstDelayMs: Long, line: String? = null, lostAtMs: Long = SystemClock.elapsedRealtime(),
+        remoteAllowed: Boolean = target.mac != null && !target.guest, remoteFromMs: Long = lostAtMs,
+    ) {
         stopReconnect()
-        val r = Reconnect(target, lostAtMs)
+        val r = Reconnect(target, lostAtMs, remoteAllowed && target.mac != null && !target.guest, facts.pathKey(), remoteFromMs)
         reconnect = r
         r.listed = found.any { sameMac(it, target) }
         Log.i(TAG, "reconnect: to ${target.name}")
@@ -1326,6 +1467,32 @@ class StreamClient(
             Log.i(TAG, "reconnect: the guest's 60 s are over; not dialing ${r.target.name}")
             return endGuest(r.target.name)
         }
+        r.waitingForRemote = false
+        // A saved Mac this network does not list: from afar, once ReconnectPolicy.remoteDialAt says so.
+        if (found.none { sameMac(it, r.target) } && r.remoteAllowed) {
+            val mac = r.target.mac?.let { saved.byMacID(it.macID) }
+            if (mac != null && !mac.revoked) {
+                val now = SystemClock.elapsedRealtime()
+                val at = ReconnectPolicy.remoteDialAt(sightings, mac.macID, r.remoteFromMs, facts.pathKey() != r.pathAtLoss, now)
+                // Null while the sightings still list it (its row's tag, a moment from going): dialed at home below.
+                if (at == null && !sightings.isListed(mac.macID)) return remoteWindowOver(r)
+                if (at != null && at > now) {
+                    // Not a dial: the Mac's row may come back first (a blink), or its loss is too fresh.
+                    r.waitingForRemote = true
+                    Log.i(TAG, "reconnect: ${r.target.name} is not listed; from afar in ${at - now} ms")
+                    return scheduleDial(r, at - now)
+                }
+                val candidates = if (at != null) RemoteDialPolicy.candidatesFor(mac, facts.localIPv4()) else emptyList()
+                if (candidates.isNotEmpty()) {
+                    r.dials++
+                    r.lastDialAt = now
+                    r.lastWasRemote = true
+                    Log.i(TAG, "reconnect: dial ${r.dials} to ${r.target.name} from afar, ${candidates.size} addresses")
+                    return open(remoteTarget(mac, candidates).copy(name = r.target.name), reconnecting = true)
+                }
+            }
+        }
+        r.lastWasRemote = false
         val row = currentTarget(r.target)
         // Never with any key once a session under the row's name saw one (OpenDoorKeys): another key ends the reconnect.
         val target = row.copy(pin = openKeys.redial(row.door, row.pin, row.rowName))
@@ -1336,6 +1503,22 @@ class StreamClient(
         open(target, reconnecting = true)
     }
 
+    /**
+     * The 120 s of remote dials are over (ReconnectPolicy.REMOTE_WINDOW_MS) and the network does not list
+     * the Mac: the reconnect stops, as after its last dial at home.
+     */
+    private fun remoteWindowOver(r: Reconnect) {
+        Log.i(TAG, "reconnect: ${r.target.name} is not listed and its 120 s from afar are over")
+        stoppedTrying(r)
+    }
+
+    /** This device's network changed: a reconnect waiting for its remote dial looks again now (it may have left home). */
+    private fun pathChanged() {
+        val r = reconnect ?: return
+        if (!r.waitingForRemote || live != null || !foreground) return
+        reconnectDial(r)
+    }
+
     /** A reconnect dial that did not connect: the next one, or the end. */
     private fun dialFailed(r: Reconnect) {
         if (reconnect !== r) return
@@ -1344,6 +1527,12 @@ class StreamClient(
             ReconnectPolicy.Line.STOPPED -> return stoppedTrying(r)
             ReconnectPolicy.Line.QUIET -> reconnectLine(res.getString(R.string.reconnect_quiet, name))
             ReconnectPolicy.Line.RECONNECTING -> reconnectLine(res.getString(R.string.reconnect_line, name))
+        }
+        if (r.lastWasRemote) {
+            // From afar: again 2, 4, 8, then every 10 s after the failure, while the 120 s last (reconnectDial).
+            r.remoteFailures++
+            if (foreground) scheduleDial(r, ReconnectPolicy.remoteRetryMs(r.remoteFailures))
+            return
         }
         val wait = ReconnectPolicy.delayAfter(r.dials) ?: return stoppedTrying(r)
         if (foreground) scheduleDial(r, maxOf(0L, r.lastDialAt + wait - SystemClock.elapsedRealtime()))
@@ -1365,19 +1554,14 @@ class StreamClient(
     }
 
     /**
-     * Where the reconnect dials now: the Mac's row while this network lists it, else each address the
-     * saved Mac was reached at in turn (the newest first: where the session that dropped ran), else
-     * where it was reached last.
+     * Where the reconnect dials at home: the Mac's row while this network lists it, else where its last
+     * session ran (a guest, an open door, a saved Mac not to be dialed from afar; reconnectDial dials the
+     * rest from afar).
      */
     private fun currentTarget(t: Target): Target {
-        val row = found.firstOrNull { sameMac(it, t) }
-        if (row != null) {
-            val address = dialAddress(row)
-            return t.copy(address = address, label = hostPort(address.address.hostAddress ?: row.name, address.port), rowName = row.name, fallbacks = emptyList())
-        }
-        val mac = t.mac?.let { saved.byMacID(it.macID) } ?: return t
-        val to = ConnectRows.dialList(mac)
-        return if (to.isEmpty()) t else savedTarget(mac, to, t.rowName).copy(name = t.name)
+        val row = found.firstOrNull { sameMac(it, t) } ?: return t.copy(candidates = emptyList())
+        val address = dialAddress(row)
+        return t.copy(address = address, label = hostPort(address.address.hostAddress ?: row.name, address.port), rowName = row.name, candidates = emptyList())
     }
 
     /** A row of [t]'s Mac: a saved Mac's by its tag, an unsaved one by its row's name. */
@@ -1447,6 +1631,13 @@ class StreamClient(
         val browsingFor = browsingSince?.let { SystemClock.elapsedRealtime() - it } ?: 0L
         val rows = ConnectRows.rows(found.map { FoundRow(it.name, it.txt) }, saved, browsingFor, guest)
         _state.update { it.copy(rows = rows.map(::rowUi)) }
+        // TEST ONLY (sillTapRemote): the first Remote row, once, when it shows.
+        if (tapRemoteHook) {
+            val remote = rows.firstNotNullOfOrNull { it as? ConnectRows.Row.Remote } ?: return
+            tapRemoteHook = false
+            Log.i(TAG, "hook: tapping the Remote row of ${remote.mac.name}")
+            scope.launch { tapRow(RowKeys.remote(remote.mac.macID)) }
+        }
     }
 
     private fun rowUi(row: ConnectRows.Row): RowUi = when (row) {
@@ -1460,8 +1651,10 @@ class StreamClient(
             }
             RowUi(key = RowKeys.lan(row.found.serviceName), name = row.found.serviceName, word = res.getString(word), status = RowStatuses.of(row.label))
         }
-        is ConnectRows.Row.Remote ->
-            RowUi(key = RowKeys.remote(row.mac.macID), name = row.mac.name, word = res.getString(R.string.row_remote), status = RowStatus.REMOTE, kind = RowUi.Kind.REMOTE)
+        is ConnectRows.Row.Remote -> RowUi(
+            key = RowKeys.remote(row.mac.macID), name = row.mac.name, word = res.getString(R.string.row_remote),
+            status = RowStatus.REMOTE, kind = RowUi.Kind.REMOTE, subtitle = res.getString(R.string.row_away),
+        )
     }
 
     /** The rows changed: a reconnect whose Mac is listed again dials now; Sill check taps its row. */
@@ -1469,8 +1662,8 @@ class StreamClient(
         val r = reconnect
         if (r != null) {
             val listed = found.any { sameMac(it, r.target) }
-            // Only once the first scheduled dial has run: the quit wait and the back-off stand until then.
-            if (listed && !r.listed && r.dials > 0 && live == null && foreground) {
+            // Only once the first scheduled dial has run (or waits for its remote dial): the quit wait and the back-off stand until then.
+            if (listed && !r.listed && (r.dials > 0 || r.waitingForRemote) && live == null && foreground) {
                 Log.i(TAG, "reconnect: ${r.target.name} is listed again")
                 r.dials = 0 // a row listed afresh starts the schedule again, as iOS does
                 scheduleDial(r, 0)
@@ -1495,6 +1688,8 @@ class StreamClient(
         val wanted = foreground && (_state.value.stream == null || reconnect != null)
         if (wanted) browser.start() else browser.stop()
         if (wanted == (browsingSince != null)) return
+        // Stopped, or made again: NSD says nothing of what it listed, so every listed Mac went now (LanSightings).
+        sightings.browserStopped(SystemClock.elapsedRealtime())
         savedRowsJob?.cancel()
         savedRowsJob = null
         browsingSince = if (wanted) SystemClock.elapsedRealtime() else null
@@ -1536,11 +1731,6 @@ class StreamClient(
 
         /** A session is connected at its first window list; none in this long and the Mac "didn't answer". */
         const val FIRST_LIST_MS = 10_000L
-
-        /** A saved Mac's address that has not connected and shaken hands in this long gives way to the next (the last keeps the usual 10 s). */
-        const val WALK_HANDSHAKE_MS = 5_000
-
-        /** A saved row's key: this, then the Mac's ID. */
 
         /** Steps with a check or an ask in flight: the card's tabs stay put. */
         private val BUSY_STEPS = setOf(PairingUi.Step.ASKING, PairingUi.Step.CHECKING, PairingUi.Step.CHECKING_PASSWORD)

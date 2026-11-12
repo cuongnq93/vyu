@@ -58,7 +58,10 @@ data class StreamUi(
     /** Over the picture while the session is being made again (Task 10). */
     val reconnectLine: String? = null,
     val settings: SettingsUi = SettingsUi(),
-    /** "Wi‑Fi" when this device's network was Wi‑Fi as the session connected, else null. */
+    /**
+     * How the session reaches the Mac: from afar its way in ("through Tailscale", "over the internet",
+     * "by address"); at home "Wi‑Fi" when this device's network was Wi‑Fi as it connected; else null.
+     */
     val routeWord: String? = null,
     /** The worst round trip of the last second that measured one, in ms; null until the session has one. */
     val rttMs: Int? = null,
@@ -70,6 +73,8 @@ data class StreamUi(
     val scale: Double? = null,
     /** A guest's session (the one-time password): saved nowhere, over 60 s after it is lost. */
     val guest: Boolean = false,
+    /** A session from afar (RemoteConnector's): the Settings panel's lock glyph. */
+    val remote: Boolean = false,
 )
 
 /** The Settings panel's data (HostSettingsController). */
@@ -86,7 +91,17 @@ data class SettingsUi(
     val notice: String? = null,
 )
 
-/** [kind]: a row of the Macs on this network, or a saved Mac this network does not list. */
-data class RowUi(val key: String, val name: String, val word: String, val status: RowStatus, val kind: Kind = Kind.LAN) {
+/**
+ * [kind]: a row of the Macs on this network, or a saved Mac this network does not list. [subtitle]: a
+ * Remote row's second line ("Away from home"), which the connect screen draws (Task 15).
+ */
+data class RowUi(
+    val key: String,
+    val name: String,
+    val word: String,
+    val status: RowStatus,
+    val kind: Kind = Kind.LAN,
+    val subtitle: String? = null,
+) {
     enum class Kind { LAN, REMOTE }
 }

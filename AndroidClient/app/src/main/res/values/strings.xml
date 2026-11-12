@@ -71,6 +71,7 @@
     <string name="row_open">Open</string>
     <string name="row_needs_update">Update Sill on the Mac</string>
     <string name="row_remote">Remote</string>
+    <string name="row_away">Away from home</string>
     <string name="rows_empty_title">No Mac found yet</string>
     <string name="rows_empty_body">Install Sill on your Mac and open it. This device finds it on the same network.</string>
     <string name="get_sill">Get Sill for Mac</string>
@@ -82,6 +83,23 @@
     <string name="reconnect_quiet">%1$s isn’t answering. It may be asleep. Sill keeps trying.</string>
     <string name="reconnect_stopped">Stopped trying to reach %1$s. Connect again to try.</string>
     <string name="route_wifi" translatable="false">Wi‑Fi</string>
+    <string name="route_through">through %1$s</string>
+    <string name="route_through_vpn">through your VPN</string>
+    <string name="route_internet">over the internet</string>
+    <string name="route_by_address">by address</string>
+    <string name="remote_wrong_mac">This isn’t the %1$s this device paired with. If Sill was set up again on it, pair it again.</string>
+    <string name="remote_revoked">%1$s no longer accepts this device. Pair it again from Sill’s Settings on the Mac.</string>
+    <string name="remote_off">%1$s turned off Remote Access.</string>
+    <string name="remote_busy">%1$s is already serving 8 devices.</string>
+    <string name="remote_refused">%1$s answered, but Sill isn’t accepting remote connections there. Check that Sill is open and Remote Access is on. If you changed its port, connect at home once.</string>
+    <string name="remote_vpn_off_named">%1$s looks off on this device. Turn it on, then tap %2$s.</string>
+    <string name="remote_vpn_off">Your VPN looks off on this device. Turn it on, then tap %1$s.</string>
+    <string name="remote_name_not_found_ts">This device can’t look up %1$s. Is Tailscale on?</string>
+    <string name="remote_name_not_found">This device can’t look up %1$s.</string>
+    <string name="remote_not_sill">Something answered at %1$s, but it isn’t Sill. Your home’s internet address may have changed.</string>
+    <string name="remote_no_answer_internet">%1$s didn’t answer at %2$s. If your home’s internet address changed, connect at home once to update it, or add an address name on the Mac.</string>
+    <string name="remote_no_answer_vpn">%1$s didn’t answer. It may be asleep, or %2$s may be off on the Mac.</string>
+    <string name="remote_no_answer">%1$s didn’t answer. It may be asleep.</string>
     <string name="settings_kept">%1$s kept its setting.</string>
     <string name="settings_no_answer">%1$s didn’t answer. Try again.</string>
     <string name="settings">Settings</string>

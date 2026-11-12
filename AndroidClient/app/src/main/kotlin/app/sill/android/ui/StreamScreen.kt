@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -377,6 +378,8 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
         }
     }
     val linkLine = linkShown?.let { linkSentence(view.context, it, stream.macName) }
+    // A guest's session says so for its first GUEST_PILL_MS after its window list, under any reconnect's line or the link's.
+    val guestPill = rememberGuestPill(stream)
     val controls = StreamControls(
         panel = panel,
         openPanel = { openPanel(it) },
@@ -421,7 +424,7 @@ fun StreamScreen(stream: StreamUi, client: StreamClient, decoder: HevcDecoder, p
         drawerQuery = drawerQuery,
         setDrawerQuery = { drawerQuery = it },
         drawerDeckTyping = deckTyping,
-        linkLine = linkLine,
+        linkLine = linkLine ?: guestPill?.takeIf { stream.reconnectLine == null },
     )
     val fold = rememberFoldInfo()
     LaunchedEffect(fold) { fold?.let { Log.i(TAG, "fold: $it") } }
@@ -618,6 +621,26 @@ internal fun OpenHook(open: String?, stream: StreamUi, apply: (String) -> Unit) 
  * TEST ONLY (Sill check's sillTurnAfterMs, sillLayoutAfter): [act] once per stream screen, [delayMs]
  * after the session's window list is in, as [OpenHook]; nothing when [delayMs] is null.
  */
+/**
+ * "Guest session" for [GUEST_PILL_MS] once a guest's session has its window list (spec Q10), once per
+ * stream screen; null otherwise.
+ */
+@Composable
+private fun rememberGuestPill(stream: StreamUi): String? {
+    val current by rememberUpdatedState(stream)
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { current.guest && current.reconnectLine == null }.first { it }
+        shown = true
+        delay(GUEST_PILL_MS)
+        shown = false
+    }
+    return if (shown && stream.guest) stringResource(R.string.guest_session) else null
+}
+
+/** How long a guest's session says "Guest session" over the picture. */
+private const val GUEST_PILL_MS = 4_000L
+
 @Composable
 private fun AfterWindowList(delayMs: Long?, stream: StreamUi, act: () -> Unit) {
     val current by rememberUpdatedState(stream)

@@ -1,30 +1,48 @@
 package app.sill.protocol.policy
 
 /**
- * The automatic reconnect at home (iOSClient's DiscoveryPolicy.redialRow and reconnectLine, spec
- * §12): a dial at once, then 5, 10 and 20 s after the last one started, then every 30 s, 12 dials
- * at most, only while the app is in front.
+ * The automatic reconnect (iOSClient's DiscoveryPolicy.redialRow, reconnectLine and remoteDialDue,
+ * spec §12): at home a dial at once, then 5, 10 and 20 s after the last one started, then every 30 s,
+ * 12 dials at most; from afar ([remoteDialAt]) within 120 s of the loss, again 2, 4, 8, then every 10 s
+ * after a failure. Only while the app is in front.
  */
 object ReconnectPolicy {
     const val MAX_DIALS = 12
 
-    /** A reconnect waits this long after the Mac's row left the network before it dials from afar. */
+    /** A reconnect waits this long after the Mac's row left the network before it dials from afar (Swift's networkGrace). */
     const val REMOTE_AFTER_LAN_MS = 10_000L
 
+    /** And this long after the loss (Swift's remoteWait). */
+    const val REMOTE_AFTER_LOSS_MS = 3_000L
+
+    /** No automatic remote dial this long after the loss (Swift's redialWindow). */
+    const val REMOTE_WINDOW_MS = 120_000L
+
     /**
-     * When the reconnect may dial [macID] from afar (Android spec §12): never while this network lists
-     * it (it reconnects at home at once); [REMOTE_AFTER_LAN_MS] after its row went; at once when no row
-     * of it went since the browser started (a session that was away all along).
+     * When the reconnect may dial [macID] from afar (iOSClient/DiscoveryPolicy.swift's `remoteDialDue`): never
+     * while this network lists it (it reconnects at home), never once [REMOTE_WINDOW_MS] have passed since
+     * the loss at [lostAtMs] (null: no dial, and none later). Otherwise [REMOTE_AFTER_LOSS_MS] after the loss,
+     * and not within [REMOTE_AFTER_LAN_MS] of the moment its row went (LanSightings: a Mac the network
+     * listed moments ago is taken to be blinking, not gone) unless this device's path changed since the
+     * loss ([pathChanged]: it left home, or Wi-Fi became cellular). The time returned is never before
+     * [nowMs]: a dial due already is due now.
      *
-     * Callers filter out guests and revoked Macs first (neither is ever dialed from afar). Task 13 adds
-     * Swift's loss wait, `max(lostAt + 3 s, leftAt + 10 s)`, the exception for a path change and the 120 s
-     * redial window (iOSClient/DiscoveryPolicy.swift `remoteDialDue`).
+     * Callers filter out guests and revoked Macs first (neither is ever dialed from afar).
      */
-    fun remoteDialAt(sightings: LanSightings, macID: String, nowMs: Long): Long? {
+    fun remoteDialAt(sightings: LanSightings, macID: String, lostAtMs: Long, pathChanged: Boolean, nowMs: Long): Long? {
         if (sightings.isListed(macID)) return null
-        val gone = sightings.goneAt(macID) ?: return nowMs
-        return maxOf(nowMs, gone + REMOTE_AFTER_LAN_MS)
+        val windowEnd = lostAtMs + REMOTE_WINDOW_MS
+        if (nowMs >= windowEnd) return null
+        var due = lostAtMs + REMOTE_AFTER_LOSS_MS
+        if (!pathChanged) sightings.goneAt(macID)?.let { due = maxOf(due, it + REMOTE_AFTER_LAN_MS) }
+        if (due >= windowEnd) return null
+        return maxOf(nowMs, due)
     }
+
+    /** The wait before the next automatic remote dial after [failures] failed ones (Swift's remoteRetry: 2, 4, 8, then every 10 s). */
+    fun remoteRetryMs(failures: Int): Long = REMOTE_RETRY_MS[failures.coerceIn(1, REMOTE_RETRY_MS.size) - 1]
+
+    private val REMOTE_RETRY_MS = longArrayOf(2_000L, 4_000L, 8_000L, 10_000L)
 
     enum class Line { RECONNECTING, QUIET, STOPPED }
 
@@ -85,8 +103,8 @@ class RefusalSuspicion {
  * stays gone, forgotten once it is listed again. A restarted browser's first (empty) list makes every Mac
  * listed before "gone" then, so a remote dial waits for the network to show it again first. Main thread.
  *
- * NSD reports nothing while the browser is stopped (Android stops it while streaming), so Task 13 calls
- * [browserStopped] whenever the browser stops or is made again.
+ * NSD reports nothing while the browser is stopped (Android stops it while streaming), so StreamClient
+ * calls [browserStopped] whenever the browser stops or is made again.
  */
 class LanSightings {
     private var listed: Set<String> = emptySet()

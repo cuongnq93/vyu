@@ -10,6 +10,7 @@ import android.content.Intent
  *   --es sillServiceType _x._tcp     browse this service type instead of _sill._tcp (a test host's)
  *   --ez sillDialLoopback true       dial each row at 127.0.0.1 and its port (adb reverse to the Mac)
  *   --es sillTapRow PREFIX           tap the first row whose name starts with PREFIX, once
+ *   --ez sillTapRemote true          tap the first Remote row (a saved Mac this network does not list) once it shows
  *   --ez sillHoldCommands true       log a window picked, a window's light and an app launched instead of sending them
  *   --es sillOpen settings           1.5 s after the session's window list, open what it names on the stream screen
  *   --es sillLayout NAME             draw this stream arrangement whatever the size: laptop (a stand-in hinge 24 dp
@@ -31,6 +32,7 @@ data class TestHooks(
     val serviceType: String? = null,
     val dialLoopback: Boolean = false,
     val tapRow: String? = null,
+    val tapRemote: Boolean = false,
     /** The test host acts on this Mac's real windows and apps; these are logged instead (Global Constraints). */
     val holdCommands: Boolean = false,
     val open: String? = null,
@@ -56,6 +58,7 @@ data class TestHooks(
                 serviceType = intent.getStringExtra("sillServiceType"),
                 dialLoopback = intent.getBooleanExtra("sillDialLoopback", false),
                 tapRow = intent.getStringExtra("sillTapRow"),
+                tapRemote = intent.getBooleanExtra("sillTapRemote", false),
                 holdCommands = intent.getBooleanExtra("sillHoldCommands", false),
                 open = intent.getStringExtra("sillOpen"),
                 layout = intent.getStringExtra("sillLayout"),

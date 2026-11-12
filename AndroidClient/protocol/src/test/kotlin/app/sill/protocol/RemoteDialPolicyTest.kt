@@ -211,4 +211,22 @@ class RemoteDialPolicyTest {
         assertTrue(R.takesKey(key(3), null))
         assertFalse(R.takesKey(null, null))
     }
+
+    @Test fun anIPv6HostWrittenTwoWaysIsOneCandidate() {
+        val c = R.order(listOf(a("fe80::1", "lan", ""), a("FE80:0000::0001", "lan", ""), a("fe80:0:0:0:0:0:0:1", "lan", ""), a("fe80::1%wlan0", "lan", "")), 7455, null, emptyList())
+        assertEquals(listOf("fe80::1", "fe80::1%wlan0"), c.map { it.host })
+        // Another port is another candidate.
+        assertEquals(2, R.order(listOf(a("2001:db8::1", "internet", ""), a("2001:DB8:0::1", "internet", "", port = 7460)), 7455, null, emptyList()).size)
+        // An embedded IPv4 tail reads as its two groups.
+        assertEquals(1, R.order(listOf(a("::ffff:10.0.0.1", "lan", ""), a("::ffff:a00:1", "lan", "")), 7455, null, emptyList()).size)
+    }
+
+    @Test fun canonicalHosts() {
+        assertEquals("fe80:0:0:0:0:0:0:1", app.sill.protocol.saved.canonicalHost("FE80::0001"))
+        assertEquals("fe80:0:0:0:0:0:0:1%wlan0", app.sill.protocol.saved.canonicalHost("fe80::1%wlan0"))
+        assertEquals("0:0:0:0:0:0:0:1", app.sill.protocol.saved.canonicalHost("::1"))
+        assertEquals("mac.local", app.sill.protocol.saved.canonicalHost("Mac.Local"))
+        // What does not read as IPv6 is only lower-cased.
+        for (odd in listOf("fe80:::1", "1::2::3", "12345::1", "g::1", "1:2:3:4:5:6:7:8:9")) assertEquals(odd, app.sill.protocol.saved.canonicalHost(odd))
+    }
 }
