@@ -756,7 +756,8 @@ enum DebugHooks {
                 PasswordStatus.Guest(id: "AbCdEf", name: "Lan’s iPhone (iPhone16,1)", joinedAt: previewNow.addingTimeInterval(-7 * 60), inSession: true)])
         }))
         list.append(Sample(name: "paused", snapshot: home {
-            $0.password = PasswordStatus(pausedUntil: previewNow.addingTimeInterval(240), pausedAfter: 5, pausedFrom: "192.0.2.4")
+            $0.password = PasswordStatus(pausedUntil: previewNow.addingTimeInterval(240), pausedAfter: 5, pausedFrom: "192.0.2.4",
+                                         pausedTitle: "Password Pairing Paused for Remote Access")
         }))
         list.append(Sample(name: "older-device", snapshot: home { $0.olderDeviceAt = previewNow.addingTimeInterval(-90) }))
         var closed = HostStatusSnapshot()

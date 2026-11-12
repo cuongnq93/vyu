@@ -104,7 +104,7 @@ enum StatusText {
         // Too many wrong passwords: only a pause still running counts (pausedAfter and pausedFrom
         // outlive it until a password is right).
         if let password = s.remote?.password, let until = password.pausedUntil, until > now {
-            attention.append(.init(title: "Password Pairing Paused",
+            attention.append(.init(title: password.pausedTitle,
                                    subtitle: "\(password.pausedAfter) wrong passwords from \(password.pausedFrom ?? "a device"); again at \(until.formatted(date: .omitted, time: .shortened))",
                                    action: .none))   // dimmed (spec §5.7): news, nothing to click
         }

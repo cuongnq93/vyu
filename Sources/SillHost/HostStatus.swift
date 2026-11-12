@@ -299,16 +299,20 @@ package struct PasswordStatus: Equatable {
     /// Folded (PasswordPairing.display shows it); nil while off.
     package var oneTime: String?
     package var guests: [Guest]
-    /// Password pairing paused after wrong passwords: until when (nil once it has ended), after how
-    /// many, the last one's source.
+    /// Password pairing paused after wrong passwords, at one door or both (PasswordGates): until when the first
+    /// pause still running ends (nil once none runs), after how many, the last one's source, and the menu's
+    /// title, which names the door when only one is paused (PasswordGates.menuTitle).
     package var pausedUntil: Date?
     package var pausedAfter: Int
     package var pausedFrom: String?
+    package var pausedTitle: String
 
     package init(unattended: Unattended = .notSet, oneTimeOn: Bool = false, oneTime: String? = nil, guests: [Guest] = [],
-                 pausedUntil: Date? = nil, pausedAfter: Int = 0, pausedFrom: String? = nil) {
+                 pausedUntil: Date? = nil, pausedAfter: Int = 0, pausedFrom: String? = nil,
+                 pausedTitle: String = "Password Pairing Paused") {
         self.unattended = unattended; self.oneTimeOn = oneTimeOn; self.oneTime = oneTime; self.guests = guests
         self.pausedUntil = pausedUntil; self.pausedAfter = pausedAfter; self.pausedFrom = pausedFrom
+        self.pausedTitle = pausedTitle
     }
 }
 

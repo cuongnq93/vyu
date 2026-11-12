@@ -1,6 +1,7 @@
 import Foundation
 
-/// Wrong passwords, spaced out and paused (spec §5.4), so nobody guesses either password over the network.
+/// Wrong passwords, spaced out and paused (spec §5.4), so nobody guesses either password over the network;
+/// one for each door (PasswordGates).
 /// One streak for each password. After a wrong one the next try is taken 1, 2, 4, then 8 s later, from
 /// any source; a try sooner is `busy` and counts for nothing. The unattended password's fifth wrong one in a
 /// streak pauses password pairing for 60 s, the next pause 300 s, then 900 s, then 3,600 s each; while
@@ -95,5 +96,69 @@ struct PasswordGate: Sendable {
         pauseLevel = 0
         streaks = [:]
         lastWrongAt = nil
+    }
+}
+
+/// One PasswordGate for each door (the security review of 2026-11-08, H2): wrong passwords at the remote
+/// door space and pause only the remote door, so someone on the internet cannot lock the person out at
+/// home, and the other way round. Each door has its own spacing, streaks, pauses and 24 hours. The one-time
+/// password is still one password for both doors: five wrong tries at either door draw a new one, counted
+/// per door, and a new one starts both doors' one-time streaks afresh (`reset(.oneTime)`), as does a new
+/// unattended password for its streaks. A right password ends its streak at its own door alone: the person
+/// at home never hands someone guessing remotely a fresh streak. Pure, as PasswordGate.
+struct PasswordGates: Sendable {
+    enum Door: Hashable, Sendable, CaseIterable {
+        case home, remote
+        /// "at the home door", "at the remote door": the log's words.
+        var words: String { self == .home ? "at the home door" : "at the remote door" }
+    }
+
+    private(set) var gates: [Door: PasswordGate]
+
+    init(pauseLengths: [Double] = PasswordGate.pauses) {
+        gates = [.home: PasswordGate(pauseLengths: pauseLengths), .remote: PasswordGate(pauseLengths: pauseLengths)]
+    }
+
+    mutating func admit(_ kind: PasswordGate.Kind, at door: Door, now: Double) -> PasswordGate.Verdict {
+        gates[door, default: PasswordGate()].admit(kind, now: now)
+    }
+
+    mutating func wrong(_ kind: PasswordGate.Kind, at door: Door, now: Double) -> PasswordGate.AfterWrong {
+        gates[door, default: PasswordGate()].wrong(kind, now: now)
+    }
+
+    /// A right password at `door`: its streak ends there.
+    mutating func right(_ kind: PasswordGate.Kind, at door: Door) {
+        gates[door, default: PasswordGate()].reset(kind)
+    }
+
+    /// A new secret (a one-time password drawn again, an unattended password set): its streaks end at both doors.
+    mutating func reset(_ kind: PasswordGate.Kind) {
+        for door in Door.allCases { gates[door, default: PasswordGate()].reset(kind) }
+    }
+
+    func pauseLeft(at door: Door, now: Double) -> Double? {
+        gates[door]?.pauseLeft(now: now)
+    }
+
+    /// The doors paused now.
+    func pausedDoors(now: Double) -> Set<Door> {
+        Set(Door.allCases.filter { pauseLeft(at: $0, now: now) != nil })
+    }
+
+    /// The log's line for a pause: "Password: 5 wrong passwords at the remote door; password pairing paused
+    /// there for 1 minute." `duration` is the pause in words.
+    static func pausedLine(_ door: Door, duration: String) -> String {
+        "Password: \(PasswordGate.maxWrong) wrong passwords \(door.words); password pairing paused there for \(duration)."
+    }
+
+    /// The menu's line while a pause runs: the door it names when only one is paused.
+    static func menuTitle(paused: Set<Door>) -> String? {
+        switch paused {
+        case []: return nil
+        case [.home]: return "Password Pairing Paused on This Network"
+        case [.remote]: return "Password Pairing Paused for Remote Access"
+        default: return "Password Pairing Paused"
+        }
     }
 }

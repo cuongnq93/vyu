@@ -8522,7 +8522,8 @@ else): `SILL_TEST_ONE_TIME=K7M2X9PQ` fixes the one-time password (it never chang
 makes every pause that long, `SILL_TEST_GUEST_GRACE=<s>` a guest's grace, `SILL_TEST_DISCONNECT_GUEST_AFTER=<s>`
 disconnects each guest s seconds after it joins (goodbye `guestEnded`). Its lines: "Password: ‹device›
 paired with the unattended password from ‹source›.", "Password: a wrong password from ‹source›; ‹n› tries
-left before a pause.", "Password: 5 wrong passwords; password pairing paused for ‹duration›.", "Guest:
+left before a pause at the home door.", "Password: 5 wrong passwords at the home door; password pairing paused
+there for ‹duration›." (each door its own gate since wave 2 of the security fixes), "Guest:
 ‹device› joined with the one-time password from ‹source›; it changed.", "Guest: ‹device› disconnected
 from this Mac.", "Settings from ‹device› refused: a guest"; never a password or K. A test client:
 `sillclient.py --identity=DIR --pair-password=P` (or `--pair-one-time=P`), then its session, where Python's

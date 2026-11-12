@@ -115,5 +115,86 @@ for _ in 0..<5_000 {
 }
 check("5,000 random sessions follow the rules as written", modelOK)
 
+// MARK: One gate per door (the security review of 2026-11-08, H2)
+// Five wrong passwords at the remote door paused password pairing at home too, the right password included:
+// someone on the internet could lock the person out on their own network. Each door has its own gate now.
+typealias Gs = PasswordGates
+func streakAt(_ g: inout Gs, _ door: Gs.Door, from t: Double) -> (G.AfterWrong, Double) {
+    var now = t, last = G.AfterWrong.triesLeft(5)
+    for _ in 0..<5 {
+        while g.admit(.password, at: door, now: now) != .judge { now += 0.5 }
+        last = g.wrong(.password, at: door, now: now)
+    }
+    return (last, now)
+}
+var doors = Gs()
+let (remoteFifth, rt) = streakAt(&doors, .remote, from: 0)
+check("five wrong at the remote door: paused there", remoteFifth == .pausedFor(60) && doors.admit(.password, at: .remote, now: rt + 1) == .paused(retryAfter: 59))
+check("…and not at home: the right password is judged there (the bug before it: paused for everyone)",
+      doors.admit(.password, at: .home, now: rt + 1) == .judge && doors.pauseLeft(at: .home, now: rt + 1) == nil)
+check("the doors paused: the remote door alone", doors.pausedDoors(now: rt + 1) == [.remote] && doors.pausedDoors(now: rt + 61).isEmpty)
+var spaced = Gs()
+_ = spaced.wrong(.password, at: .remote, now: 0)
+check("a wrong one at one door spaces only that door", spaced.admit(.password, at: .remote, now: 0.5) != .judge
+      && spaced.admit(.password, at: .home, now: 0.5) == .judge)
+check("each door counts its own tries", spaced.wrong(.password, at: .home, now: 0.5) == .triesLeft(4)
+      && spaced.wrong(.password, at: .remote, now: 1) == .triesLeft(3))
+var levels = Gs()
+let (_, l1) = streakAt(&levels, .remote, from: 0)
+let (secondRemote, _) = streakAt(&levels, .remote, from: l1 + 60)
+let (firstHome, _) = streakAt(&levels, .home, from: 0)
+check("each door its own pauses: the remote door's second 300, home's first still 60", secondRemote == .pausedFor(300) && firstHome == .pausedFor(60))
+var right = Gs()
+_ = right.wrong(.password, at: .remote, now: 0); _ = right.wrong(.password, at: .home, now: 0)
+right.right(.password, at: .home)
+check("a right password ends its streak at its own door alone (never a fresh streak for the other)",
+      right.wrong(.password, at: .home, now: 0.1) == .triesLeft(4) && right.wrong(.password, at: .remote, now: 1) == .triesLeft(3))
+var newSecret = Gs()
+_ = newSecret.wrong(.password, at: .remote, now: 0); _ = newSecret.wrong(.password, at: .home, now: 0)
+newSecret.reset(.password)
+check("a new unattended password: both doors' streaks afresh", newSecret.wrong(.password, at: .home, now: 0.1) == .triesLeft(4)
+      && newSecret.wrong(.password, at: .remote, now: 0.1) == .triesLeft(4))
+var once = Gs()
+for i in 0..<4 { _ = once.wrong(.oneTime, at: .remote, now: Double(i) * 10) }
+_ = once.wrong(.oneTime, at: .home, now: 0)
+check("the one-time password: five wrong at either door draw a new one, counted per door",
+      once.wrong(.oneTime, at: .remote, now: 50) == .renewOneTime && once.wrong(.oneTime, at: .home, now: 50) == .triesLeft(3))
+once.reset(.oneTime)
+check("a new one-time password: both doors' one-time streaks afresh", once.wrong(.oneTime, at: .home, now: 60) == .triesLeft(4)
+      && once.wrong(.oneTime, at: .remote, now: 60) == .triesLeft(4))
+check("both doors paused: both", { var b = Gs(); _ = streakAt(&b, .home, from: 0); _ = streakAt(&b, .remote, from: 0); return b.pausedDoors(now: 31) == [.home, .remote] }())
+check("test pauses at both doors", { var b = Gs(pauseLengths: [3]); return streakAt(&b, .home, from: 0).0 == .pausedFor(3) && streakAt(&b, .remote, from: 0).0 == .pausedFor(3) }())
+check("the log's line names the door", Gs.pausedLine(.remote, duration: "1 minute")
+      == "Password: 5 wrong passwords at the remote door; password pairing paused there for 1 minute."
+      && Gs.pausedLine(.home, duration: "15 seconds") == "Password: 5 wrong passwords at the home door; password pairing paused there for 15 seconds.")
+check("the menu names the door when only one is paused", Gs.menuTitle(paused: [.home]) == "Password Pairing Paused on This Network"
+      && Gs.menuTitle(paused: [.remote]) == "Password Pairing Paused for Remote Access"
+      && Gs.menuTitle(paused: [.home, .remote]) == "Password Pairing Paused" && Gs.menuTitle(paused: []) == nil)
+// Random sessions at both doors against two independent gates: each door exactly what one gate alone would say.
+var doorsOK = true
+for _ in 0..<2_000 {
+    var both = Gs(), home = G(), remote = G()
+    var now = 0.0
+    for _ in 0..<60 {
+        now += Double(Int.random(in: 0...200, using: &rng)) / 10
+        let door: Gs.Door = Bool.random(using: &rng) ? .home : .remote
+        let kind: G.Kind = Int.random(in: 0...3, using: &rng) == 0 ? .oneTime : .password
+        let got = both.admit(kind, at: door, now: now)
+        let want = door == .home ? home.admit(kind, now: now) : remote.admit(kind, now: now)
+        if got != want { doorsOK = false; break }
+        guard got == .judge else { continue }
+        if Int.random(in: 0...3, using: &rng) == 0 {
+            both.right(kind, at: door)
+            if door == .home { home.reset(kind) } else { remote.reset(kind) }
+        } else {
+            let a = both.wrong(kind, at: door, now: now)
+            let b = door == .home ? home.wrong(kind, now: now) : remote.wrong(kind, now: now)
+            if a != b { doorsOK = false; break }
+        }
+    }
+    if !doorsOK { break }
+}
+check("2,000 random sessions at both doors: each door as its own gate alone", doorsOK)
+
 print("\(passes) passed, \(fails) failed")
 exit(fails == 0 ? 0 : 1)

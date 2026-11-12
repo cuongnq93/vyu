@@ -322,7 +322,8 @@ done
 forget_saved
 run_client pwpause 20 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device3" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/pwpause.log" \
     -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port2" -SillHomeDoor paired -SillHomePassword 'wrong-Password-1' -SillQuitAfter 5
-expect "$out/host2.log" 'Password: 5 wrong passwords; password pairing paused for 15 seconds' "the fifth wrong one pauses"
+expect "$out/host2.log" 'Password: 5 wrong passwords at the home door; password pairing paused there for 15 seconds' "the fifth wrong one pauses the home door"
+absent "$out/host2.log" 'wrong passwords at the remote door' "and only the home door (each door its own gate; host2 has no remote door)"
 expect "$out/pwpause.out" 'pairing: failed: Too many wrong passwords\. Try again in 15 seconds\.' "the viewer says so in the Mac's words"
 run_client pwpaused 20 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device3" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/pwpaused.log" \
     -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port2" -SillHomeDoor paired -SillHomePassword 'Tq7-vx2Lp9zWmK' -SillQuitAfter 4
