@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Text
 import android.view.View
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
@@ -107,12 +108,16 @@ fun TextFieldState.takeChars(): CharArray {
     return out
 }
 
-/** Empties the field after overwriting its text in place: clearText() alone leaves the old chars in the buffer. */
+/** Empties the field after overwriting its text in place (clearText() alone leaves the old chars in the buffer) and drops its undo history. */
+@OptIn(ExperimentalFoundationApi::class)
 fun TextFieldState.wipe() {
     val n = text.length
-    if (n == 0) return
-    edit { replace(0, length, "\u0000".repeat(n)) }
-    clearText()
+    if (n > 0) {
+        edit { replace(0, length, "\u0000".repeat(n)) }
+        clearText()
+    }
+    // The undo history holds copies of every edit.
+    undoState.clearHistory()
 }
 
 /**
