@@ -1,7 +1,6 @@
 package app.sill.android.session
 
 import android.content.Context
-import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.SystemClock
@@ -43,6 +42,9 @@ import app.sill.protocol.policy.AutoDesktop
 import app.sill.protocol.policy.ConnectRows
 import app.sill.protocol.policy.FoundRow
 import app.sill.protocol.policy.GoodbyePolicy
+import app.sill.protocol.policy.ImageLimits
+import app.sill.protocol.policy.KeepNewest
+import app.sill.protocol.policy.OpenDoorKeys
 import app.sill.protocol.policy.RowStatus
 import app.sill.protocol.policy.RowStatuses
 import app.sill.protocol.policy.StatusAction
@@ -138,7 +140,10 @@ class StreamClient(
         val byKey: Boolean = false,
         /** Where else the saved Mac was reached, tried in turn when [address] fails before its key answers (ConnectRows.dialList). */
         val fallbacks: List<Pair<String, Int>> = emptyList(),
-    )
+    ) {
+        /** What the dial is, as far as its pin goes: a saved Mac's, a typed address's key set, or an open door's. */
+        val door: OpenDoorKeys.Door get() = OpenDoorKeys.door(saved = mac != null, byKey = byKey)
+    }
 
     /** One session, from its dial to its end. */
     private class Live(
@@ -204,6 +209,9 @@ class StreamClient(
 
     /** Macs that may no longer know this device: the next connection to one asks first. */
     private val suspected = HashSet<String>()
+
+    /** The key each open door's session saw, which its automatic redials pin (the security review's A1). */
+    private val openKeys = OpenDoorKeys()
 
     private var reconnect: Reconnect? = null
 
@@ -285,6 +293,7 @@ class StreamClient(
                 }
             }
             is RowLabel.NotPaired -> ask(Target(address, label, f.name, l.revoked, l.revoked?.fingerprintBytes, f.name))
+            // A tap takes any key at an open door; the session keeps the key that answers, and its reconnect pins it (OpenDoorKeys).
             RowLabel.Open -> open(Target(address, label, f.name, null, null, f.name))
             RowLabel.NeedsUpdate -> status(res.getString(R.string.status_needs_update, f.name))
         }
@@ -604,6 +613,11 @@ class StreamClient(
             if (target.byKey && d.target.mac != null) Log.i(TAG, "session: ${target.label} answered with the key of ${d.target.name} (${d.target.mac.macID})")
             val s = d.session ?: return@launch ended(l, d.error)
             l.session = s
+            // An open door's session keeps the key it saw: every automatic redial of it is pinned to that key.
+            openKeys.sessionUp(l.target.door, l.target.pin, l.target.rowName, s.macFingerprint)?.let { kept ->
+                l.target = l.target.copy(pin = kept)
+                Log.i(TAG, "session: ${l.target.name} lets any device in; its reconnect pins the key this session saw")
+            }
             s.start()
             l.noAnswer = scope.launch {
                 delay(FIRST_LIST_MS)
@@ -676,13 +690,13 @@ class StreamClient(
                 Kind.PARAMETER_SETS -> ParameterSets.decode(message.payload)?.let(video::parameterSets)
                 Kind.THUMBNAIL -> {
                     val t = ImageBlob.decodeThumbnail(message.payload) ?: return
-                    val image = BitmapFactory.decodeByteArray(t.jpeg, 0, t.jpeg.size)?.asImageBitmap() ?: return
+                    val image = MacImages.decode(t.jpeg, ImageLimits.Kind.THUMBNAIL)?.asImageBitmap() ?: return
                     scope.launch { thumbnail(l, t.windowID, image) }
                 }
                 // Decoded here, as a thumbnail is: a hundred or so come at once when a session starts.
                 Kind.APP_ICON -> {
                     val icon = ImageBlob.decodeIcon(message.payload) ?: return
-                    val image = BitmapFactory.decodeByteArray(icon.png, 0, icon.png.size)?.asImageBitmap() ?: return
+                    val image = MacImages.decode(icon.png, ImageLimits.Kind.ICON)?.asImageBitmap() ?: return
                     scope.launch { appIcon(l, icon.bundleID, image) }
                 }
                 Kind.CURSOR_SHAPE -> {
@@ -761,12 +775,17 @@ class StreamClient(
 
     private fun thumbnail(l: Live, windowID: Long, image: ImageBitmap) {
         if (live !== l) return
-        _state.update { s -> s.stream?.let { st -> s.copy(stream = st.copy(thumbnails = st.thumbnails + (windowID to image))) } ?: s }
+        // The latest list's windows' thumbnails, and at most ImageLimits.MAX_UNLISTED_THUMBNAILS others.
+        val listed = l.windowList?.windows?.mapTo(HashSet()) { it.id }.orEmpty()
+        _state.update { s ->
+            s.stream?.let { st -> s.copy(stream = st.copy(thumbnails = ImageLimits.thumbnails(st.thumbnails, windowID, image, listed))) } ?: s
+        }
     }
 
     private fun appIcon(l: Live, bundleID: String, image: ImageBitmap) {
         if (live !== l) return
-        _state.update { s -> s.stream?.let { st -> s.copy(stream = st.copy(icons = st.icons + (bundleID to image))) } ?: s }
+        // At most ImageLimits.MAX_ICONS: the one that came longest ago goes first.
+        _state.update { s -> s.stream?.let { st -> s.copy(stream = st.copy(icons = KeepNewest.plus(st.icons, bundleID, image, ImageLimits.MAX_ICONS))) } ?: s }
     }
 
     /**
@@ -848,15 +867,22 @@ class StreamClient(
         val why = error?.let { "${it::class.simpleName}: ${it.message}" } ?: l.goodbye?.let { "goodbye ${it.reason}" } ?: "closed by the Mac"
         Log.i(TAG, "session: ended ($why)")
         val r = reconnect
-        // A typed address answered with a key no trusted saved Mac has: it asks, as an unknown Mac's address always has (spec §6).
-        if (error is PinMismatchException && t.byKey) {
-            stopReconnect()
-            Log.i(TAG, "session: no saved Mac's key answered at ${t.label}; asking")
-            return ask(t.copy(byKey = false))
-        }
         if (error is PinMismatchException) {
             stopReconnect()
-            return toConnect(res.getString(R.string.status_not_that_mac, t.name))
+            return when (OpenDoorKeys.pinRefused(t.door)) {
+                // A typed address answered with a key no trusted saved Mac has: it asks, as an unknown Mac's address always has (spec §6).
+                OpenDoorKeys.PinRefused.ASK -> {
+                    Log.i(TAG, "session: no saved Mac's key answered at ${t.label}; asking")
+                    ask(t.copy(byKey = false))
+                }
+                // An open door's redial, pinned to the key its last session saw, met another key: whatever took the
+                // Mac's name or address gets nothing, and a tap on the row connects with any key, as a tap always has.
+                OpenDoorKeys.PinRefused.OTHER_KEY -> {
+                    Log.i(TAG, "reconnect: another key answered as ${t.name}; not reconnected")
+                    toConnect(res.getString(R.string.status_other_key, _state.value.stream?.macName ?: t.name))
+                }
+                OpenDoorKeys.PinRefused.NOT_THAT_MAC -> toConnect(res.getString(R.string.status_not_that_mac, t.name))
+            }
         }
         val dropped = !connected && l.goodbye == null && t.mac != null &&
             (error is ClosedAfterHandshakeException || (l.session != null && error !is NoAnswerException))
@@ -943,10 +969,13 @@ class StreamClient(
 
     private fun reconnectDial(r: Reconnect) {
         if (reconnect !== r || live != null || !foreground) return
-        val target = currentTarget(r.target)
+        val row = currentTarget(r.target)
+        // Never with any key once a session under the row's name saw one (OpenDoorKeys): another key ends the reconnect.
+        val target = row.copy(pin = openKeys.redial(row.door, row.pin, row.rowName))
         r.dials++
         r.lastDialAt = SystemClock.elapsedRealtime()
-        Log.i(TAG, "reconnect: dial ${r.dials} to ${target.name} at ${target.label}")
+        val pinned = if (target.door == OpenDoorKeys.Door.OPEN && target.pin != null) ", pinned to the key its last session saw" else ""
+        Log.i(TAG, "reconnect: dial ${r.dials} to ${target.name} at ${target.label}$pinned")
         open(target, reconnecting = true)
     }
 

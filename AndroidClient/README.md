@@ -32,7 +32,9 @@ the hardware encoder, its input logged and never posted.
 The app finds Macs running Sill on this network (NSD, and a unicast mDNS query for networks that
 keep multicast from the phone), lists the Macs it paired with that the network does not show
 ("Saved"), or connects to an address (`host:port`; 7455 when the port is left out). An unpaired Mac
-shows its 12-digit code when asked; type it on the pairing card.
+shows its 12-digit code when asked; type it on the pairing card. The unicast query reads replies only
+from this network's own subnets or a link-local address, at most 16 Macs a reply and 32 at a time
+(`UnicastReplies`).
 
 The stream screen takes one of four arrangements, from the window's size and the fold (`StreamLayout`;
 the design is in `design/android/`):
@@ -69,7 +71,9 @@ close, minimize and full-screen buttons; Aa slides between five text sizes, appl
 go; Settings has Quality, Resolution, Frame Rate and Disconnect. The Mac's pointer shows over the
 picture while the Mac moves it. Keyboard brings up the soft keyboard, and a Bluetooth keyboard types
 too (Ctrl is ⌃, Alt ⌥, the Meta key ⌘). Back closes a panel, else disconnects. Leaving the app
-closes the session; coming back reconnects. Lost at home, it reconnects by itself.
+closes the session; coming back reconnects. Lost at home, it reconnects by itself, and only to the key it
+connected to: a Mac that lets any device in (Open) included, whose reconnect ends when another key answers
+(a tap on its row connects again).
 
 ## Checking on a device
 
@@ -152,3 +156,11 @@ no Fold8 Ultra size, and `DeckGeometryTest` and `BookLayoutTest` check the Ultra
 
 The app logs with the tag `Sill` (`adb logcat -s Sill:I`); a line never holds a pairing code, a proof
 or a key.
+
+An image from the Mac is decoded only when its header's size is within a cap (`ImageLimits`: a
+thumbnail 512 px a side, an icon or the cursor 256 px); a larger one, or one with no size, is dropped,
+not scaled down. A session keeps the thumbnails of the windows in its latest window list and at most 64
+more, and at most 512 app icons, the oldest going first.
+
+The keyboard is asked to learn nothing from what is typed in Sill (`IME_FLAG_NO_PERSONALIZED_LEARNING`,
+`ImeFlags`): what goes to the Mac, the address field and the pairing code.

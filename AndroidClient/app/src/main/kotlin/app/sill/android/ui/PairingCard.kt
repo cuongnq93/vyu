@@ -71,6 +71,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.sill.android.R
+import app.sill.android.input.NoPersonalizedLearning
 import app.sill.android.session.DevicePrefs
 import app.sill.android.session.PairingUi
 import app.sill.android.session.StreamClient
@@ -258,19 +259,22 @@ private fun CodeField(code: String, onCode: (String) -> Unit, onDone: () -> Unit
                 LaunchedEffect(enabled) { if (enabled && !preview) runCatching { requester.requestFocus() } }
                 // The resting digits are a picture: TalkBack reads the field, which has the typed digits.
                 Text(line, style = style, maxLines = 1, softWrap = false, modifier = Modifier.clearAndSetSemantics {})
-                BasicTextField(
-                    value = code,
-                    onValueChange = { v -> onCode(PairingEntry.sanitize(v)) },
-                    enabled = enabled,
-                    singleLine = true,
-                    textStyle = style.copy(color = Color.Transparent),
-                    cursorBrush = SolidColor(colors.primary),
-                    visualTransformation = CodeGrouping,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { onDone() }),
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }
-                        .focusRequester(requester).onFocusChanged { focused = it.isFocused },
-                )
+                // The keyboard learns nothing from a pairing code.
+                NoPersonalizedLearning {
+                    BasicTextField(
+                        value = code,
+                        onValueChange = { v -> onCode(PairingEntry.sanitize(v)) },
+                        enabled = enabled,
+                        singleLine = true,
+                        textStyle = style.copy(color = Color.Transparent),
+                        cursorBrush = SolidColor(colors.primary),
+                        visualTransformation = CodeGrouping,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { onDone() }),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }
+                            .focusRequester(requester).onFocusChanged { focused = it.isFocused },
+                    )
+                }
             }
         }
     }

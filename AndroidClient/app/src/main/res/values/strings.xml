@@ -20,6 +20,7 @@
     <string name="status_unreachable">Couldn’t reach %1$s.</string>
     <string name="status_no_answer">%1$s didn’t answer.</string>
     <string name="status_not_that_mac">This isn’t the %1$s this device paired with.</string>
+    <string name="status_other_key">%1$s answered with another key, so this device didn’t reconnect. Tap it to connect.</string>
     <string name="status_may_not_know">%1$s may no longer know this device. Connect again to pair it.</string>
     <string name="status_disconnected">Disconnected from %1$s.</string>
 
