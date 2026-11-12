@@ -31,6 +31,15 @@ struct GuestPass: Sendable {
         guard let bytes = draw(), bytes.count == 32, bytes != macKey else { return nil }
         return bytes
     }
+
+    /// A right password's ok (kind 20): its recognition key and its `access`, both from the one fact of whether
+    /// it is a guest's (the security review's follow-up), so a guest's answer never carries the Mac's own key
+    /// and a paired device's never says guest. `guestAccess` is PairResult.guest. Nil when a guest's key could
+    /// not be drawn: no answer, and the guest is not let in.
+    static func okFields(guest: Bool, guestAccess: String, macKey: Data, draw: () -> Data?) -> (recognitionKey: Data, access: String?)? {
+        guard let key = recognitionKey(guest: guest, macKey: macKey, draw: draw) else { return nil }
+        return (key, guest ? guestAccess : nil)
+    }
     /// `grace`, or SILL_TEST_GUEST_GRACE on a test host.
     let graceLength: Double
     private(set) var guests: [Data: Guest] = [:]

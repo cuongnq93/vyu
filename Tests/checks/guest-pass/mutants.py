@@ -29,5 +29,12 @@ M = [
      'guard let bytes = draw(), bytes.count == 32 else { return nil }'),
     ("a failed draw gives the Mac's key", GUEST, 'guard let bytes = draw(), bytes.count == 32, bytes != macKey else { return nil }',
      'guard let bytes = draw(), bytes.count == 32, bytes != macKey else { return macKey }'),
+    # The ok's key and access from one fact (the review's follow-up).
+    ("a guest's ok carries the Mac's key", GUEST, 'guard let key = recognitionKey(guest: guest, macKey: macKey, draw: draw) else { return nil }',
+     'let key = guest ? macKey : (recognitionKey(guest: guest, macKey: macKey, draw: draw) ?? macKey)'),
+    ("a failed draw falls back to the Mac's key", GUEST, 'guard let key = recognitionKey(guest: guest, macKey: macKey, draw: draw) else { return nil }',
+     'let key = recognitionKey(guest: guest, macKey: macKey, draw: draw) ?? macKey'),
+    ("a guest's ok without access", GUEST, 'return (key, guest ? guestAccess : nil)', 'return (key, nil)'),
+    ("a paired device's ok says guest", GUEST, 'return (key, guest ? guestAccess : nil)', 'return (key, guestAccess)'),
 ]
 sys.exit(0 if module.mutate("guest-pass", M, sys.argv[1]) else 1)

@@ -56,5 +56,15 @@ check("a draw that failed, gave another length, or the Mac's own key: no key, so
       && GuestPass.recognitionKey(guest: true, macKey: macKey, draw: { Data(count: 16) }) == nil
       && GuestPass.recognitionKey(guest: true, macKey: macKey, draw: { macKey }) == nil)
 
+// The review's follow-up: the ok's key and `access` come from the one fact, so neither can fall back to the other's.
+let paidOk = GuestPass.okFields(guest: false, guestAccess: "guest", macKey: macKey, draw: drawn)
+check("a paired device's ok: the Mac's key and no access", paidOk?.recognitionKey == macKey && paidOk?.access == nil)
+let guestOk = GuestPass.okFields(guest: true, guestAccess: "guest", macKey: macKey, draw: drawn)
+check("a guest's ok: its own 32 bytes and access guest, never the Mac's key",
+      guestOk?.access == "guest" && guestOk?.recognitionKey.count == 32 && guestOk?.recognitionKey != macKey)
+check("a guest's ok whose draw failed: none at all (never the Mac's key)",
+      GuestPass.okFields(guest: true, guestAccess: "guest", macKey: macKey, draw: { nil }) == nil
+      && GuestPass.okFields(guest: true, guestAccess: "guest", macKey: macKey, draw: { macKey }) == nil)
+
 print("\(passes) passed, \(fails) failed")
 exit(fails == 0 ? 0 : 1)

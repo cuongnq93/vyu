@@ -246,7 +246,10 @@ package final class PasswordAccess {
             // device's from here on).
             forget(deviceFingerprint)
             print("Password: \(device) paired with the unattended password from \(source).")
-            return .paired(okResult(key: key, deviceFingerprint: deviceFingerprint, identity: identity, macName: macName, access: nil))
+            guard let ok = okResult(key: key, deviceFingerprint: deviceFingerprint, identity: identity, macName: macName, guest: false) else {
+                return .answer(PairResult(ok: false, reason: PairResult.closed))
+            }
+            return .paired(ok)
         case PairRequest.oneTime:
             guard oneTimeOn, let current = oneTime else {
                 return .answer(PairResult(ok: false, reason: PairResult.off, message: "\(macName)’s one-time password is off."))
@@ -275,10 +278,11 @@ package final class PasswordAccess {
                 // one-time password was used, so it changes all the same.
                 print("Guest: \(device) typed the one-time password from \(source); it is paired already, and the password changed.")
                 renewOneTime(identity: identity, why: nil)
-                return .answer(okResult(key: key, deviceFingerprint: deviceFingerprint, identity: identity, macName: macName, access: nil))
+                return .answer(okResult(key: key, deviceFingerprint: deviceFingerprint, identity: identity, macName: macName, guest: false)
+                               ?? PairResult(ok: false, reason: PairResult.closed))
             }
-            // Its own random recognition key, never the Mac's (GuestPass.recognitionKey), drawn before it is let in.
-            guard let recognition = GuestPass.recognitionKey(guest: true, macKey: identity.recognitionKey, draw: Self.randomKey) else {
+            // Its own random recognition key, never the Mac's (GuestPass.okFields), drawn before it is let in.
+            guard let ok = okResult(key: key, deviceFingerprint: deviceFingerprint, identity: identity, macName: macName, guest: true) else {
                 print("Guest: \(device) wasn’t let in: the random source failed.")
                 return .answer(PairResult(ok: false, reason: PairResult.closed))
             }
@@ -286,8 +290,7 @@ package final class PasswordAccess {
             print("Guest: \(device) joined with the one-time password from \(source); it changed.")
             renewOneTime(identity: identity, why: nil)
             scheduleExpiry()
-            return .guest(okResult(key: key, deviceFingerprint: deviceFingerprint, identity: identity, macName: macName,
-                                   access: PairResult.guest, recognition: recognition))
+            return .guest(ok)
         default:
             return .answer(PairResult(ok: false, reason: PairResult.closed))
         }
@@ -316,14 +319,17 @@ package final class PasswordAccess {
         }
     }
 
-    /// Kind 20 ok: proof_M, the Mac's ID and name, and a recognition key: the Mac's own unless `recognition` gives a
-    /// guest's (GuestPass.recognitionKey).
-    private func okResult(key: SymmetricKey, deviceFingerprint: Data, identity: HostIdentity, macName: String, access: String?,
-                          recognition: Data? = nil) -> PairResult {
+    /// Kind 20 ok: proof_M, the Mac's ID and name, and the recognition key and `access` GuestPass.okFields gives
+    /// for `guest`: a paired device the Mac's own key, a guest 32 random bytes and "guest", never the Mac's key.
+    /// Nil when a guest's key could not be drawn.
+    private func okResult(key: SymmetricKey, deviceFingerprint: Data, identity: HostIdentity, macName: String,
+                          guest: Bool) -> PairResult? {
+        guard let fields = GuestPass.okFields(guest: guest, guestAccess: PairResult.guest, macKey: identity.recognitionKey,
+                                              draw: Self.randomKey) else { return nil }
         let proofM = PairingProof.macProof(key: key, macFingerprint: identity.fingerprint, deviceFingerprint: deviceFingerprint,
                                            generation: PasswordPairing.generation)
         return PairResult(ok: true, proof: Base64URL.encode(proofM), macID: identity.macID, name: macName,
-                          recognitionKey: Base64URL.encode(recognition ?? identity.recognitionKey), access: access)
+                          recognitionKey: Base64URL.encode(fields.recognitionKey), access: fields.access)
     }
 
     /// 32 random bytes, or nil when the system's random source failed.
