@@ -107,6 +107,65 @@ class GuestTest {
         }
     }
 
+    // The guest's fate (GuestPolicy.fate): when its timer fires, when the app comes back to the front, before a reconnect's dial.
+    private fun fate(
+        held: GuestPolicy.Held = GuestPolicy.Held.SAME, sessionUp: Boolean = false, underWay: Boolean = false,
+        foreground: Boolean = true, lostAtMs: Long = 1_000, nowMs: Long = 61_000,
+    ) = GuestPolicy.fate(held, sessionUp, underWay, foreground, lostAtMs, nowMs)
+
+    @Test fun aTimerFiringWhileASessionIsUpKeepsTheGuest() {
+        assertEquals(GuestPolicy.Fate.KEEP, fate(sessionUp = true))
+        assertEquals(GuestPolicy.Fate.KEEP, fate(sessionUp = true, underWay = true, foreground = false, nowMs = 900_000))
+    }
+
+    @Test fun aGuestPairedAgainBeforeTheOldTimerFiresIsLeftToItsOwn() {
+        for (underWay in listOf(false, true)) for (fg in listOf(false, true)) {
+            assertEquals(GuestPolicy.Fate.KEEP, fate(held = GuestPolicy.Held.OTHER, underWay = underWay, foreground = fg))
+        }
+    }
+
+    @Test fun backFromTheBackgroundAfterSixtySecondsEndsTheGuest() {
+        assertEquals(GuestPolicy.Fate.END, fate(underWay = true, lostAtMs = 1_000, nowMs = 61_000))
+        assertEquals(GuestPolicy.Fate.END, fate(underWay = true, lostAtMs = 1_000, nowMs = 3_600_000))
+        // Forgotten while in the background: whatever waited for it ends too.
+        assertEquals(GuestPolicy.Fate.END, fate(held = GuestPolicy.Held.NONE, underWay = true, nowMs = 2_000))
+    }
+
+    @Test fun backFromTheBackgroundWithinSixtySecondsKeepsIt() =
+        assertEquals(GuestPolicy.Fate.KEEP, fate(underWay = true, lostAtMs = 1_000, nowMs = 60_999))
+
+    @Test fun aReconnectUnderWayInFrontPastTheGraceEnds() =
+        assertEquals(GuestPolicy.Fate.END, fate(underWay = true, foreground = true))
+
+    @Test fun nothingWaitingForTheGuestPastTheGraceForgetsIt() {
+        assertEquals(GuestPolicy.Fate.FORGET, fate(underWay = false, foreground = true))
+        assertEquals(GuestPolicy.Fate.FORGET, fate(underWay = false, foreground = false))
+    }
+
+    @Test fun inTheBackgroundTheGuestIsForgottenAndTheReturnEndsIt() {
+        // The stream screen waits for the front: no screen changes from the background.
+        assertEquals(GuestPolicy.Fate.FORGET, fate(underWay = true, foreground = false))
+        assertEquals(GuestPolicy.Fate.END, fate(held = GuestPolicy.Held.NONE, underWay = true, foreground = true))
+    }
+
+    @Test fun aGuestNothingWaitsForThatIsGoneStaysGone() {
+        assertEquals(GuestPolicy.Fate.KEEP, fate(held = GuestPolicy.Held.NONE, underWay = false))
+    }
+
+    @Test fun withinTheGraceNothingChanges() {
+        for (underWay in listOf(false, true)) for (fg in listOf(false, true)) {
+            assertEquals(GuestPolicy.Fate.KEEP, fate(underWay = underWay, foreground = fg, lostAtMs = 1_000, nowMs = 30_000))
+        }
+    }
+
+    @Test fun aGoodbyeThatSaysNoReconnectEndsTheGuestAtOnce() {
+        for (reason in listOf(Goodbye.REMOVED, Goodbye.PAIRING_REQUIRED, Goodbye.GUEST_ENDED, "update", "someNotice")) {
+            assertTrue(reason, GuestPolicy.endedBy(GoodbyePolicy.outcome(Goodbye(reason), saved = false, guest = true)))
+        }
+        assertFalse(GuestPolicy.endedBy(GoodbyePolicy.outcome(null, saved = false, guest = true)))
+        assertFalse(GuestPolicy.endedBy(GoodbyePolicy.outcome(Goodbye(Goodbye.QUIT), saved = false, guest = true)))
+    }
+
     @Test fun aGuestFromAnAnswerCopiesItsKey() {
         val fp = Random.nextBytes(32)
         val g = GuestPolicy.of(PairingClient.Answer.Guest(fp, "GA5CA6G8FS50QJQV", "Studio", Random.nextBytes(32)), "Studio", "192.168.1.9:51234")

@@ -494,7 +494,9 @@ class StreamClient(
         when {
             t == null -> updateBrowsing()
             // A guest away longer than its 60 s: the Mac has forgotten it, so nothing is dialed.
-            t.guest && (guest == null || !GuestPolicy.reconnectAllowed(resumeLostAtMs, SystemClock.elapsedRealtime())) -> {
+            t.guest && GuestPolicy.fate(
+                held(t), sessionUp = false, underWay = true, foreground = true, resumeLostAtMs, SystemClock.elapsedRealtime(),
+            ) == GuestPolicy.Fate.END -> {
                 Log.i(TAG, "lifecycle: in front again; the guest session on ${t.name} is over (away over 60 s)")
                 endGuest(t.name)
             }
@@ -716,6 +718,9 @@ class StreamClient(
         val dial = SillTls.Dial().also { pairingDial = it }
         pairingJob = scope.launch {
             val started = SystemClock.elapsedRealtime()
+            // Set inside the NonCancellable block, so a cancel while PBKDF2 runs (withContext's prompt
+            // cancellation drops what the block returns) still leaves K here to be zeroed.
+            var key: ByteArray? = null
             val result = try {
                 runCatching {
                     val address = withContext(Dispatchers.IO) { resolved(p.target.address) }
@@ -727,22 +732,21 @@ class StreamClient(
                         }
                         is PasswordPin.CodeOnly -> throw IllegalStateException("no key to pin")
                     }
-                    // NonCancellable: a cancel waits for K and zeroes it, rather than leaving it to the collector.
-                    val key = withContext(Dispatchers.Default + NonCancellable) { PasswordPairing.key(classified, macKey) }
-                        ?: throw IllegalArgumentException("nothing typed")
-                    try {
-                        Log.i(TAG, "pairing: K made in ${SystemClock.elapsedRealtime() - started} ms")
-                        ensureActive()
-                        withContext(Dispatchers.IO) { pairing.pairWithPasswordKey(address, macKey, method, key, dial) } to address
-                    } finally {
-                        key.fill(0)
-                    }
+                    withContext(Dispatchers.Default + NonCancellable) { key = PasswordPairing.key(classified, macKey) }
+                    val k = key ?: throw IllegalArgumentException("nothing typed")
+                    Log.i(TAG, "pairing: K made in ${SystemClock.elapsedRealtime() - started} ms")
+                    ensureActive()
+                    withContext(Dispatchers.IO) { pairing.pairWithPasswordKey(address, macKey, method, k, dial) } to address
                 }
             } finally {
+                // Every path, a cancel included.
+                key?.fill(0)
                 classified.wipe()
             }
             if (pairingDial !== dial) return@launch
             pairingDial = null
+            // The password path is over, whichever way: a code the Code tab asked the Mac for comes down.
+            dropAsked()
             result.fold({ (answer, address) -> onPasswordAnswer(p, method, answer, address) }, { onPairingError(p.target, it) })
         }
     }
@@ -849,6 +853,13 @@ class StreamClient(
         _state.update { it.copy(pairing = null, status = words) }
     }
 
+    /** The Mac takes down the code it shows for this device's ask, if it shows one. */
+    private fun dropAsked() {
+        val a = asked ?: return
+        asked = null
+        scope.launch(Dispatchers.IO) { runCatching { pairing.cancel(a.target.address, a.macKey) } }
+    }
+
     /** [keepPending]: the card stays up (its Code tab's ask); else the card goes, and what it waited for with it. */
     private fun cancelPairing(quietly: Boolean, keepPending: Boolean = false) {
         if (!keepPending) {
@@ -859,9 +870,7 @@ class StreamClient(
         pairingDial = null
         pairingJob?.cancel()
         pairingJob = null
-        val a = asked
-        asked = null
-        if (a != null) scope.launch(Dispatchers.IO) { runCatching { pairing.cancel(a.target.address, a.macKey) } }
+        dropAsked()
         if (keepPending) return
         _state.update { if (quietly) it.copy(pairing = null) else it.copy(pairing = null, status = null) }
     }
@@ -1232,6 +1241,9 @@ class StreamClient(
         }
         val outcome = GoodbyePolicy.outcome(l.goodbye, saved = t.mac != null, guest = t.guest)
         if (outcome.words == GoodbyePolicy.Words.GUEST_ENDED) return endGuest(_state.value.stream?.macName ?: t.name, outcome.message)
+        // Any other goodbye that asks for no reconnect (pairing required, update, a notice): the guest is over now,
+        // never a "Guest" row for 60 s that dials a Mac that refused it.
+        if (t.guest && GuestPolicy.endedBy(outcome)) forgetGuest("the Mac ended the session: ${outcome.words.name.lowercase()}")
         t.mac?.let { mac -> if (outcome.revoke) save(saved.updated(mac.macID) { it.copy(revoked = true) }) }
         val words = outcome.message ?: goodbyeWords(outcome, _state.value.stream?.macName ?: t.name)
         // Removed, or asked to pair: "Pair" taps the Mac's row again, which asks.
@@ -1307,7 +1319,10 @@ class StreamClient(
     private fun reconnectDial(r: Reconnect) {
         if (reconnect !== r || live != null || !foreground) return
         // The Mac forgets its guest 60 s after the guest's last session: never a dial past that.
-        if (r.target.guest && (guest == null || !GuestPolicy.reconnectAllowed(r.lostAtMs, SystemClock.elapsedRealtime()))) {
+        if (r.target.guest && GuestPolicy.fate(
+                held(r.target), sessionUp = false, underWay = true, foreground = true, r.lostAtMs, SystemClock.elapsedRealtime(),
+            ) == GuestPolicy.Fate.END
+        ) {
             Log.i(TAG, "reconnect: the guest's 60 s are over; not dialing ${r.target.name}")
             return endGuest(r.target.name)
         }
@@ -1384,11 +1399,27 @@ class StreamClient(
         guestForget = scope.launch {
             delay(GuestPolicy.forgetInMs(atMs, SystemClock.elapsedRealtime()))
             guestForget = null
-            if (guest !== g) return@launch
-            // Connected again meanwhile (connected() cancels this; a check in case it raced).
-            if (live?.target?.guest == true && live?.windowList != null) return@launch
-            if (reconnect?.target?.guest == true || live?.target?.guest == true) endGuest(g.name) else forgetGuest("no session for 60 s")
+            val current = guest
+            val held = when {
+                current === g -> GuestPolicy.Held.SAME
+                current == null -> GuestPolicy.Held.NONE
+                else -> GuestPolicy.Held.OTHER
+            }
+            val l = live
+            val sessionUp = l?.target?.guest == true && l.windowList != null
+            val underWay = reconnect?.target?.guest == true || (l?.target?.guest == true && l.windowList == null) || resume?.guest == true
+            when (GuestPolicy.fate(held, sessionUp, underWay, foreground, atMs, SystemClock.elapsedRealtime())) {
+                GuestPolicy.Fate.KEEP -> Unit
+                GuestPolicy.Fate.END -> endGuest(g.name)
+                GuestPolicy.Fate.FORGET -> forgetGuest("no session for 60 s")
+            }
         }
+    }
+
+    /** Whether this device still holds the guest [t] dials: the same key, else none (another guest is not [t]'s). */
+    private fun held(t: Target): GuestPolicy.Held {
+        val g = guest ?: return GuestPolicy.Held.NONE
+        return if (t.pin != null && g.fingerprint.contentEquals(t.pin)) GuestPolicy.Held.SAME else GuestPolicy.Held.NONE
     }
 
     /** The guest's Mac out of memory: its row is a plain one again. */
