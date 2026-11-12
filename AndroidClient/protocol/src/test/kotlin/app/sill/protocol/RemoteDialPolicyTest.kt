@@ -170,6 +170,29 @@ class RemoteDialPolicyTest {
         assertEquals(listOf("100.64.0.9:7455", "192.168.1.9:7460"), R.linkCandidates(link, home).hp())
     }
 
+    @Test fun midHandshakeClosesAreRefused() {
+        for (m in listOf("Connection closed by peer", "Unexpected end of stream", "The Mac terminated the handshake", "CONNECTION CLOSED BY PEER"))
+            assertEquals(m, End.Refused, End.of(SSLHandshakeException(m)))
+    }
+
+    @Test fun silenceAtAVpnAddressWithTheVpnOffIsVpnOff() {
+        assertEquals(Failure.VPN_OFF, R.classify(End.Unreachable, vpnC, false))
+        assertEquals(Failure.VPN_OFF, R.classify(End.NoWindowList, vpnC, false))
+        assertEquals(Failure.VPN_OFF, R.classify(End.NameNotFound, Candidate("x.ts.net.", 7455, "vpn", "Tailscale"), null))
+    }
+
+    @Test fun loopbackV6IsFirstAndKeyed() {
+        val c = R.order(listOf(a("100.64.0.2", "vpn", "Tailscale"), a("::1", "lan", "This Mac")), 7455, null, emptyList())
+        assertEquals("::1", c.first().host)
+        assertEquals("[::1]:7455", c.first().key)
+        assertEquals("[::1]:7455", R.order(listOf(a("::1", "lan", "This Mac")), 7455, "[::1]:7455", emptyList()).first().key)
+    }
+
+    @Test fun duplicatesByCaseOrExplicitPortAreOnce() {
+        val c = R.order(listOf(a("Mac.Tail1.TS.net", "vpn", "Tailscale"), a("mac.tail1.ts.net", "vpn", "Tailscale", port = 7455)), 7455, null, emptyList())
+        assertEquals(1, c.size)
+    }
+
     private fun key(b: Int) = ByteArray(32) { b.toByte() }
 
     @Test fun takesKeyTakesThePinnedKey() = assertTrue(R.takesKey(key(1), key(1)))

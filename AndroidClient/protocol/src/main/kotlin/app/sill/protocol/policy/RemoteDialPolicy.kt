@@ -60,6 +60,7 @@ object RemoteDialPolicy {
         ordered += lans.filter { shared(it) && !loopback(it) }
         ordered += internet.filter { it.isName } + internet.filter { !it.isName }
         ordered += lans.filter { !shared(it) && !loopback(it) }
+        // lastWorked matches case-sensitively, as in Swift; the dedupe below is case-insensitive.
         if (lastWorked != null) {
             val i = ordered.indexOfFirst { it.key == lastWorked }
             if (i > 0) ordered.add(0, ordered.removeAt(i))
@@ -157,6 +158,8 @@ object RemoteDialPolicy {
                 val text = generateSequence(error) { it.cause }.mapNotNull { it.message?.lowercase() }.joinToString(" | ")
                 return when {
                     "econnrefused" in text || "connection refused" in text -> Refused
+                    // A Mac that closes during TLS (Swift's -9816/-9806) is a refusal, not a stranger.
+                    "connection closed by peer" in text || "unexpected end of stream" in text || "terminated the handshake" in text -> Refused
                     "etimedout" in text || "timed out" in text || error is java.net.SocketTimeoutException -> Timeout
                     "enetunreach" in text || "ehostunreach" in text || "unreachable" in text || "no route" in text -> Unreachable
                     "connection reset" in text || "econnreset" in text || "broken pipe" in text -> Reset
