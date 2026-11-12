@@ -38,4 +38,11 @@ class LinkOffersTest {
         assertEquals("100.64.0.1", shown)
         assertFalse(shown!!.contains(secret))
     }
+
+    @Test fun theSameLinkIsTheSameOffer() {
+        val a = LinkOffers.read(good)!!
+        assertEquals(true, LinkOffers.same(a, LinkOffers.read(good)!!))
+        assertEquals(false, LinkOffers.same(a, LinkOffers.read(good.replace("n=Studio", "n=Other"))!!))
+        assertEquals(false, LinkOffers.same(a, null))
+    }
 }

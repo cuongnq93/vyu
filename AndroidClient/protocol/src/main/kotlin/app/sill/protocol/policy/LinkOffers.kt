@@ -22,4 +22,7 @@ object LinkOffers {
 
     /** The first address the link names, for the confirmation: never the secret. */
     fun address(link: PairLink): String? = link.addresses.firstOrNull()?.text
+
+    /** Whether [b] is the very link [a] already is (same Mac, secret, name, port and addresses). */
+    fun same(a: PairLink, b: PairLink?): Boolean = b != null && a.url == b.url
 }

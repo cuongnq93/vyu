@@ -480,6 +480,9 @@ view_link   # again, while the dialog shows: onNewIntent, replacing the offer
 wait_log "link: offered for" 15 2
 sleep 2
 absent "$work/link.log" "Client connected" "a second link dialed nothing either"
+if applog | grep -q 'pairing: by link'; then echo "FAIL: the link began pairing before Pair"; exit 1; fi
+absent "$work/link.log" "Paired" "the host paired nothing before Pair"
+absent "$work/link.log" "pairing connection" "the host saw no pairing connection before Pair"
 tap_exact "Pair|Ghép đôi"
 wait_log "pairing: paired with" 30
 wait_log "session: connected to" 30

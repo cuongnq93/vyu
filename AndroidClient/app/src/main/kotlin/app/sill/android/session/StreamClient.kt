@@ -1057,9 +1057,12 @@ class StreamClient(
      */
     fun offerLink(text: String?) {
         val link = LinkOffers.read(text) ?: return status(res.getString(R.string.add_mac_bad_link))
+        val before = offered
+        if (before != null && LinkOffers.same(link, before)) return link.secret.fill(0) // the same link again: no flicker, no second line
+        before?.secret?.fill(0)
         offered = link
         Log.i(TAG, "link: offered for ${link.name}; waiting for the confirmation")
-        _state.update { it.copy(linkOffer = LinkOfferUi(link.name, it.stream?.macName, LinkOffers.address(link))) }
+        _state.update { it.copy(linkOffer = LinkOfferUi(link.name, LinkOffers.address(link))) }
     }
 
     /** Pair, in the confirmation: the same path as the sheet's link, pinned to the link's key. */
@@ -1067,12 +1070,16 @@ class StreamClient(
         val link = offered ?: return
         offered = null
         _state.update { it.copy(linkOffer = null, addMac = null) }
+        // Pairing replaces a session that was streaming: back to the connect screen (discovery restarts), then the pairing.
+        if (_state.value.stream != null) {
+            stopLive()
+            toConnect(null)
+        }
         pairLink(link)
-        // Pairing replaces a session that was streaming: its screen goes, the status line stays.
-        if (_state.value.stream != null) _state.update { UiState(rows = it.rows, status = it.status) }
     }
 
     fun dismissLink() {
+        offered?.secret?.fill(0)
         offered = null
         _state.update { it.copy(linkOffer = null) }
     }
@@ -1092,7 +1099,7 @@ class StreamClient(
         Log.i(TAG, "pairing: by link with ${link.name} at ${candidates.joinToString { it.key }}")
         val dial = SillTls.Dial().also { pairingDial = it }
         pairingJob = scope.launch {
-            val result = withContext(Dispatchers.IO) {
+            val result = try { withContext(Dispatchers.IO) {
                 LinkPairing.run(candidates, link.fingerprint, { dial.isCancelled }) { c, pin ->
                     try {
                         val address = InetSocketAddress(InetAddress.getByName(c.host), c.port)
@@ -1103,6 +1110,8 @@ class StreamClient(
                         throw e
                     }
                 }
+            } } finally {
+                link.secret.fill(0) // single-use and spent (or never to be): not kept
             }
             if (pairingDial !== dial) return@launch
             pairingDial = null

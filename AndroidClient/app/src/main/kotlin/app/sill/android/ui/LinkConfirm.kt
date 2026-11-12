@@ -12,10 +12,10 @@ import app.sill.android.session.StreamClient
 
 /**
  * A sill://pair link from another app (spec Q8): the only thing it ever opens. It names the Mac and the
- * address and never the link's secret; Pair is the only way to a dial, and the session it would end is said.
+ * address and never the link's secret; Pair is the only way to a dial, and the session it would end is said (judged as drawn, from [ending]).
  */
 @Composable
-fun LinkConfirm(offer: LinkOfferUi, client: StreamClient) {
+fun LinkConfirm(offer: LinkOfferUi, client: StreamClient, ending: String?) {
     AlertDialog(
         onDismissRequest = client::dismissLink,
         title = { Text(stringResource(R.string.link_confirm_title, offer.name)) },
@@ -23,7 +23,7 @@ fun LinkConfirm(offer: LinkOfferUi, client: StreamClient) {
             Column {
                 Text(stringResource(R.string.link_confirm_text, offer.name))
                 offer.address?.let { Text(stringResource(R.string.link_confirm_at, it)) }
-                offer.ending?.let { Text(stringResource(R.string.link_confirm_ends, it)) }
+                ending?.let { Text(stringResource(R.string.link_confirm_ends, it)) }
             }
         },
         confirmButton = { TextButton(onClick = client::confirmLink) { Text(stringResource(R.string.pair)) } },

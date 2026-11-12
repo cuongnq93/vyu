@@ -28,10 +28,10 @@ data class UiState(
 )
 
 /**
- * What the confirmation shows of a link from another app: the Mac's name, the first address it names and,
- * when a session would end, whose. Never the link's secret.
+ * What the confirmation shows of a link from another app: the Mac's name, the first address it names.
+ * Never the link's secret.
  */
-data class LinkOfferUi(val name: String, val ending: String?, val address: String? = null)
+data class LinkOfferUi(val name: String, val address: String? = null)
 
 /**
  * The Add a Mac sheet (spec Q6): an address, then a password or the code, or a pasted sill://pair link.

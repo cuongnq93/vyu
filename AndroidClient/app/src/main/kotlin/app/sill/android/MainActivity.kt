@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
                 val stream = state.stream
                 if (stream != null) StreamScreen(stream, client, graph.decoder, graph.prefs, hooks) else if (BuildConfig.TEST_HOOKS && hooks.gallery) Gallery() else ConnectScreen(state, client, graph.prefs)
                 state.pairing?.let { PairingCard(it, client, graph.prefs) }
-                state.linkOffer?.let { LinkConfirm(it, client) }
+                state.linkOffer?.let { LinkConfirm(it, client, state.stream?.macName) }
                 TestCode(hooks, state.pairing, client)
                 val view = LocalView.current
                 LaunchedEffect(client) { client.paired.collect { view.haptic(Haptic.CONFIRM) } }
@@ -62,7 +62,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) hooks.connect?.let(client::connectAddress)
         // A sill://pair link: offered behind a confirmation, never dialed by itself. Only on a cold start
         // (a recreated activity is handed the same intent again), and the link leaves the intent once read.
-        if (savedInstanceState == null) takeLink(intent)
+        // A launch from the recents list hands back the intent that first started the task: no offer for that.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) takeLink(intent)
     }
 
     // singleTask: a link while the app is open arrives here, offered the same way (a second one replaces the first).
