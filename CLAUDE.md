@@ -3094,7 +3094,9 @@ sessions are as they were (H2: the CLI's output and kind 16 unchanged).
   branch, `release-0.5.1` (its privacy line was in since the merge's review).
 
 **A Mac set up again: the old saved record retires itself (2026-09-28, branch `stale-duplicate-fix`
-from main at 72d8d1d).** Noah: "When using Tailscale, it shows Noah's MacBook Pro and Noah's MacBook
+from main at 72d8d1d; removed on 2026-11-08 by the security review's S2, branch `security-fixes`: the name
+is the Mac's own claim, so a remote dial now takes its own record's key alone, RemoteDialPolicy.takesKey,
+and the old record fails until Forgotten).** Noah: "When using Tailscale, it shows Noah's MacBook Pro and Noah's MacBook
 Pro (2) and only 2 works." Sill for Mac 0.4.0's new key made the device pair again (#44), and the old
 record stayed (#44's known gap): away from home both were Remote rows, the old one's pin refused.
 Device only, no wire change:
