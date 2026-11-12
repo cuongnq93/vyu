@@ -7820,7 +7820,12 @@ good.
 - `Sources/SillClient/` — Sill.app as a client (docs/DEVELOPMENT.md, "Sill.app as a client"): `Mac/`
   its windows, among them `ConnectRows.swift` (the Connect window's two groups and each row; pure,
   `Tests/checks/connect-rows`) and `ConnectWindow.swift` (layout C: `ConnectListView`, `AddMacSheet`,
-  `ConnectView`), and `Shared/`, symlinks to the iOS client's files it compiles.
+  `ConnectView`), and the viewer window (`ViewerWindow.swift`, its toolbar `ViewerToolbar.swift`) with
+  `ViewerChrome.swift` (its two styles: the picture filling the window with the title bar and toolbar over
+  its top only at the window's top edge, under a popover or with no session, as FaceTime's,
+  `Sill.viewerFullWindow`, on unless turned off, or the toolbar and title bar above the picture; Settings ›
+  This Mac's and the Viewer menu's Hide Toolbar and Title Bar; pure, `Tests/checks/viewer-chrome`; the TEST
+  ONLY input script's `chrome on|off|report`), and `Shared/`, symlinks to the iOS client's files it compiles.
 - `site/` — the website, for GitHub Pages at the domain in `site/CNAME`:
   `index.html`, `download.html` (links the newest GitHub Release's `Sill.dmg`
   and `Sill.dmg.sha256`; never edited per release), `privacy.html` (the policy
@@ -8246,7 +8251,8 @@ good.
   StreamProtocol's Input.swift), `thumbnail-hold` (iOSClient's ThumbnailHold), `tour`, `update-policy`, `virtual-display-api`
   (VirtualDisplay.swift whole, as VirtualDisplayProbe compiles it: its surface,
   `SettingsWindowFit`), `stream-zoom` (iOSClient's StreamZoom), `text-composition` (iOSClient's TextComposition with
-  StreamProtocol's Input.swift), `tour`, `update-policy`, `viewport-bounds`
+  StreamProtocol's Input.swift), `tour`, `update-policy`, `viewer-chrome` (Sill.app client's ViewerChrome:
+  the viewer window's style and when its title bar shows over the picture), `viewport-bounds`
   (StreamProtocol's ViewportBounds: what a host takes of a device's viewport; and
   ClientStats.lateSince),
   `virtual-display-api` (VirtualDisplay.swift whole, as VirtualDisplayProbe compiles it: its surface,

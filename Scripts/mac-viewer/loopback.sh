@@ -227,13 +227,25 @@ driver=$!
 "$T/pasteboard" write "$viewerboard" "already here"
 run_client features 40 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/features.log" \
     -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired -SillViewerPasteboard "$viewerboard" -Sill.soundMuted 1 \
-    -SillViewerInputScript '0.5 becomekey; 1 desktop; 2 aa 1.25; 3 set bitrate=25000000; 3.5 set sendAudio=1; 4 menu Probe/Set Label A; 4.5 menubar; 5 gesture missionControl; 5.5 swipe 1,0; 6 copy from the viewer; 9 becomekey; 10 hold 0; 10.5 sleepwake' \
+    -SillViewerInputScript '0.5 becomekey; 1 desktop; 2 aa 1.25; 3 set bitrate=25000000; 3.5 set sendAudio=1; 3.8 chrome report; 4 menu Probe/Set Label A; 4.5 menubar; 5 gesture missionControl; 5.5 swipe 1,0; 6 copy from the viewer; 6.6 chrome off; 7.2 chrome on; 8.8 chrome report; 9 becomekey; 10 hold 0; 10.5 sleepwake' \
     -SillQuitAfter 18
 kill "$driver" 2>/dev/null; wait "$driver" 2>/dev/null
 tail -n +"$((base + 1))" "$out/host.log" > "$out/host.features.log"
 hf="$out/host.features.log"
 expect "$out/features.out" 'Viewer: viewing ' "a session for the features"
 expect "$out/features.out" 'Viewer: toolbar: Windows, Apps, Desktop, Text Size, Settings, Disconnect\.' "the toolbar"
+# The window's style (ViewerChrome): full window unless turned off, the title bar gone a second after the
+# session came and a press at the picture's top the picture's; switched off and on with the window open, the
+# window keeping its frame and the content the title bar's 52 points; hidden again a second after.
+full='style: full window; window [0-9]+×[0-9]+, content [0-9]+×[0-9]+; title bar [0-9]+ pt, hidden; a press 10 pt under the top edge lands on the picture'
+count "$out/features.out" 'Viewer: full window: the picture fills the window, the toolbar shows at its top edge\.' 2 "the full-window style as the window is made, and switched on again"
+count "$out/features.out" "Viewer input script: $full" 2 "the picture fills the window, its title bar hidden, before the switch and after"
+count "$out/features.out" 'Viewer: toolbar and title bar above the picture\.' 1 "switched off"
+expect "$out/features.out" 'Viewer input script: style: toolbar; window [0-9]+×[0-9]+, content [0-9]+×[0-9]+; title bar [0-9]+ pt, shown; a press 10 pt under the top edge lands on the title bar' "the toolbar style: the title bar shown, above the picture"
+styles="$(sed -nE 's/style: full window;/style: full;/; s/.*style: (full|toolbar); window ([0-9]+)×([0-9]+), content ([0-9]+)×([0-9]+); title bar ([0-9]+) pt.*/\1 \2 \3 \4 \5 \6/p' "$out/features.out")"
+same "$(echo "$styles" | awk '{ print $2 "×" $3 }' | sort -u | wc -l | tr -d ' ')" 1 "the window keeps its frame through both switches"
+same "$(echo "$styles" | awk '$1 == "toolbar" { print $3 - $5 - $6 }')" 0 "in the toolbar style the content is the window less the title bar"
+same "$(echo "$styles" | awk '$1 == "full" && $2 == $4 && $3 == $5 { n++ } END { print n + 0 }')" 3 "in the full-window style the content is the whole window"
 atleast "$hf" 'Streaming a synthetic test pattern' 2 "the Desktop picked again"
 expect "$out/features.out" 'Viewer: viewport [0-9]+×[0-9]+ pt, scale 1\.25×, [0-9]+ fps' "Aa 1.25× in the viewport"
 absent "$hf" 'Viewport from .* refused' "the host took it"

@@ -1705,12 +1705,22 @@ menu's Connect to Another Mac… opens the connect window: no browsing, no socke
   hides with the menu bar). Its toolbar: Windows (thumbnails, the Desktop first; right-click a window for
   Close, Minimize, Full Screen), Apps (search, open an app or show the next window of an open one), Desktop,
   Text Size (Aa: Off, 0.5× to 1.5×, only while a window streams), Settings (the other Mac's streaming
-  settings, as the iPad's panel, then this Mac's Share Clipboard and Capture System Shortcuts), Disconnect.
-  None of its controls takes the keyboard from the picture.
+  settings, as the iPad's panel, then this Mac's Share Clipboard, Capture System Shortcuts and Hide Toolbar
+  and Title Bar), Disconnect. None of its controls takes the keyboard from the picture.
+- **Its style** (Hide Toolbar and Title Bar, on unless turned off; Settings › This Mac and the Viewer menu,
+  applied at once): the picture fills the window, as FaceTime's, and the title bar with its toolbar lies over
+  the picture's top only while something calls for it: this Mac's pointer at the window's top edge (6 points)
+  or leaving the window through it, then anywhere over the bar; a popover hanging from it or its Text Size
+  menu open; no session (connecting, a reconnect); VoiceOver on. It goes a second after the last of those.
+  Not for any move of the pointer, as FaceTime's comes: over the picture the pointer is the other Mac's.
+  Hidden, it takes no click: a press at the picture's top goes to the other Mac (its menu bar is there), and
+  the window is moved by its title bar once that shows. In full screen the system hides it with the menu bar,
+  as before. Off, the title bar and toolbar stay above the picture, 52 points the picture does without
+  (`ViewerChrome`, pure, `Tests/checks/viewer-chrome`).
 - **The menu bar**, while the viewer is key: Sill | the streamed app's menus, read from the other Mac as each
   opens | Viewer | Window (Sill's Edit is out meanwhile). Viewer has Windows…, Apps…, Desktop, Text Size,
-  Mission Control, App Exposé, Show Desktop, Move a Space Left and Right, Capture System Shortcuts and
-  Disconnect, none with a ⌘ key: every ⌘ goes to the other Mac (⌘Q too, while the viewer is key; ⌃⌥⌘ with a
+  Mission Control, App Exposé, Show Desktop, Move a Space Left and Right, Capture System Shortcuts, Hide
+  Toolbar and Title Bar and Disconnect, none with a ⌘ key: every ⌘ goes to the other Mac (⌘Q too, while the viewer is key; ⌃⌥⌘ with a
   key stays Sill's).
 - **Keys** go straight across (the other Mac's input source composes text). Capture System Shortcuts (off by
   default) also takes ⌘Tab, ⌘Space and the Mission Control keys while the viewer is key and a session runs;
@@ -1729,7 +1739,7 @@ menu's Connect to Another Mac… opens the connect window: no browsing, no socke
   (Dock icon, ⌘Tab) while one of these windows is open, and a menu bar app again once both are closed.
 
 Its settings are in Sill's domain, `me.saffer.sill.mac`: `Sill.savedMacs`, `Sill.shareClipboard`,
-`Sill.captureSystemShortcuts`, `Sill.soundMuted`, `Sill.clipboardHandled`. Its device key is in the keychain
+`Sill.captureSystemShortcuts`, `Sill.viewerFullWindow`, `Sill.soundMuted`, `Sill.clipboardHandled`. Its device key is in the keychain
 the host's identity uses (the data-protection keychain for a build with the entitlement, else the login
 keychain).
 
@@ -1759,7 +1769,10 @@ this Mac's loopback:
   points, refused unless the host is on loopback and gives no version: `move X,Y`, `click X,Y`, `rclick X,Y`,
   `key CODE`, `hold CODE`, `cmd CODE`, `scroll DY`, `wheel LINES`, `tagged CODE`, `resign`, `bardrag`,
   `disconnect`, `desktop`, `aa SCALE|off`, `set KEY=VALUE`, `menu TITLE/TITLE`, `gesture ITEM`, `swipe DX,DY`,
-  `copy TEXT`, `becomekey`, `sleepwake`, `menubar` (ViewerInputScript.swift says what each does).
+  `copy TEXT`, `becomekey`, `sleepwake`, `menubar`, `chrome on|off|report` (ViewerInputScript.swift says what
+  each does). `chrome` switches Hide Toolbar and Title Bar as the Viewer menu does and logs the window's
+  style: "style: full window; window 960×684, content 960×684; title bar 52 pt, hidden; a press 10 pt under
+  the top edge lands on the picture". `-Sill.viewerFullWindow 0` starts a run in the toolbar style.
 
 `Scripts/mac-viewer/loopback.sh` runs all of it against `SillHost --synthetic --pairing` with five client runs
 (pair, again, self, sheet, features), then five password runs against a second host with `--password-file`
@@ -1858,6 +1871,29 @@ Password access (Connecting with a password, above), with both Macs on this bran
 28. The Connect window with three or four real Macs: each icon the right kind of Mac (laptop, mini, iMac,
     Studio, Pro), Return and a double-click connect, Esc folds a row, and the arrow keys through the list make
     no Mac show its code window.
+
+The viewer's style (Hide Toolbar and Title Bar; no headless run moves a real pointer or sees the window):
+
+29. A session opens with the picture filling the window: the title bar and toolbar over its top while it
+    connects, gone about a second after the picture comes. The pointer to the window's top edge brings them
+    back (also with the window under the menu bar, the pointer flung up into it); over them they stay; a
+    second after the pointer leaves them they go.
+30. Hidden: a click on the top 28 points of the picture lands on the other Mac (its menu bar with the Desktop
+    streaming: a menu opens there) and never drags the window; this Mac's cursor has the other Mac's shape
+    there. Shown: the window drags by the bar, the three window buttons work, the cursor over the bar is this
+    Mac's arrow and the other Mac's pointer stays where it was.
+31. Each toolbar button's popover from the shown bar, and Windows… and Apps… from the Viewer menu with the bar
+    hidden: the bar comes for the popover and stays while it is open; Text Size's menu holds it; during a
+    reconnect it stays, with Disconnect in reach.
+32. The switch in Settings with the popover open, and the Viewer menu's item: the window keeps its frame, the
+    picture grows or shrinks by the bar (Sill.log's "Viewer: viewport …" 52 points taller or shorter), the
+    popover stays where it hangs. Off: everything as before this change.
+33. Full screen in and out in both styles (the toolbar at the screen's top edge with the menu bar, as before);
+    out of it in the full-window style the bar shows, then goes; minimize and back; ⌘H and back; the window
+    closed and a new session: the bar shows again at first.
+34. The link's line (through `Scripts/sillrelay.py --rate-mbps 2`) sits under the bar while it shows and at
+    the picture's top otherwise; VoiceOver on: the bar stays for good; the blur of the bar over a moving
+    picture.
 
 ## Test tools
 
