@@ -196,6 +196,10 @@
     <string name="pair_password_field">Password</string>
     <string name="pair_password_show">Show password</string>
     <string name="pair_password_hide">Hide password</string>
+    <plurals name="pair_password_drawn_a11y">
+        <item quantity="one">Password, %1$d character</item>
+        <item quantity="other">Password, %1$d characters</item>
+    </plurals>
     <string name="pair_checking_password">Checking the password…</string>
     <string name="pair_ask_button">Ask %1$s for a Code</string>
     <string name="pair_older_mac">Update Sill on %1$s to use a password.</string>

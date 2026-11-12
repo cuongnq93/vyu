@@ -169,6 +169,10 @@
     <string name="pair_password_field">Mật khẩu</string>
     <string name="pair_password_show">Hiện mật khẩu</string>
     <string name="pair_password_hide">Ẩn mật khẩu</string>
+    <plurals name="pair_password_drawn_a11y">
+        <item quantity="one">Mật khẩu, %1$d ký tự</item>
+        <item quantity="other">Mật khẩu, %1$d ký tự</item>
+    </plurals>
     <string name="pair_checking_password">Đang kiểm tra mật khẩu…</string>
     <string name="pair_ask_button">Yêu cầu %1$s hiện mã</string>
     <string name="pair_older_mac">Cập nhật Sill trên %1$s để dùng mật khẩu.</string>

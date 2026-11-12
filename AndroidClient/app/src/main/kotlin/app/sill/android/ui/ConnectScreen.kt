@@ -72,9 +72,7 @@ import app.sill.android.input.NoPersonalizedLearning
 import app.sill.android.session.RowUi
 import app.sill.android.session.StreamClient
 import app.sill.android.session.UiState
-import app.sill.android.ui.deck.DeckBarButton
-import app.sill.android.ui.deck.EscKey
-import app.sill.android.ui.deck.MacKeyboardView
+import app.sill.android.ui.deck.DeckTyping
 import app.sill.android.ui.theme.Haptic
 import app.sill.android.ui.theme.LocalDeckColors
 import app.sill.android.ui.theme.haptic
@@ -317,28 +315,6 @@ private fun DeckActions(state: UiState, client: StreamClient, onType: () -> Unit
     ) {
         Button(onClick = onType, Modifier.heightIn(min = 56.dp)) { Text(stringResource(R.string.connect_by_address)) }
         Status(state, client, Modifier.widthIn(max = 480.dp), onDeck = true)
-    }
-}
-
-/** The Sill bar's place with esc and Done, and the Mac keyboard below it; no trackpad. */
-@Composable
-private fun DeckTyping(geometry: DeckGeometry, deck: DeckKeys, latch: ModifierLatch, capsOn: Boolean, onDone: () -> Unit) {
-    val colors = LocalDeckColors.current
-    Row(
-        Modifier.at(geometry.bar).background(colors.deckBar, RoundedCornerShape(8.dp)).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        EscKey(onClick = { deck.escape() })
-        Spacer(Modifier.weight(1f))
-        DeckBarButton(null, stringResource(R.string.done), stringResource(R.string.done), onClick = onDone)
-    }
-    // The keys' own region only, as Deck does: the placements move up to this region's own origin.
-    val keysTop = geometry.keys.top
-    val local = remember(geometry) {
-        geometry.placements.map { row -> row.map { KeyPlacement(it.slot, LayoutRect(it.rect.left, it.rect.top - keysTop, it.rect.width, it.rect.height)) } }
-    }
-    Box(Modifier.at(LayoutRect(0f, keysTop, geometry.width, geometry.keys.height))) {
-        MacKeyboardView(local, deck, latch, capsOn, enabled = true, Modifier.fillMaxSize())
     }
 }
 

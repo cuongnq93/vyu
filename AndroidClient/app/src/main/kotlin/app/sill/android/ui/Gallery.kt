@@ -41,6 +41,7 @@ import app.sill.android.ui.deck.KeyFace
 import app.sill.android.ui.deck.MacKeyboardView
 import app.sill.protocol.input.DeckKeys
 import app.sill.protocol.input.DeckTarget
+import app.sill.protocol.policy.PairingTab
 import app.sill.protocol.input.MacKeyboard
 import app.sill.protocol.input.ModState
 import app.sill.protocol.input.ModifierLatch
@@ -268,9 +269,16 @@ private fun PairingSection() {
     @Composable
     fun card(step: PairingUi.Step, code: String, error: String? = null) {
         val typo = code.length == 12 && app.sill.protocol.pairing.PairingCode.check(code) is app.sill.protocol.pairing.PairingCode.Check.Typo
-        CardBody(PairingUi("MacBook Pro", step, error), code, {}, typo, {}, drawn = false, actions = true, onCancel = {}, preview = true)
+        val both = listOf(PairingTab.PASSWORD, PairingTab.CODE)
+        val password = step == PairingUi.Step.PASSWORD || step == PairingUi.Step.CHECKING_PASSWORD
+        val ui = PairingUi("MacBook Pro", step, error, tabs = both, tab = if (password) PairingTab.PASSWORD else PairingTab.CODE)
+        CardBody(ui, code, {}, typo, {}, drawn = false, actions = true, onCancel = {}, preview = true, passwordState = remember { androidx.compose.foundation.text.input.TextFieldState() })
     }
     Column(Modifier.fillMaxWidth().background(colors.scrim.copy(alpha = 0.32f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("password tab, empty", color = colors.onSurface)
+        card(PairingUi.Step.PASSWORD, "")
+        Text("password tab, wrong password", color = colors.onSurface)
+        card(PairingUi.Step.PASSWORD, "", "Wrong password. 3 tries left.")
         Text("asking", color = colors.onSurface)
         card(PairingUi.Step.ASKING, "")
         Text("code, 0 digits", color = colors.onSurface)
