@@ -6,7 +6,7 @@ package app.sill.protocol.pairing
  * upper bound, and nobody types 256.
  */
 class PasswordBuffer(private val capacity: Int = MAX) {
-    private var chars = CharArray(capacity)
+    private val chars = CharArray(capacity)
     var length = 0
         private set
     val isEmpty: Boolean get() = length == 0
@@ -18,7 +18,10 @@ class PasswordBuffer(private val capacity: Int = MAX) {
     }
 
     fun delete() {
-        if (length > 0) chars[--length] = '\u0000'
+        if (length == 0) return
+        // A low surrogate after a high one is one character: both go.
+        val pair = length >= 2 && chars[length - 1].isLowSurrogate() && chars[length - 2].isHighSurrogate()
+        repeat(if (pair) 2 else 1) { chars[--length] = '\u0000' }
     }
 
     /** What was typed, as a new array the caller zeroes; this buffer is zeroed and empty after. */
@@ -32,6 +35,9 @@ class PasswordBuffer(private val capacity: Int = MAX) {
         chars.fill('\u0000')
         length = 0
     }
+
+    /** The backing array, for the test that proves [take] and [clear] zero it. */
+    internal fun backing(): CharArray = chars
 
     companion object {
         const val MAX = 256

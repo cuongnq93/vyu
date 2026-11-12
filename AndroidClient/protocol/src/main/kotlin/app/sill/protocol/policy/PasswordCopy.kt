@@ -3,6 +3,7 @@ package app.sill.protocol.policy
 import app.sill.protocol.model.PairResult
 import app.sill.protocol.saved.SavedMac
 import app.sill.protocol.saved.SavedMacs
+import app.sill.protocol.saved.splitHostPort
 import kotlin.math.ceil
 
 /** A wait as the words say it: whole units, rounded up (PasswordCopy.duration in Swift). */
@@ -37,7 +38,10 @@ sealed interface PasswordPin {
     data object AnyKey : PasswordPin
 
     /** A Mac this device knows: this key alone. */
-    class Key(val fingerprint: ByteArray) : PasswordPin
+    class Key(val fingerprint: ByteArray) : PasswordPin {
+        override fun equals(other: Any?): Boolean = other is Key && fingerprint.contentEquals(other.fingerprint)
+        override fun hashCode(): Int = fingerprint.contentHashCode()
+    }
 
     /** No key to pin: no password; the code, which proves the Mac, pairs it. [why] picks the words. */
     data class CodeOnly(val why: CodeOnlyReason) : PasswordPin
@@ -54,7 +58,10 @@ enum class CodeOnlyReason {
     /** A saved record without a usable key. */
     NO_KEY,
 
-    /** An open door or a plain one: nothing to pair with a password (a tap connects, or asks to update). */
+    /**
+     * A plain door (no `p`, a row that needs Sill updated), which this client never dials: no password and
+     * no code to ask for. An open door is an unsaved Mac's row ([PasswordPin.AnyKey]), not this.
+     */
     NOT_PAIRABLE,
 }
 
@@ -74,11 +81,13 @@ object PasswordCopy {
         return ceil(held).toInt()
     }
 
-    fun wait(seconds: Int): Wait = when {
+    fun wait(input: Int): Wait = held(input).let { seconds -> when {
         seconds < 60 -> Wait(seconds, Wait.Unit.SECONDS)
         seconds < 3600 -> Wait((seconds + 59) / 60, Wait.Unit.MINUTES)
         else -> Wait((seconds + 3599) / 3600, Wait.Unit.HOURS)
-    }
+    } }
+
+    private fun held(seconds: Int): Int = seconds.coerceIn(1, MAX_WAIT_SECONDS)
 
     /** The refusal's kind; null when [reason] is none of a password's (the caller's own words apply). */
     fun refusal(reason: String?, triesLeft: Int?, retryAfter: Double?, oneTime: Boolean): PasswordRefusal? = when (reason) {
@@ -107,14 +116,31 @@ object PasswordCopy {
         is RowLabel.Paired -> keyOf(label.mac, suspected)
         is RowLabel.NotPaired -> label.revoked?.let { keyOf(it, suspected) }
             ?: if (saved.macs.any { it.bonjourName == row.serviceName }) PasswordPin.CodeOnly(CodeOnlyReason.OTHER_MAC) else PasswordPin.AnyKey
-        is RowLabel.Guest -> PasswordPin.Key(label.guest.fingerprint.copyOf())
-        // Never a pairing card: an open door connects, a plain one is never dialed.
-        RowLabel.Open, RowLabel.NeedsUpdate -> PasswordPin.CodeOnly(CodeOnlyReason.NOT_PAIRABLE)
+        is RowLabel.Guest -> guestKey(label.guest)
+        // An open row is an unsaved Mac's (RowPolicy): any key, as on iOS. A plain door is never dialed.
+        RowLabel.Open -> PasswordPin.AnyKey
+        RowLabel.NeedsUpdate -> PasswordPin.CodeOnly(CodeOnlyReason.NOT_PAIRABLE)
     }
 
-    /** The key a password typed with an address may go to: a saved Mac reached at that address, its key (not a suspected one's); else any key. */
-    fun pinForAddress(hostPort: String, saved: SavedMacs, suspected: Set<String>): PasswordPin =
-        saved.byAddress(hostPort)?.let { keyOf(it, suspected) } ?: PasswordPin.AnyKey
+    /**
+     * The key a password typed with an address may go to. Hosts are compared as [splitHostPort] reads them,
+     * any case, whatever the port (a home door's changes at each launch), against every address a saved Mac
+     * carries: [SavedMac.reached] and kind 18's. One saved Mac there: its key (a suspected one's: the code
+     * alone); two or more: the code alone, never one picked. Else the guest's [guest] address its key; else any key.
+     */
+    fun pinForAddress(hostPort: String, saved: SavedMacs, suspected: Set<String>, guest: GuestMac?): PasswordPin {
+        val host = hostOf(hostPort) ?: return PasswordPin.AnyKey
+        val macs = saved.macs.filter { m -> m.reached.any { hostOf(it) == host } || m.addresses.any { it.host.trim('[', ']').lowercase() == host } }
+        if (macs.size > 1) return PasswordPin.CodeOnly(CodeOnlyReason.OTHER_MAC)
+        macs.firstOrNull()?.let { return keyOf(it, suspected) }
+        if (guest != null && hostOf(guest.hostPort) == host) return guestKey(guest)
+        return PasswordPin.AnyKey
+    }
+
+    private fun hostOf(hostPort: String): String? = splitHostPort(hostPort)?.first?.lowercase()
+
+    private fun guestKey(g: GuestMac): PasswordPin =
+        if (g.fingerprint.size == 32) PasswordPin.Key(g.fingerprint.copyOf()) else PasswordPin.CodeOnly(CodeOnlyReason.NO_KEY)
 
     private fun keyOf(mac: SavedMac, suspected: Set<String>): PasswordPin {
         if (mac.macID in suspected) return PasswordPin.CodeOnly(CodeOnlyReason.NEW_KEY)
@@ -126,6 +152,7 @@ object PasswordCopy {
 object PairingTabs {
     fun opening(takesPassword: Boolean, pin: PasswordPin): PairingOpening =
         if (takesPassword && pin !is PasswordPin.CodeOnly) PairingOpening(listOf(PairingTab.PASSWORD, PairingTab.CODE), PairingTab.PASSWORD, askNow = false)
+        else if (pin == PasswordPin.CodeOnly(CodeOnlyReason.NOT_PAIRABLE)) OLDER_MAC
         else PairingOpening(listOf(PairingTab.CODE), PairingTab.CODE, askNow = true)
 
     /** After an older Mac's `closed` to a password: the Code tab alone, and the Mac asked only from its button. */

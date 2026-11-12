@@ -1,5 +1,6 @@
 package app.sill.protocol
 
+import app.sill.protocol.model.MacAddress
 import app.sill.protocol.pairing.Base64Url
 import app.sill.protocol.pairing.PasswordBuffer
 import app.sill.protocol.policy.FoundRow
@@ -101,8 +102,8 @@ class PasswordCopyTest {
     }
 
     @Test fun anAddressASavedMacWasReachedAtPinsItsKey() {
-        assertArrayEquals(fp, (PasswordCopy.pinForAddress("100.64.0.9:7455", saved, emptySet()) as PasswordPin.Key).fingerprint)
-        assertEquals(PasswordPin.AnyKey, PasswordCopy.pinForAddress("203.0.113.9:7455", saved, emptySet()))
+        assertArrayEquals(fp, (PasswordCopy.pinForAddress("100.64.0.9:7455", saved, emptySet(), null) as PasswordPin.Key).fingerprint)
+        assertEquals(PasswordPin.AnyKey, PasswordCopy.pinForAddress("203.0.113.9:7455", saved, emptySet(), null))
     }
 
     @Test fun theCardsTabs() {
@@ -119,17 +120,76 @@ class PasswordCopyTest {
         assertEquals(newKey, PasswordCopy.pinForRow(RowLabel.Paired(mac), row, saved, setOf("M1")))
         val revoked = mac.copy(revoked = true)
         assertEquals(newKey, PasswordCopy.pinForRow(RowLabel.NotPaired(revoked), row, SavedMacs(listOf(revoked)), setOf("M1")))
-        assertEquals(newKey, PasswordCopy.pinForAddress("100.64.0.9:7455", saved, setOf("M1")))
+        assertEquals(newKey, PasswordCopy.pinForAddress("100.64.0.9:7455", saved, setOf("M1"), null))
         assertTrue(PasswordCopy.pinForRow(RowLabel.Paired(mac), row, saved, setOf("Other")) is PasswordPin.Key)
-        assertTrue(PasswordCopy.pinForAddress("100.64.0.9:7455", saved, setOf("Other")) is PasswordPin.Key)
+        assertTrue(PasswordCopy.pinForAddress("100.64.0.9:7455", saved, setOf("Other"), null) is PasswordPin.Key)
     }
 
-    @Test fun openAndPlainRowsHaveNoPasswordPin() {
+    @Test fun anOpenRowIsAnUnsavedMacsAndAPlainOneHasNoPin() {
         val row = FoundRow("Office", emptyMap())
+        assertEquals(PasswordPin.AnyKey, PasswordCopy.pinForRow(RowLabel.Open, row, saved, emptySet()))
         val none = PasswordPin.CodeOnly(CodeOnlyReason.NOT_PAIRABLE)
-        assertEquals(none, PasswordCopy.pinForRow(RowLabel.Open, row, saved, emptySet()))
         assertEquals(none, PasswordCopy.pinForRow(RowLabel.NeedsUpdate, row, saved, emptySet()))
-        assertEquals(PairingOpening(listOf(PairingTab.CODE), PairingTab.CODE, askNow = true), PairingTabs.opening(true, none))
+        // A plain door is never dialed: the Code tab, and nothing asked.
+        assertEquals(PairingTabs.OLDER_MAC, PairingTabs.opening(true, none))
+    }
+
+    @Test fun addressesMatchByHostWhateverTheCaseOrPort() {
+        val m = mac.copy(worked = listOf("Studio.Example.TS.net:7455"), addresses = listOf(MacAddress("[fe80::1]".trim('[', ']'), 9, "lan", "x")))
+        val s = SavedMacs(listOf(m))
+        for (a in listOf("studio.example.ts.net:7455", "STUDIO.example.ts.net:50000", "[FE80::1]:1234"))
+            assertArrayEquals(a, fp, (PasswordCopy.pinForAddress(a, s, emptySet(), null) as PasswordPin.Key).fingerprint)
+        assertEquals(PasswordPin.AnyKey, PasswordCopy.pinForAddress("other.example:7455", s, emptySet(), null))
+    }
+
+    @Test fun lastWorkedAndTypedAddressesCount() {
+        val m = mac.copy(worked = emptyList(), lastWorked = "10.0.0.5:1")
+        assertTrue(PasswordCopy.pinForAddress("10.0.0.5:99", SavedMacs(listOf(m)), emptySet(), null) is PasswordPin.Key)
+    }
+
+    @Test fun theGuestsAddressPinsTheGuestsKey() {
+        val g = GuestMac("G", Random.nextBytes(32), "Office", "Office", "Office.local:7455")
+        assertArrayEquals(g.fingerprint, (PasswordCopy.pinForAddress("office.LOCAL:1", saved, emptySet(), g) as PasswordPin.Key).fingerprint)
+        val short = GuestMac("G", Random.nextBytes(5), "Office", "Office", "Office.local:7455")
+        assertEquals(PasswordPin.CodeOnly(CodeOnlyReason.NO_KEY), PasswordCopy.pinForAddress("office.local:1", saved, emptySet(), short))
+        assertEquals(PasswordPin.CodeOnly(CodeOnlyReason.NO_KEY), PasswordCopy.pinForRow(RowLabel.Guest(short), FoundRow("Office", emptyMap()), saved, emptySet()))
+    }
+
+    @Test fun twoMacsAtOneHostIsNeverPicked() {
+        val other = mac.copy(macID = "M2", fingerprint = Base64Url.encode(Random.nextBytes(32)), worked = listOf("100.64.0.9:1"))
+        assertEquals(PasswordPin.CodeOnly(CodeOnlyReason.OTHER_MAC), PasswordCopy.pinForAddress("100.64.0.9:7455", SavedMacs(listOf(mac, other)), emptySet(), null))
+    }
+
+    @Test fun aWrongLengthKeyIsNoKey() {
+        val bad = mac.copy(fingerprint = Base64Url.encode(Random.nextBytes(31)))
+        assertEquals(PasswordPin.CodeOnly(CodeOnlyReason.NO_KEY), PasswordCopy.pinForAddress("100.64.0.9:7455", SavedMacs(listOf(bad)), emptySet(), null))
+    }
+
+    @Test fun aKeyPinEqualsByContent() {
+        val a = PasswordPin.Key(byteArrayOf(1, 2)); val b = PasswordPin.Key(byteArrayOf(1, 2))
+        assertEquals(a, b); assertEquals(a.hashCode(), b.hashCode())
+        assertFalse(a == PasswordPin.Key(byteArrayOf(1, 3)))
+    }
+
+    @Test fun waitHoldsItsInputToo() {
+        assertEquals(Wait(1, Wait.Unit.SECONDS), PasswordCopy.wait(-5))
+        assertEquals(Wait(1, Wait.Unit.SECONDS), PasswordCopy.wait(0))
+        assertEquals(Wait(24, Wait.Unit.HOURS), PasswordCopy.wait(Int.MAX_VALUE))
+    }
+
+    @Test fun deleteTakesAWholeSurrogatePairAndTheArrayIsZeroed() {
+        val b = PasswordBuffer(8)
+        b.append('a'); for (c in "\uD83D\uDE00") b.append(c)
+        b.delete()
+        assertEquals(1, b.length)
+        assertEquals('\u0000', b.backing()[1]); assertEquals('\u0000', b.backing()[2])
+        b.append('z')
+        b.take()
+        assertTrue(b.backing().all { it == '\u0000' })
+        b.append('q'); b.clear()
+        assertTrue(b.backing().all { it == '\u0000' })
+        // a lone low surrogate goes alone
+        b.append('\uDE00'); b.delete(); assertEquals(0, b.length)
     }
 
     @Test fun theBufferTakesAndZeroes() {
