@@ -8,7 +8,14 @@ import app.sill.protocol.client.PairingClient
  * Found again by the Bonjour name of the row it paired at ([bonjourName]; spec Q3: the host gives a guest
  * a random recognition key, so its tag names nothing), else at [hostPort], always pinned to [fingerprint].
  */
-class GuestMac(val macID: String, val fingerprint: ByteArray, val name: String, val bonjourName: String?, val hostPort: String)
+class GuestMac(val macID: String, val fingerprint: ByteArray, val name: String, val bonjourName: String?, val hostPort: String) {
+    // Equality is by content, the fingerprint included, so RowLabel.Guest compares by what the guest is.
+    override fun equals(other: Any?): Boolean = other is GuestMac && macID == other.macID &&
+        fingerprint.contentEquals(other.fingerprint) && name == other.name &&
+        bonjourName == other.bonjourName && hostPort == other.hostPort
+
+    override fun hashCode(): Int = listOf(macID, fingerprint.contentHashCode(), name, bonjourName, hostPort).hashCode()
+}
 
 object GuestPolicy {
     /** The Mac forgets its guest this long after the guest's last session (GuestPass.grace on the host). */

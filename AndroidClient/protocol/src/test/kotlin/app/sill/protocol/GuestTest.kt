@@ -101,4 +101,30 @@ class GuestTest {
         assertFalse(g.fingerprint.all { it == 0.toByte() })
         assertEquals("Studio", g.bonjourName)
     }
+
+    @Test fun aSavedMacsTagWinsEvenWhenItHasTheGuestsName() {
+        val key = Random.nextBytes(32)
+        val mac = SavedMac("M1", Base64Url.encode(Random.nextBytes(32)), "Studio", Base64Url.encode(key), bonjourName = "Studio", pairedAt = 1.0)
+        val row = FoundRow("Studio", mapOf("p" to "1", "r" to RecognitionTag.make(key, Random.nextBytes(6))))
+        assertEquals(RowLabel.Paired(mac), RowPolicy.label(row, SavedMacs(listOf(mac)), guest))
+    }
+
+    @Test fun aRevokedSavedMacsNameIsNotTheGuests() {
+        val mac = SavedMac("M1", Base64Url.encode(Random.nextBytes(32)), "Studio", Base64Url.encode(Random.nextBytes(32)), bonjourName = "Studio", pairedAt = 1.0, revoked = true)
+        assertEquals(RowLabel.NotPaired(null), RowPolicy.label(FoundRow("Studio", tlsDoor), SavedMacs(listOf(mac)), guest))
+    }
+
+    @Test fun aGuestsUpdateAndQuitRevokeNothingAndNeverDialFromAfar() {
+        val update = GoodbyePolicy.outcome(Goodbye(Goodbye.UPDATE, message = "Update Sill."), saved = false, guest = true)
+        assertFalse(update.revoke); assertFalse(update.reconnect); assertFalse(update.remoteAllowed)
+        val quit = GoodbyePolicy.outcome(Goodbye(Goodbye.QUIT), saved = false, guest = true)
+        assertFalse(quit.revoke); assertTrue(quit.reconnect); assertFalse(quit.remoteAllowed)
+    }
+
+    @Test fun guestsAreEqualByContent() {
+        val copy = GuestMac(guest.macID, guest.fingerprint.copyOf(), guest.name, guest.bonjourName, guest.hostPort)
+        assertEquals(guest, copy)
+        assertEquals(guest.hashCode(), copy.hashCode())
+        assertFalse(guest == GuestMac(guest.macID, Random.nextBytes(32), guest.name, guest.bonjourName, guest.hostPort))
+    }
 }
