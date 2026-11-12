@@ -381,7 +381,8 @@ write("macinfo.json", [verdict("valid", signed), verdict("tamperedSignature", ta
 let typedInputs = ["", "   ", "\t\n", "k7m2-x9pq", "K7M2 X9PQ", "K7M2\u{2011}X9PQ", "k7m2\u{00A0}x9pq", "K7M2\u{2212}X9PQ",
                    "K7M2X9PQ1", "K7M2X9P0", "K7M2X9PI", "Harbor-Lamp-7-Quiet", "  Harbor Lamp 7 Quiet  ",
                    "Mật khẩu 7 Bến Nghé!", "Ma\u{0323}\u{0302}t kha\u{0302}\u{0309}u 7 Be\u{0302}\u{0301}n Nghe\u{0301}!",
-                   "\u{FF21}\u{FF22}\u{FF23}\u{FF24}\u{FF12}\u{FF13}\u{FF14}\u{FF15}", "k7m2\u{2013}x9pq\u{2014}"]
+                   "\u{FF21}\u{FF22}\u{FF23}\u{FF24}\u{FF12}\u{FF13}\u{FF14}\u{FF15}", "k7m2\u{2013}x9pq\u{2014}",
+                   "K7M2 \u{0301}X9PQ", "K7M2 \u{200D}X9PQ", " \u{0301}", "k\u{1F3FB}7M2X9PQ", "-\u{200D}", "K7M2-\u{200D}X9PQ"]
 func typedJSON(_ t: PasswordPairing.Typed) -> [String: Any] {
     switch t {
     case .empty: return ["kind": "empty"]
@@ -390,7 +391,8 @@ func typedJSON(_ t: PasswordPairing.Typed) -> [String: Any] {
     }
 }
 let keyedInputs = ["k7m2-x9pq", "Harbor-Lamp-7-Quiet", "Mật khẩu 7 Bến Nghé!",
-                   "Ma\u{0323}\u{0302}t kha\u{0302}\u{0309}u 7 Be\u{0302}\u{0301}n Nghe\u{0301}!"]
+                   "Ma\u{0323}\u{0302}t kha\u{0302}\u{0309}u 7 Be\u{0302}\u{0301}n Nghe\u{0301}!",
+                   "😀😀pw", "Harbor-Lamp-7-Quiet-Harbor-Lamp-7-Quiet-Harbor-Lamp-7-Quiet-Mật khẩu-Bến Nghé-0123456789"]
 var keyed: [[String: Any]] = []
 for input in keyedInputs {
     let typed = PasswordPairing.classify(input)
