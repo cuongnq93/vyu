@@ -375,3 +375,37 @@ func verdict(_ name: String, _ s: SignedMacInfo) -> [String: Any] {
 write("macinfo.json", [verdict("valid", signed), verdict("tamperedSignature", tampered),
                        verdict("wrongMacID", SignedMacInfo.signing(wrongID, with: macKey)!),
                        verdict("shortKey", shortKey), verdict("otherInfo", otherInfo)])
+
+// MARK: password.json
+
+let typedInputs = ["", "   ", "\t\n", "k7m2-x9pq", "K7M2 X9PQ", "K7M2\u{2011}X9PQ", "k7m2\u{00A0}x9pq", "K7M2\u{2212}X9PQ",
+                   "K7M2X9PQ1", "K7M2X9P0", "K7M2X9PI", "Harbor-Lamp-7-Quiet", "  Harbor Lamp 7 Quiet  ",
+                   "Mật khẩu 7 Bến Nghé!", "Ma\u{0323}\u{0302}t kha\u{0302}\u{0309}u 7 Be\u{0302}\u{0301}n Nghe\u{0301}!",
+                   "\u{FF21}\u{FF22}\u{FF23}\u{FF24}\u{FF12}\u{FF13}\u{FF14}\u{FF15}", "k7m2\u{2013}x9pq\u{2014}"]
+func typedJSON(_ t: PasswordPairing.Typed) -> [String: Any] {
+    switch t {
+    case .empty: return ["kind": "empty"]
+    case .password(let p): return ["kind": "password", "value": p]
+    case .oneTime(let o): return ["kind": "oneTime", "value": o]
+    }
+}
+let keyedInputs = ["k7m2-x9pq", "Harbor-Lamp-7-Quiet", "Mật khẩu 7 Bến Nghé!",
+                   "Ma\u{0323}\u{0302}t kha\u{0302}\u{0309}u 7 Be\u{0302}\u{0301}n Nghe\u{0301}!"]
+var keyed: [[String: Any]] = []
+for input in keyedInputs {
+    let typed = PasswordPairing.classify(input)
+    let method = typed.method!
+    let k = PasswordPairing.key(typed, macFingerprint: macFP)!
+    let gen = PairingProof.generation(forMethod: method)
+    keyed.append(["input": input, "method": method, "keyHex": hex(k.withUnsafeBytes { Data($0) }),
+                  "deviceProofHex": hex(PairingProof.deviceProof(key: k, deviceFingerprint: devFP, macFingerprint: macFP, generation: gen)),
+                  "macProofHex": hex(PairingProof.macProof(key: k, macFingerprint: macFP, deviceFingerprint: devFP, generation: gen))])
+}
+write("password.json", [
+    "alphabet": PasswordPairing.oneTimeAlphabet, "length": PasswordPairing.oneTimeLength, "generation": PasswordPairing.generation,
+    "classify": typedInputs.map { ["input": $0, "typed": typedJSON(PasswordPairing.classify($0)), "folded": PasswordPairing.fold($0)] },
+    "macFingerprintHex": hex(macFP), "deviceFingerprintHex": hex(devFP),
+    "keys": keyed,
+    "generations": Dictionary(uniqueKeysWithValues: ["password", "oneTime", "code", "qr", "ask", "cancel"].map { ($0, PairingProof.generation(forMethod: $0)) }),
+    "display": ["K7M2X9PQ": PasswordPairing.display("K7M2X9PQ"), "ABC": PasswordPairing.display("ABC")],
+])
