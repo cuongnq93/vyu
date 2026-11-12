@@ -4,6 +4,7 @@ import app.sill.protocol.model.MacAddress
 import app.sill.protocol.pairing.Base64Url
 import app.sill.protocol.pairing.MacId
 import app.sill.protocol.pairing.PairLink
+import app.sill.protocol.pairing.PairLinkMask
 import app.sill.protocol.pairing.PairingCode
 import app.sill.protocol.pairing.ParsedAddress
 import app.sill.protocol.policy.AddMacPlan
@@ -175,5 +176,31 @@ class AddMacFlowTest {
         var n = 0
         LinkPairing.run(candidates, link.fingerprint, { n > 0 }) { _, _ -> n++; throw IOException() }
         assertEquals(1, n)
+    }
+
+    // Fix round 2.
+
+    @Test fun aCodeThatMetAnotherKeyAtAKnownMacSuspectsItAndTheNextCodeReplacesIt() {
+        assertEquals(macA.macID, AddMacPlans.suspectOnOtherKey(PasswordPin.Key(fpA), saved))
+        // Any key (probed), or a key no saved Mac has (the guest's): nobody is suspected.
+        assertNull(AddMacPlans.suspectOnOtherKey(PasswordPin.AnyKey, saved))
+        assertNull(AddMacPlans.suspectOnOtherKey(PasswordPin.Key(Random.nextBytes(32)), saved))
+        val next = AddMacPlans.decide("100.64.0.1", PairingTab.CODE, false, code, saved, setOf(macA.macID), null) as AddMacPlan.Code
+        assertEquals(PasswordPin.AnyKey, next.pin)
+        assertEquals(macA.macID, next.replaces)
+    }
+
+    @Test fun aLinksSecretIsMaskedAndItsLengthKept() {
+        val secret = ByteArray(16) { 9 }
+        val url = PairLink.create(fpA, secret, "Studio", 7455, listOf(ParsedAddress("100.64.0.1", null, ParsedAddress.Kind.IPV4))).url
+        val masked = PairLinkMask.mask(url)
+        assertEquals(url.length, masked.length)
+        assertTrue(Base64Url.encode(secret) !in masked)
+        assertTrue("n=Studio" in masked && "p=7455" in masked && "a=100.64.0.1" in masked && Base64Url.encode(fpA) in masked)
+        assertEquals("sill://pair?v=1&s=•••&n=X", PairLinkMask.mask("sill://pair?v=1&s=abc&n=X"))
+        assertEquals("SILL://pair?S=••&code=••••&proof=•#f", PairLinkMask.mask("SILL://pair?S=ab&code=1234&proof=x#f"))
+        assertEquals("sill://pair?s=", PairLinkMask.mask("sill://pair?s="))
+        // Not a link: as typed.
+        assertEquals("100.64.0.1:7455", PairLinkMask.mask("100.64.0.1:7455"))
     }
 }

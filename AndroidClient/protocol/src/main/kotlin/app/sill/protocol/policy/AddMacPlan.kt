@@ -86,6 +86,14 @@ object AddMacPlans {
             null
         }
 
+    /**
+     * A code pinned to a saved Mac's key [pin] met another key at its address: that Mac may have been set up
+     * again, so it is suspected (as a row's refused key makes it), and the next code there pairs with any key
+     * in place of its record ([replacedAt]). Any key, or a key no saved Mac has (the guest's): nobody.
+     */
+    fun suspectOnOtherKey(pin: PasswordPin, saved: SavedMacs): String? =
+        (pin as? PasswordPin.Key)?.let { saved.byFingerprint(it.fingerprint)?.macID }
+
     /** The key a first probe at [label] (host:port) saw, which the next password try there pins (R11). */
     data class Probed(val label: String, val key: PasswordPin.Key)
 

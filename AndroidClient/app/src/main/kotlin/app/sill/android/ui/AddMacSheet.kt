@@ -60,6 +60,9 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -77,6 +80,7 @@ import app.sill.protocol.input.DeckTarget
 import app.sill.protocol.input.ModifierLatch
 import app.sill.protocol.layout.StreamLayout
 import app.sill.protocol.pairing.PairLink
+import app.sill.protocol.pairing.PairLinkMask
 import app.sill.protocol.pairing.PairingEntry
 import app.sill.protocol.pairing.PasswordBuffer
 import app.sill.protocol.pairing.SafeText
@@ -294,6 +298,8 @@ internal fun AddMacBody(
                 label = { Text(stringResource(R.string.add_mac_address_label)) },
                 placeholder = { Text(stringResource(R.string.address_placeholder)) },
                 singleLine = true,
+                // A pasted link's secret shows, and is read, as bullets; the field stays editable.
+                visualTransformation = if (link) LinkMask else VisualTransformation.None,
                 colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = colors.surfaceContainerLowest, unfocusedContainerColor = colors.surfaceContainerLowest),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next, autoCorrectEnabled = false),
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
@@ -389,4 +395,9 @@ internal fun DeckAddressField(text: String, active: Boolean, modifier: Modifier 
             }
         }
     }
+}
+
+/** A sill://pair link with its secret as bullets ([PairLinkMask]): one bullet a character, so offsets map one to one. */
+private object LinkMask : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText = TransformedText(AnnotatedString(PairLinkMask.mask(text.text)), OffsetMapping.Identity)
 }

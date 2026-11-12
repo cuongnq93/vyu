@@ -987,8 +987,11 @@ class StreamClient(
         pending = p
         _state.update { s -> s.addMac?.let { s.copy(addMac = it.copy(step = AddMacUi.Step.CHECKING, tab = PairingTab.CODE, error = null, retryAtMs = null)) } ?: s }
         Log.i(TAG, "pairing: the code typed for ${target.label}")
+        val snapshot = saved
         val dial = SillTls.Dial().also { pairingDial = it }
         pairingJob = scope.launch {
+            // The saved Mac whose key the code was pinned to, if any: suspected should another key answer there.
+            var pinnedMac: String? = null
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val address = resolved(target.address)
@@ -996,6 +999,7 @@ class StreamClient(
                     // A name's address may be a known Mac's: its key, no probe; code-only there is any key (the code proves it).
                     val pin = AddMacPlans.codePin(PasswordCopy.afterResolve(p.pin, there.pin))
                     val replaces = step.replaces ?: there.replaces?.takeIf { p.pin == PasswordPin.AnyKey }
+                    pinnedMac = AddMacPlans.suspectOnOtherKey(pin, snapshot)
                     val macKey = when (pin) {
                         is PasswordPin.Key -> pin.fingerprint.copyOf()
                         else -> pairing.probeKey(address, dial)
@@ -1005,7 +1009,16 @@ class StreamClient(
             }
             if (pairingDial !== dial) return@launch
             pairingDial = null
-            result.fold({ onSheetCodeAnswer(p, it.address, it.answer, it.replaces) }, { onPairingError(target, it) })
+            result.fold({ onSheetCodeAnswer(p, it.address, it.answer, it.replaces) }) { e ->
+                // A known Mac's address answered with another key: set up again, or a look-alike. Suspected, so
+                // the next code there pairs with any key in its place (AddMacPlan.Code.replaces).
+                val mac = pinnedMac
+                if (e is PinMismatchException && mac != null) {
+                    Log.i(TAG, "pairing: another key answered at ${target.label}, the address of $mac; it may have been set up again")
+                    suspected.add(mac)
+                }
+                onPairingError(target, e)
+            }
         }
     }
 
