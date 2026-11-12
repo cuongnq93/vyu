@@ -113,9 +113,10 @@ package final class PasswordAccess {
                                  joinedAt: Date(timeIntervalSince1970: (wall + g.joinedAt - now).rounded()), inSession: g.sessions > 0)
         }
         let running = pauses.filter { $0.value.until.timeIntervalSince1970 > wall }
-        let latest = pauses.values.max { $0.until < $1.until }
+        // One door's pause whole: the one that ends soonest (PasswordGates.shownPause).
+        let shown = PasswordGates.shownPause(pauses, until: { $0.until.timeIntervalSince1970 }, now: wall)?.pause
         return PasswordStatus(unattended: unattendedState, oneTimeOn: oneTimeOn, oneTime: oneTimeOn ? oneTime?.text : nil, guests: list,
-                              pausedUntil: running.values.map(\.until).min(), pausedAfter: latest?.after ?? 0, pausedFrom: latest?.from,
+                              pausedUntil: shown?.until, pausedAfter: shown?.after ?? 0, pausedFrom: shown?.from,
                               pausedTitle: PasswordGates.menuTitle(paused: Set(running.keys)) ?? "Password Pairing Paused")
     }
 

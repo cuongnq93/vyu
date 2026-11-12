@@ -196,5 +196,18 @@ for _ in 0..<2_000 {
 }
 check("2,000 random sessions at both doors: each door as its own gate alone", doorsOK)
 
+// The status names one door's pause whole (the review's follow-up): the one that ends soonest, its count and source.
+typealias Pz = (until: Double, after: Int, from: String)
+let bothPaused: [Gs.Door: Pz] = [.home: (until: 900, after: 5, from: "10.0.0.2"), .remote: (until: 300, after: 5, from: "203.0.113.9")]
+let soon = Gs.shownPause(bothPaused, until: { $0.until }, now: 100)
+check("both paused: the remote one, ending first, with its own source", soon?.door == .remote && soon?.pause.until == 300 && soon?.pause.from == "203.0.113.9")
+let later = Gs.shownPause(bothPaused, until: { $0.until }, now: 400)
+check("once the remote one ended: the home one, whole", later?.door == .home && later?.pause.until == 900 && later?.pause.from == "10.0.0.2")
+check("none running: none shown", Gs.shownPause(bothPaused, until: { $0.until }, now: 900) == nil
+      && Gs.shownPause([Gs.Door: Pz](), until: { $0.until }, now: 0) == nil)
+let tie: [Gs.Door: Pz] = [.home: (until: 500, after: 5, from: "h"), .remote: (until: 500, after: 5, from: "r")]
+check("a tie: the home door's", Gs.shownPause(tie, until: { $0.until }, now: 0)?.pause.from == "h")
+check("one door paused: that one", Gs.shownPause([.remote: (until: 50, after: 5, from: "r")] as [Gs.Door: Pz], until: { $0.until }, now: 0)?.door == .remote)
+
 print("\(passes) passed, \(fails) failed")
 exit(fails == 0 ? 0 : 1)

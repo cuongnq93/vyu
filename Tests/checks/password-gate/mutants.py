@@ -49,5 +49,14 @@ M = [
     ('the menu never names a door', GATE, '        case [.home]: return "Password Pairing Paused on This Network"\n        case [.remote]: return "Password Pairing Paused for Remote Access"\n',
      ''),
     ('the menu says nothing when both are paused', GATE, '        default: return "Password Pairing Paused"', '        default: return nil'),
+    # The status names one door's pause whole (the review's follow-up).
+    ('the pause that ends last shown', GATE, '            if let s = shown, until(s.pause) <= until(p) { continue }',
+     '            if let s = shown, until(s.pause) >= until(p) { continue }'),
+    ('an ended pause shown', GATE, '            guard let p = pauses[door], until(p) > now else { continue }',
+     '            guard let p = pauses[door] else { continue }'),
+    ('a tie goes to the remote door', GATE, '            if let s = shown, until(s.pause) <= until(p) { continue }',
+     '            if let s = shown, until(s.pause) < until(p) { continue }'),
+    ('the home door alone looked at', GATE, '        for door in Door.allCases {\n            guard let p = pauses[door]',
+     '        for door in [Door.home] {\n            guard let p = pauses[door]'),
 ]
 sys.exit(0 if module.mutate("password-gate", M, sys.argv[1]) else 1)

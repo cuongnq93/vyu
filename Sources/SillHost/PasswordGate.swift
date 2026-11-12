@@ -152,6 +152,19 @@ struct PasswordGates: Sendable {
         "Password: \(PasswordGate.maxWrong) wrong passwords \(door.words); password pairing paused there for \(duration)."
     }
 
+    /// The pause the status names (its time, its count and its source together): the one still running that
+    /// ends soonest, the home door's on a tie; nil when none runs. Each door's fields stay its own, so a status
+    /// never shows one door's end with another's source.
+    static func shownPause<P>(_ pauses: [Door: P], until: (P) -> Double, now: Double) -> (door: Door, pause: P)? {
+        var shown: (door: Door, pause: P)?
+        for door in Door.allCases {
+            guard let p = pauses[door], until(p) > now else { continue }
+            if let s = shown, until(s.pause) <= until(p) { continue }
+            shown = (door, p)
+        }
+        return shown
+    }
+
     /// The menu's line while a pause runs: the door it names when only one is paused.
     static func menuTitle(paused: Set<Door>) -> String? {
         switch paused {
