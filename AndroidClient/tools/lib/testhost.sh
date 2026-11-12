@@ -15,7 +15,7 @@ start_host() {
     # The identity folder is the host's own name's, or an existing one (HOST_DIR, kept across runs: look.sh --paired) to keep its identity and trust list.
     local dir="${HOST_DIR:-$work/$name}"
     [ -d "$dir" ] || mkdir -m 700 "$dir"
-    SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 SILL_TEST_INPUT_LOG=1 \
+    SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 SILL_TEST_NO_SCREEN=1 SILL_TEST_INPUT_LOG=1 \
         SILL_TEST_POINTER_PATH="$work/pointer.path" SILL_TEST_REMOTE_DIR="$dir" \
         "$root/.build/release/SillHost" --synthetic --pairing "$@" > "$work/$name.log" 2>&1 &
     host_pid=$!
@@ -37,6 +37,17 @@ start_host() {
     fi
     if [ -n "$problem" ]; then echo "FAIL: host $name: $problem"; cat "$work/$name.log"; exit 1; fi
     echo "  host $name: home door $home_port${remote_port:+, remote door $remote_port}"
+}
+
+# one_time_password NAME: the newest one-time password host NAME printed ("One-time password: K7M2‑X9PQ"),
+# waiting up to 5 s for the first. The CLI folds the non-breaking hyphen away.
+one_time_password() {
+    local log="$work/$1.log"
+    for _ in $(seq 1 20); do
+        if grep -q 'One-time password: ' "$log"; then break; fi
+        sleep 0.25
+    done
+    grep -o 'One-time password: [^ ]*' "$log" | tail -1 | sed 's/One-time password: //'
 }
 
 stop_host() {
