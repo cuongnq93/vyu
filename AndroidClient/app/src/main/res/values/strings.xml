@@ -169,4 +169,7 @@
     <string name="trackpad_hint">One finger to move · Tap to click · Two fingers to scroll</string>
     <string name="guest_ended">Your guest session on %1$s ended.</string>
     <string name="row_guest">Guest</string>
+    <string name="password_new_key">%1$s has a new key. Pair with the code it shows.</string>
+    <string name="password_other_mac">This isn’t the %1$s this %2$s paired with. Pair with the code it shows.</string>
+    <string name="password_no_key">This %2$s keeps no key for %1$s. Pair with the code it shows.</string>
 </resources>

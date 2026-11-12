@@ -1,0 +1,148 @@
+package app.sill.protocol
+
+import app.sill.protocol.pairing.Base64Url
+import app.sill.protocol.pairing.PasswordBuffer
+import app.sill.protocol.policy.FoundRow
+import app.sill.protocol.policy.GuestMac
+import app.sill.protocol.policy.PairingOpening
+import app.sill.protocol.policy.PairingTab
+import app.sill.protocol.policy.PairingTabs
+import app.sill.protocol.policy.PasswordCopy
+import app.sill.protocol.policy.CodeOnlyReason
+import app.sill.protocol.policy.PasswordPin
+import app.sill.protocol.policy.PasswordRefusal
+import app.sill.protocol.policy.RowLabel
+import app.sill.protocol.policy.Wait
+import app.sill.protocol.saved.SavedMac
+import app.sill.protocol.saved.SavedMacs
+import kotlin.random.Random
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PasswordCopyTest {
+    private val fp = Random.nextBytes(32)
+    private val mac = SavedMac("M1", Base64Url.encode(fp), "Studio", Base64Url.encode(Random.nextBytes(32)), bonjourName = "Studio", pairedAt = 1.0, worked = listOf("100.64.0.9:7455"))
+    private val saved = SavedMacs(listOf(mac))
+
+    @Test fun waitsAsSwiftWordsThem() {
+        assertEquals(Wait(1, Wait.Unit.SECONDS), PasswordCopy.wait(1))
+        assertEquals(Wait(40, Wait.Unit.SECONDS), PasswordCopy.wait(40))
+        assertEquals(Wait(1, Wait.Unit.MINUTES), PasswordCopy.wait(60))
+        assertEquals(Wait(2, Wait.Unit.MINUTES), PasswordCopy.wait(61))
+        assertEquals(Wait(15, Wait.Unit.MINUTES), PasswordCopy.wait(900))
+        assertEquals(Wait(1, Wait.Unit.HOURS), PasswordCopy.wait(3600))
+        assertEquals(Wait(24, Wait.Unit.HOURS), PasswordCopy.wait(86_400))
+    }
+
+    @Test fun retryAfterIsHeldToOneSecondToADay() {
+        assertEquals(1, PasswordCopy.clampedSeconds(0.2, 60.0))
+        assertEquals(1, PasswordCopy.clampedSeconds(0.0, 60.0))
+        assertEquals(1, PasswordCopy.clampedSeconds(-1e300, 60.0))
+        assertEquals(86_400, PasswordCopy.clampedSeconds(1e300, 60.0))
+        assertEquals(86_400, PasswordCopy.clampedSeconds(Double.POSITIVE_INFINITY, 60.0))
+        assertEquals(1, PasswordCopy.clampedSeconds(Double.NEGATIVE_INFINITY, 60.0))
+        assertEquals(1, PasswordCopy.clampedSeconds(Double.NaN, 60.0))
+        assertEquals(60, PasswordCopy.clampedSeconds(null, 60.0))
+        assertEquals(300, PasswordCopy.clampedSeconds(299.2, 60.0))
+    }
+
+    @Test fun refusalsAsSwift() {
+        assertEquals(PasswordRefusal.Wrong(3), PasswordCopy.refusal("password", 3, null, oneTime = false))
+        assertEquals(PasswordRefusal.Wrong(null), PasswordCopy.refusal("password", null, null, oneTime = false))
+        assertEquals(PasswordRefusal.Wrong(null), PasswordCopy.refusal("password", 0, null, oneTime = false))
+        assertEquals(PasswordRefusal.WrongOneTimeLast, PasswordCopy.refusal("password", 0, null, oneTime = true))
+        assertEquals(PasswordRefusal.Wrong(2), PasswordCopy.refusal("password", 2, null, oneTime = true))
+        assertEquals(PasswordRefusal.Paused(Wait(5, Wait.Unit.MINUTES), 300), PasswordCopy.refusal("paused", null, 300.0, oneTime = false))
+        assertEquals(PasswordRefusal.Paused(Wait(1, Wait.Unit.MINUTES), 60), PasswordCopy.refusal("paused", null, null, oneTime = false))
+        assertEquals(PasswordRefusal.Off(oneTime = true), PasswordCopy.refusal("off", null, null, oneTime = true))
+        assertEquals(PasswordRefusal.Off(oneTime = false), PasswordCopy.refusal("off", null, null, oneTime = false))
+        assertEquals(PasswordRefusal.OlderMac, PasswordCopy.refusal("closed", null, null, oneTime = false))
+        assertEquals(PasswordRefusal.Busy(Wait(2, Wait.Unit.SECONDS), 2), PasswordCopy.refusal("busy", null, 1.5, oneTime = false))
+        assertEquals(PasswordRefusal.Busy(Wait(1, Wait.Unit.SECONDS), 1), PasswordCopy.refusal("busy", null, null, oneTime = false))
+        assertNull(PasswordCopy.refusal("code", 2, null, oneTime = false))
+        assertNull(PasswordCopy.refusal("later", null, null, oneTime = false))
+        assertNull(PasswordCopy.refusal(null, null, null, oneTime = false))
+    }
+
+    @Test fun theButtonWaitsOutAPauseOrABusy() {
+        assertEquals(301_000L, PasswordCopy.retryAtMs(PasswordRefusal.Paused(Wait(5, Wait.Unit.MINUTES), 300), 1_000))
+        assertEquals(3_000L, PasswordCopy.retryAtMs(PasswordRefusal.Busy(Wait(2, Wait.Unit.SECONDS), 2), 1_000))
+        assertNull(PasswordCopy.retryAtMs(PasswordRefusal.Wrong(3), 1_000))
+    }
+
+    @Test fun aSavedMacsRowPinsItsKeyRevokedOrSuspected() {
+        val row = FoundRow("Studio", mapOf("p" to "1"))
+        assertArrayEquals(fp, (PasswordCopy.pinForRow(RowLabel.Paired(mac), row, saved, emptySet()) as PasswordPin.Key).fingerprint)
+        val revoked = mac.copy(revoked = true)
+        assertArrayEquals(fp, (PasswordCopy.pinForRow(RowLabel.NotPaired(revoked), row, SavedMacs(listOf(revoked)), emptySet()) as PasswordPin.Key).fingerprint)
+    }
+
+    @Test fun aSavedMacWithoutAKeyToPinIsCodeOnly() {
+        val keyless = mac.copy(fingerprint = "")
+        assertEquals(PasswordPin.CodeOnly(CodeOnlyReason.NO_KEY), PasswordCopy.pinForRow(RowLabel.NotPaired(keyless), FoundRow("Studio", mapOf("p" to "1")), SavedMacs(listOf(keyless)), emptySet()))
+    }
+
+    @Test fun anUnsavedRowUnderASavedMacsNameIsCodeOnly() {
+        // A tag naming no saved Mac, or none, under a saved Mac's name: that Mac set up again, or a look-alike.
+        assertEquals(PasswordPin.CodeOnly(CodeOnlyReason.OTHER_MAC), PasswordCopy.pinForRow(RowLabel.NotPaired(null), FoundRow("Studio", mapOf("p" to "1", "r" to "AAAAAAAAAAAAAAAA")), saved, emptySet()))
+        assertEquals(PasswordPin.CodeOnly(CodeOnlyReason.OTHER_MAC), PasswordCopy.pinForRow(RowLabel.NotPaired(null), FoundRow("Studio", mapOf("p" to "1")), saved, emptySet()))
+    }
+
+    @Test fun anUnknownMacsRowTakesAnyKey() =
+        assertEquals(PasswordPin.AnyKey, PasswordCopy.pinForRow(RowLabel.NotPaired(null), FoundRow("Office", mapOf("p" to "1")), saved, emptySet()))
+
+    @Test fun aGuestsRowPinsTheGuestsKey() {
+        val g = GuestMac("G", Random.nextBytes(32), "Office", "Office", "x:1")
+        assertArrayEquals(g.fingerprint, (PasswordCopy.pinForRow(RowLabel.Guest(g), FoundRow("Office", emptyMap()), saved, emptySet()) as PasswordPin.Key).fingerprint)
+    }
+
+    @Test fun anAddressASavedMacWasReachedAtPinsItsKey() {
+        assertArrayEquals(fp, (PasswordCopy.pinForAddress("100.64.0.9:7455", saved, emptySet()) as PasswordPin.Key).fingerprint)
+        assertEquals(PasswordPin.AnyKey, PasswordCopy.pinForAddress("203.0.113.9:7455", saved, emptySet()))
+    }
+
+    @Test fun theCardsTabs() {
+        assertEquals(PairingOpening(listOf(PairingTab.PASSWORD, PairingTab.CODE), PairingTab.PASSWORD, askNow = false), PairingTabs.opening(true, PasswordPin.AnyKey))
+        assertEquals(PairingOpening(listOf(PairingTab.PASSWORD, PairingTab.CODE), PairingTab.PASSWORD, askNow = false), PairingTabs.opening(true, PasswordPin.Key(fp)))
+        assertEquals(PairingOpening(listOf(PairingTab.CODE), PairingTab.CODE, askNow = true), PairingTabs.opening(false, PasswordPin.AnyKey))
+        assertEquals(PairingOpening(listOf(PairingTab.CODE), PairingTab.CODE, askNow = true), PairingTabs.opening(true, PasswordPin.CodeOnly(CodeOnlyReason.NEW_KEY)))
+        assertEquals(PairingOpening(listOf(PairingTab.CODE), PairingTab.CODE, askNow = false), PairingTabs.OLDER_MAC)
+    }
+
+    @Test fun aSuspectedMacIsCodeOnlyNewKey() {
+        val row = FoundRow("Studio", mapOf("p" to "1"))
+        val newKey = PasswordPin.CodeOnly(CodeOnlyReason.NEW_KEY)
+        assertEquals(newKey, PasswordCopy.pinForRow(RowLabel.Paired(mac), row, saved, setOf("M1")))
+        val revoked = mac.copy(revoked = true)
+        assertEquals(newKey, PasswordCopy.pinForRow(RowLabel.NotPaired(revoked), row, SavedMacs(listOf(revoked)), setOf("M1")))
+        assertEquals(newKey, PasswordCopy.pinForAddress("100.64.0.9:7455", saved, setOf("M1")))
+        assertTrue(PasswordCopy.pinForRow(RowLabel.Paired(mac), row, saved, setOf("Other")) is PasswordPin.Key)
+        assertTrue(PasswordCopy.pinForAddress("100.64.0.9:7455", saved, setOf("Other")) is PasswordPin.Key)
+    }
+
+    @Test fun openAndPlainRowsHaveNoPasswordPin() {
+        val row = FoundRow("Office", emptyMap())
+        val none = PasswordPin.CodeOnly(CodeOnlyReason.NOT_PAIRABLE)
+        assertEquals(none, PasswordCopy.pinForRow(RowLabel.Open, row, saved, emptySet()))
+        assertEquals(none, PasswordCopy.pinForRow(RowLabel.NeedsUpdate, row, saved, emptySet()))
+        assertEquals(PairingOpening(listOf(PairingTab.CODE), PairingTab.CODE, askNow = true), PairingTabs.opening(true, none))
+    }
+
+    @Test fun theBufferTakesAndZeroes() {
+        val b = PasswordBuffer(4)
+        for (c in "abcd") assertTrue(b.append(c))
+        assertFalse(b.append('e'))
+        b.delete()
+        val taken = b.take()
+        assertEquals("abc", String(taken))
+        assertTrue(b.isEmpty)
+        assertEquals(0, b.length)
+        b.append('x')
+        b.clear()
+        assertTrue(b.isEmpty)
+    }
+}
