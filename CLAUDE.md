@@ -29,7 +29,15 @@ name the door (`password-gate` 50, 23 of 23). K3 a guest gets 32 random bytes as
 found by the Bonjour name it paired on (`GuestPass.recognitionKey`, `DiscoveryPolicy.guestRow`; `guest-pass` 22,
 13 of 13). K4 the viewer shares the clipboard by itself only on a pinned session
 (`DiscoveryPolicy.sharesClipboardByItself`; `home-device` 245, 156 of 156). Untested: loopback.sh (the screen
-was locked), and K4 live (a locked Mac shares no clipboard).
+was locked), and K4 live (a locked Mac shares no clipboard). Known (K4): after Pair This Mac… on a session at an
+open door, the clipboard is shared by itself only from the next connection (the session stays unpinned until then).
+**Fix round** (the reviews' minors): each of PasswordCopy's `duration` and `maxDuration` its own comment; a row
+under a saved Mac's name says "This isn’t the ‹Mac› this ‹device› paired with. …", "has a new key" only for a
+real new key (`PasswordPin.codeOnly`'s reason; `password-copy` 39, 26 of 26; `connect-rows` 30, 23 of 23); DEBUG
+`-SillHomePassword` through the same pin rule; kind 26's drawn position held to -1…2 (`MacPointer.drawnSpan`;
+`pointer-control` 164, 39 of 39); a password's ok takes its key and `access` from one fact (`GuestPass.okFields`;
+`guest-pass` 25, 17 of 17); the gate's door mapped by an exhaustive switch; the paused status names the pause that
+ends soonest whole (`PasswordGates.shownPause`; `password-gate` 55, 27 of 27).
 
 **Password access and the new Connect window (2026-11-06/07, branch `password-access` from main at 4796b20
 of the personal repository `cuongnq93/sill`, phase 1 of 3; for personal use, never sent to Saffsanity/sill).**
