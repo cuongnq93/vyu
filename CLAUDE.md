@@ -21,7 +21,14 @@ opens such a row on Code with "‹Mac› has a new key. Pair with the code it sh
 day off the sound's ignored and `behindMs` held (`audio-playout` 224, 44 of 44). F6 Sill.app's saved Macs and
 groups from its own domain only. SECURITY.md's known paragraph rewritten, two items added. **Untested:** every
 fix on a device and in Sill.app itself (the copies' marker against a real device, the argument ignored, a
-look-alike's row, a hostile host); the iOS app only typechecked here.
+look-alike's row, a hostile host); the iOS app only typechecked here. **Wave 2** (owner's decisions): K1 a remote
+dial takes its own Mac's key alone, #46's supersede removed (`RemoteDialPolicy.takesKey`; `remote-rules` 163, 75
+of 75). K2 one password gate per door (`PasswordGates`): the remote door's pause leaves home open; the log and menu
+name the door (`password-gate` 50, 23 of 23). K3 a guest gets 32 random bytes as its recognition key, its rows
+found by the Bonjour name it paired on (`GuestPass.recognitionKey`, `DiscoveryPolicy.guestRow`; `guest-pass` 22,
+13 of 13). K4 the viewer shares the clipboard by itself only on a pinned session
+(`DiscoveryPolicy.sharesClipboardByItself`; `home-device` 245, 156 of 156). Untested: loopback.sh (the screen
+was locked), and K4 live (a locked Mac shares no clipboard).
 
 **Password access and the new Connect window (2026-11-06/07, branch `password-access` from main at 4796b20
 of the personal repository `cuongnq93/sill`, phase 1 of 3; for personal use, never sent to Saffsanity/sill).**
