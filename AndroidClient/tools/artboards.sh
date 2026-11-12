@@ -309,10 +309,10 @@ for t in $(themes_for sun); do begin L11 laptop && connect_screen L11 "$t"; done
 for t in $(themes_for dark); do
     if begin L12 laptop; then
         keep_look L12 "$t" --no-connect
-        # The address field is behind the Connect by address button (English or Vietnamese).
-        tap_label "Connect by address" || tap_label "Kết nối bằng địa chỉ" || true
+        # The address field is in the Add a Mac sheet, behind the deck's Add a Mac… (English or Vietnamese).
+        tap_label "Add a Mac…" || tap_label "Thêm Mac…" || true
         sleep 1
-        tap_label "Address" || tap_label "Địa chỉ" || true
+        tap_label "Address, or a sill://pair link" || tap_label "Địa chỉ, hoặc một link sill://pair" || true
         sleep 1
         finish_kept L12 "$t"
     fi

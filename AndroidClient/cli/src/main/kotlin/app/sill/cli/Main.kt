@@ -3,7 +3,17 @@ package app.sill.cli
 import app.sill.protocol.Outcome
 import app.sill.protocol.client.PairingClient
 import app.sill.protocol.client.SessionConnection
+import app.sill.protocol.client.RemoteConnector
 import app.sill.protocol.model.Hello
+import app.sill.protocol.model.HostSettingsChange
+import app.sill.protocol.pairing.PasswordPairing
+import app.sill.protocol.policy.LocalIPv4
+import app.sill.protocol.policy.MacInfoAcceptance
+import app.sill.protocol.policy.RemoteDialPolicy
+import app.sill.protocol.policy.RemoteRoute
+import app.sill.protocol.saved.hostPort
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import app.sill.protocol.model.HostSettingsState
 import app.sill.protocol.model.InputEvent
 import app.sill.protocol.model.InputEventSerializer
@@ -42,6 +52,8 @@ class Cli(private val args: List<String>) {
             "pair-code" -> pairCode()
             "pair-link" -> pairLink()
             "session" -> session()
+            "pair-password" -> pairPassword()
+            "dial" -> dial()
             else -> usage()
         }
     } catch (e: Exception) {
@@ -52,7 +64,9 @@ class Cli(private val args: List<String>) {
     private fun usage(): Int {
         println("usage: sill-cli pair-code HOST:PORT CODE --state DIR")
         println("       sill-cli pair-link 'sill://pair?…' --state DIR")
-        println("       sill-cli session HOST:PORT --state DIR [--seconds N]")
+        println("       sill-cli session HOST:PORT --state DIR [--seconds N] [--set-bitrate B]")
+        println("       sill-cli pair-password HOST:PORT (--password-file FILE | --one-time TEXT) --state DIR [--session N] [--set-bitrate B]")
+        println("       sill-cli dial --state DIR [--seconds N]")
         return 2
     }
 
@@ -93,28 +107,109 @@ class Cli(private val args: List<String>) {
         }
         val state = state()
         val client = PairingClient(state.credentials, DEVICE_NAME, "JVM")
-        for (address in link.addresses) {
-            val port = address.port ?: link.port
+        // The link's code is single-use: one address at a time, in the dial order.
+        for (c in RemoteDialPolicy.linkCandidates(link, localIPv4())) {
             val answer = try {
-                client.pairWithSecret(address.host, port, link.fingerprint, link.secret)
+                client.pairWithSecret(c.host, c.port, link.fingerprint, link.secret)
             } catch (e: IOException) {
-                println("TRIED ${address.text}: ${e::class.simpleName} ${e.message}")
+                println("TRIED ${c.key}: ${e::class.simpleName} ${e.message}")
                 continue
             }
-            return finish(state, answer, address.host, port)
+            return finish(state, answer, c.host, c.port)
         }
         println("ERROR nothing answered at the link's addresses")
         return 1
     }
 
+    private fun pairPassword(): Int {
+        val (host, port) = hostPort(args.getOrNull(1) ?: return usage())
+        val state = state()
+        val typed: CharArray = option("--password-file")?.let(::firstLine)
+            // --one-time TEXT is visible in `ps`: acceptable for this single-use test CLI only.
+            ?: option("--one-time")?.toCharArray()
+            ?: return usage()
+        val address = InetSocketAddress(InetAddress.getByName(host), port)
+        val client = PairingClient(state.credentials, DEVICE_NAME, "JVM")
+        // A Mac this client saved at this address: its key alone; else the key a probe sees, as the app does.
+        val pin = state.macs().firstOrNull { it.host == host && it.port == port }?.let { Base64Url.decode(it.fingerprint) }
+            ?: client.probeKey(address).also { println("PROBED mac=${MacId.shortName(it)}") }
+        val classified = PasswordPairing.classify(typed)
+        typed.fill('\u0000')
+        val answer = client.pairWithPassword(address, pin, classified)
+        return when (answer) {
+            is PairingClient.Answer.Guest -> {
+                println("GUEST macID=${answer.macID} name=${answer.name}")
+                val seconds = option("--session")?.toInt() ?: return 0
+                // A guest is kept in memory alone: nothing of it goes to the state folder.
+                val session = SessionConnection.open(address, state.credentials, answer.macFingerprint, hello())
+                println("CONNECTED mac=${MacId.shortName(session.macFingerprint)} guest=true")
+                runSession(session, record = null, guest = true, seconds = seconds, state = state)
+            }
+            else -> finish(state, answer, host, port)
+        }
+    }
+
+    /** The first line of a file, as chars; the bytes read are zeroed. */
+    private fun firstLine(path: String): CharArray {
+        val bytes = File(path).readBytes()
+        try {
+            val chars = Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes))
+            val end = (0 until chars.length).firstOrNull { chars[it] == '\n' || chars[it] == '\r' } ?: chars.length
+            val out = CharArray(end) { chars[it] }
+            if (chars.hasArray()) chars.array().fill('\u0000')
+            return out
+        } finally {
+            bytes.fill(0)
+        }
+    }
+
+    private fun hello() = Hello(appVersion = "0.1.0", build = "1", protocolVersion = SillProtocol.CURRENT, device = DEVICE_NAME)
+
+    private fun localIPv4(): List<LocalIPv4> = java.net.NetworkInterface.getNetworkInterfaces().toList()
+        .flatMap { it.interfaceAddresses }
+        .filter { it.address is java.net.Inet4Address }
+        .map { LocalIPv4(it.address.address.map { b -> b.toInt() and 0xFF }, it.networkPrefixLength.toInt()) }
+
+    private fun dial(): Int {
+        val state = state()
+        val record = state.macs().firstOrNull() ?: run {
+            println("ERROR no paired Mac in ${state.dir}")
+            return 2
+        }
+        val pin = Base64Url.decode(record.fingerprint) ?: error("a saved fingerprint does not decode")
+        val candidates = RemoteDialPolicy.candidatesFor(record.asSavedMac(), localIPv4())
+        println("CANDIDATES ${candidates.joinToString(" ") { it.key }}")
+        val connector = RemoteConnector(candidates, { c, dial ->
+            SessionConnection.open(InetSocketAddress(InetAddress.getByName(c.host), c.port), state.credentials, pin, hello(),
+                dial = dial, connectTimeoutMs = RemoteDialPolicy.ATTEMPT_MS)
+        }, { it.close() }, pin, { it.macFingerprint })
+        return when (val r = connector.run()) {
+            is RemoteConnector.Result.Won -> {
+                val tunnel = RemoteRoute.isTunnelInterface(r.value.localAddress?.let { java.net.NetworkInterface.getByInetAddress(it)?.name })
+                println("DIALED ${r.candidate.key} route=${RemoteRoute.of(r.candidate, tunnel)}")
+                println("CONNECTED mac=${MacId.shortName(r.value.macFingerprint)}")
+                runSession(r.value, record, guest = false, seconds = option("--seconds")?.toInt() ?: 6, state = state)
+            }
+            is RemoteConnector.Result.Failed -> {
+                val failures = r.ends.mapNotNull { (c, e) -> RemoteDialPolicy.classify(RemoteDialPolicy.End.of(e), c, null) }
+                println("DIAL-FAILED worst=${RemoteDialPolicy.worst(failures)} ends=${r.ends.map { (c, e) -> "${c.key}:${e::class.simpleName}" }}")
+                1
+            }
+        }
+    }
+
     private fun finish(state: StateDir, answer: PairingClient.Answer, host: String, port: Int): Int = when (answer) {
         is PairingClient.Answer.Paired -> {
             state.save(SavedMacRecord(answer.macID, Base64Url.encode(answer.macFingerprint), answer.name, Base64Url.encode(answer.recognitionKey), host, port))
-            println("PAIRED macID=${answer.macID} name=${answer.name}")
+            println("PAIRED macID=${answer.macID} name=${answer.name} via=${hostPort(host, port)}")
+            0
+        }
+        is PairingClient.Answer.Guest -> {
+            println("GUEST macID=${answer.macID} name=${answer.name}")
             0
         }
         is PairingClient.Answer.Refused -> {
-            println("REFUSED reason=${answer.reason} triesLeft=${answer.triesLeft} message=${answer.message}")
+            println("REFUSED reason=${answer.reason} triesLeft=${answer.triesLeft} retryAfter=${answer.retryAfter} message=${answer.message}")
             1
         }
         is PairingClient.Answer.Invalid -> {
@@ -143,10 +238,15 @@ class Cli(private val args: List<String>) {
             return 2
         }
         val pin = Base64Url.decode(mac.fingerprint) ?: error("a saved fingerprint does not decode")
-        val counts = Counts()
-        val hello = Hello(appVersion = "0.1.0", build = "1", protocolVersion = SillProtocol.CURRENT, device = DEVICE_NAME)
-        val session = SessionConnection.open(host, port, state.credentials, pin, hello)
+        val session = SessionConnection.open(host, port, state.credentials, pin, hello())
         println("CONNECTED mac=${MacId.shortName(session.macFingerprint)}")
+        return runSession(session, mac, guest = false, seconds = seconds, state = state)
+    }
+
+    private fun runSession(session: SessionConnection, record: SavedMacRecord?, guest: Boolean, seconds: Int, state: StateDir): Int {
+        // Each SAVED replaces the record, so a later kind 18 is judged against the current one.
+        var record = record
+        val counts = Counts()
         val stop = AtomicBoolean(false)
         thread(isDaemon = true, name = "ping") {
             while (!stop.get()) {
@@ -198,12 +298,30 @@ class Cli(private val args: List<String>) {
                         counts.settings++
                         val s = WireJson.decode<HostSettingsState>(m.payload)
                         println("SETTINGS bitrate=${s?.settings?.bitrate} stream=${s?.stream?.let { "${it.width}x${it.height}@${it.fps}" }}")
+                        val wanted = option("--set-bitrate")?.toInt()
+                        if (wanted != null && counts.settings == 1) {
+                            session.send(Kind.CHANGE_SETTINGS, HostSettingsChange.serializer(), HostSettingsChange(token = 1, bitrate = wanted))
+                            println("SET bitrate=$wanted")
+                        }
                     }
                     Kind.MAC_INFO -> {
                         counts.macInfo++
-                        val v = WireJson.decode<SignedMacInfo>(m.payload)?.let(MacInfoSignature::verify)
+                        val signed = WireJson.decode<SignedMacInfo>(m.payload)
+                        val v = signed?.let(MacInfoSignature::verify)
                         val ours = v != null && v.fingerprint.contentEquals(session.macFingerprint)
-                        println("MACINFO verified=$ours macID=${v?.info?.macID} addresses=${v?.info?.addresses?.size}")
+                        val pin = record?.fingerprint?.let(Base64Url::decode)
+                        // The CLI talks to test hosts on this Mac: loopback addresses are kept.
+                        val verdict = signed?.let { MacInfoAcceptance.judge(it, session.macFingerprint, pin, record?.asSavedMac(), guest, allowLoopback = true) }
+                        val accepted = verdict as? MacInfoAcceptance.Verdict.Accepted
+                        println("MACINFO verified=$ours accepted=${accepted != null} why=${(verdict as? MacInfoAcceptance.Verdict.Refused)?.why} " +
+                            "addresses=${v?.info?.addresses?.size} form=${v?.info?.form}")
+                        val current = record
+                        if (accepted != null && current != null) {
+                            val next = current.applying(accepted)
+                            state.save(next)
+                            record = next
+                            println("SAVED addresses=${next.addresses.size} issuedAt=${next.issuedAt}")
+                        }
                     }
                     Kind.MAC_POINTER -> counts.pointers++
                     Kind.GOODBYE -> {

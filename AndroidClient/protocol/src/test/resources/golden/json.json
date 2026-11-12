@@ -1,10 +1,10 @@
 [
   {
-    "json" : "{\"pointer\":{\"_0\":\"move\",\"x\":0.5,\"y\":0.25}}",
+    "json" : "{\"pointer\":{\"_0\":\"move\",\"y\":0.25,\"x\":0.5}}",
     "name" : "InputEvent.pointer.move"
   },
   {
-    "json" : "{\"pointer\":{\"_0\":\"leftDown\",\"x\":0,\"y\":1}}",
+    "json" : "{\"pointer\":{\"_0\":\"leftDown\",\"y\":1,\"x\":0}}",
     "name" : "InputEvent.pointer.leftDown"
   },
   {
@@ -12,15 +12,15 @@
     "name" : "InputEvent.pointer.leftUp"
   },
   {
-    "json" : "{\"pointer\":{\"x\":0.3,\"_0\":\"rightDown\",\"y\":0.6}}",
+    "json" : "{\"pointer\":{\"_0\":\"rightDown\",\"x\":0.3,\"y\":0.6}}",
     "name" : "InputEvent.pointer.rightDown"
   },
   {
-    "json" : "{\"pointer\":{\"_0\":\"rightUp\",\"x\":0.3,\"y\":0.6}}",
+    "json" : "{\"pointer\":{\"x\":0.3,\"y\":0.6,\"_0\":\"rightUp\"}}",
     "name" : "InputEvent.pointer.rightUp"
   },
   {
-    "json" : "{\"scroll\":{\"x\":0.5,\"dx\":0,\"y\":0.5,\"dy\":-0.125}}",
+    "json" : "{\"scroll\":{\"x\":0.5,\"dx\":0,\"dy\":-0.125,\"y\":0.5}}",
     "name" : "InputEvent.scroll"
   },
   {
@@ -28,27 +28,27 @@
     "name" : "InputEvent.text"
   },
   {
-    "json" : "{\"scrollGesture\":{\"_0\":\"began\",\"x\":0.1,\"y\":0.2}}",
+    "json" : "{\"scrollGesture\":{\"x\":0.1,\"y\":0.2,\"_0\":\"began\"}}",
     "name" : "InputEvent.scrollGesture.began"
   },
   {
-    "json" : "{\"scrollGesture\":{\"_0\":\"ended\",\"x\":0.1,\"y\":0.2}}",
+    "json" : "{\"scrollGesture\":{\"x\":0.1,\"y\":0.2,\"_0\":\"ended\"}}",
     "name" : "InputEvent.scrollGesture.ended"
   },
   {
-    "json" : "{\"scrollGesture\":{\"_0\":\"momentumBegan\",\"x\":0.1,\"y\":0.2}}",
+    "json" : "{\"scrollGesture\":{\"x\":0.1,\"y\":0.2,\"_0\":\"momentumBegan\"}}",
     "name" : "InputEvent.scrollGesture.momentumBegan"
   },
   {
-    "json" : "{\"scrollGesture\":{\"_0\":\"momentumEnded\",\"x\":0.1,\"y\":0.2}}",
+    "json" : "{\"scrollGesture\":{\"x\":0.1,\"y\":0.2,\"_0\":\"momentumEnded\"}}",
     "name" : "InputEvent.scrollGesture.momentumEnded"
   },
   {
-    "json" : "{\"key\":{\"modifiers\":1048576,\"down\":true,\"hidUsage\":4}}",
+    "json" : "{\"key\":{\"modifiers\":1048576,\"hidUsage\":4,\"down\":true}}",
     "name" : "InputEvent.key.down"
   },
   {
-    "json" : "{\"key\":{\"modifiers\":0,\"down\":false,\"hidUsage\":41}}",
+    "json" : "{\"key\":{\"modifiers\":0,\"hidUsage\":41,\"down\":false}}",
     "name" : "InputEvent.key.up"
   },
   {
@@ -68,11 +68,11 @@
     "name" : "StreamSource.windowMax"
   },
   {
-    "json" : "{\"protocol\":1,\"active\":{\"window\":{\"_0\":7}},\"windows\":[{\"appName\":\"Notes\",\"bundleID\":\"com.apple.Notes\",\"width\":900,\"height\":600,\"id\":7,\"title\":\"Notes — Shopping\"}],\"gestures\":1,\"clipboard\":1,\"macName\":\"Mac mini\",\"hostVersion\":\"0.5.1\",\"launchID\":\"L1\"}",
+    "json" : "{\"windows\":[{\"bundleID\":\"com.apple.Notes\",\"width\":900,\"height\":600,\"title\":\"Notes — Shopping\",\"id\":7,\"appName\":\"Notes\"}],\"clipboard\":1,\"protocol\":1,\"gestures\":1,\"hostVersion\":\"0.5.1\",\"active\":{\"window\":{\"_0\":7}},\"macName\":\"Mac mini\",\"launchID\":\"L1\"}",
     "name" : "WindowList.full"
   },
   {
-    "json" : "{\"windows\":[],\"macName\":\"Mac\",\"active\":{\"none\":{}}}",
+    "json" : "{\"active\":{\"none\":{}},\"windows\":[],\"macName\":\"Mac\"}",
     "name" : "WindowList.minimal"
   },
   {
@@ -96,35 +96,35 @@
     "name" : "WindowCommand.fullScreen"
   },
   {
-    "json" : "{\"width\":377,\"height\":235.5,\"fps\":120}",
+    "json" : "{\"height\":235.5,\"fps\":120,\"width\":377}",
     "name" : "Viewport.noScale"
   },
   {
-    "json" : "{\"localCursor\":true,\"width\":1000,\"height\":600,\"fps\":60,\"scale\":1.25}",
+    "json" : "{\"localCursor\":true,\"height\":600,\"fps\":60,\"scale\":1.25,\"width\":1000}",
     "name" : "Viewport.full"
   },
   {
-    "json" : "{\"rttMs\":7,\"frameAgeMs\":9,\"device\":\"Fold (SM-F956B)\",\"fps\":60,\"frameAgeMaxMs\":20,\"rttMaxMs\":30}",
+    "json" : "{\"rttMaxMs\":30,\"rttMs\":7,\"fps\":60,\"frameAgeMaxMs\":20,\"frameAgeMs\":9,\"device\":\"Fold (SM-F956B)\"}",
     "name" : "ClientStats"
   },
   {
-    "json" : "{\"appVersion\":\"0.1.0\",\"device\":\"Fold (SM-F956B)\",\"protocol\":1,\"build\":\"1\"}",
+    "json" : "{\"device\":\"Fold (SM-F956B)\",\"build\":\"1\",\"appVersion\":\"0.1.0\",\"protocol\":1}",
     "name" : "Hello"
   },
   {
-    "json" : "{\"name\":\"Fold\",\"v\":1,\"proof\":\"\",\"method\":\"ask\",\"model\":\"SM-F956B\"}",
+    "json" : "{\"proof\":\"\",\"v\":1,\"model\":\"SM-F956B\",\"name\":\"Fold\",\"method\":\"ask\"}",
     "name" : "PairRequest.ask"
   },
   {
-    "json" : "{\"name\":\"Fold\",\"v\":1,\"proof\":\"AAEC\",\"method\":\"code\"}",
+    "json" : "{\"proof\":\"AAEC\",\"v\":1,\"name\":\"Fold\",\"method\":\"code\"}",
     "name" : "PairRequest.code"
   },
   {
-    "json" : "{\"name\":\"Fold\",\"v\":1,\"proof\":\"\",\"method\":\"cancel\",\"model\":\"SM-F956B\"}",
+    "json" : "{\"proof\":\"\",\"v\":1,\"model\":\"SM-F956B\",\"name\":\"Fold\",\"method\":\"cancel\"}",
     "name" : "PairRequest.cancel"
   },
   {
-    "json" : "{\"name\":\"Mac mini\",\"proof\":\"cHJvb2Y\",\"recognitionKey\":\"a2V5\",\"macID\":\"GA5CA6G8FS50QJQV\",\"ok\":true}",
+    "json" : "{\"recognitionKey\":\"a2V5\",\"name\":\"Mac mini\",\"macID\":\"GA5CA6G8FS50QJQV\",\"ok\":true,\"proof\":\"cHJvb2Y\"}",
     "name" : "PairResult.ok"
   },
   {
@@ -132,19 +132,19 @@
     "name" : "PairResult.shown"
   },
   {
-    "json" : "{\"reason\":\"code\",\"ok\":false,\"triesLeft\":3}",
+    "json" : "{\"triesLeft\":3,\"reason\":\"code\",\"ok\":false}",
     "name" : "PairResult.code"
   },
   {
-    "json" : "{\"reason\":\"busy\",\"ok\":false,\"retryAfter\":1.5}",
+    "json" : "{\"retryAfter\":1.5,\"reason\":\"busy\",\"ok\":false}",
     "name" : "PairResult.busy"
   },
   {
-    "json" : "{\"name\":\"Mac\",\"recognitionKey\":\"a2V5\",\"macID\":\"GA5CA6G8FS50QJQV\",\"ok\":true,\"method\":\"cable\"}",
+    "json" : "{\"method\":\"cable\",\"name\":\"Mac\",\"macID\":\"GA5CA6G8FS50QJQV\",\"ok\":true,\"recognitionKey\":\"a2V5\"}",
     "name" : "PairResult.cable"
   },
   {
-    "json" : "{\"reason\":\"later\",\"message\":\"Ask later.\",\"ok\":false}",
+    "json" : "{\"message\":\"Ask later.\",\"reason\":\"later\",\"ok\":false}",
     "name" : "PairResult.unknown"
   },
   {
@@ -152,43 +152,75 @@
     "name" : "Goodbye.removed"
   },
   {
-    "json" : "{\"reason\":\"update\",\"message\":\"Update Sill.\",\"reconnect\":false,\"minimumVersion\":\"1.2\"}",
+    "json" : "{\"message\":\"Update Sill.\",\"reason\":\"update\",\"reconnect\":false,\"minimumVersion\":\"1.2\"}",
     "name" : "Goodbye.update"
   },
   {
-    "json" : "{\"host\":\"example.org\",\"via\":\"Address name\",\"port\":17455,\"kind\":\"internet\"}",
+    "json" : "{\"kind\":\"internet\",\"port\":17455,\"host\":\"example.org\",\"via\":\"Address name\"}",
     "name" : "MacAddress.port"
   },
   {
-    "json" : "{\"addresses\":[{\"host\":\"mac-mini.tail1234.ts.net\",\"via\":\"Tailscale\",\"kind\":\"vpn\"}],\"remotePort\":7455,\"v\":1,\"issuedAt\":1760000000.5,\"internet\":false,\"macID\":\"GA5CA6G8FS50QJQV\",\"remoteAccess\":true,\"name\":\"Mac mini\"}",
+    "json" : "{\"issuedAt\":1760000000.5,\"remotePort\":7455,\"remoteAccess\":true,\"v\":1,\"name\":\"Mac mini\",\"addresses\":[{\"kind\":\"vpn\",\"host\":\"mac-mini.tail1234.ts.net\",\"via\":\"Tailscale\"}],\"macID\":\"GA5CA6G8FS50QJQV\",\"internet\":false}",
     "name" : "MacInfo"
   },
   {
-    "json" : "{\"prioritizeSpeed\":false,\"bitrate\":15000000,\"maxFPS\":120,\"captureScale\":2,\"virtualDisplay\":false}",
+    "json" : "{\"maxFPS\":120,\"bitrate\":15000000,\"prioritizeSpeed\":false,\"virtualDisplay\":false,\"captureScale\":2}",
     "name" : "StreamSettings"
   },
   {
-    "json" : "{\"settings\":{\"maxFPS\":120,\"bitrate\":15000000,\"captureScale\":2,\"virtualDisplay\":false,\"prioritizeSpeed\":false},\"softwareEncoder\":false,\"virtualDisplayAvailable\":true,\"persistent\":true}",
+    "json" : "{\"persistent\":true,\"virtualDisplayAvailable\":true,\"softwareEncoder\":false,\"settings\":{\"bitrate\":15000000,\"maxFPS\":120,\"captureScale\":2,\"prioritizeSpeed\":false,\"virtualDisplay\":false}}",
     "name" : "HostSettingsState.minimal"
   },
   {
-    "json" : "{\"link\":{\"state\":\"behind\",\"withheldPerSecond\":52,\"bitrate\":40000000,\"carriedKbps\":6400,\"suggestedBitrate\":4000000,\"suggestedCaptureScale\":1},\"virtualDisplayAvailable\":false,\"persistent\":false,\"stream\":{\"mbps\":4,\"width\":1512,\"height\":982,\"fps\":60,\"onVirtualDisplay\":true},\"softwareEncoder\":true,\"away\":{\"thisConnectionAway\":true,\"awayCaptureScale\":1,\"awayRunning\":true,\"homeBitrate\":40000000,\"homeCaptureScale\":2,\"awayBitrate\":4000000},\"answering\":3,\"virtualDisplayNote\":\"Needs macOS 14.\",\"settings\":{\"maxFPS\":60,\"bitrate\":4000000,\"captureScale\":1,\"virtualDisplay\":true,\"directWireless\":false,\"prioritizeSpeed\":true}}",
+    "json" : "{\"link\":{\"bitrate\":40000000,\"carriedKbps\":6400,\"suggestedCaptureScale\":1,\"suggestedBitrate\":4000000,\"state\":\"behind\",\"withheldPerSecond\":52},\"virtualDisplayAvailable\":false,\"softwareEncoder\":true,\"stream\":{\"fps\":60,\"onVirtualDisplay\":true,\"height\":982,\"mbps\":4,\"width\":1512},\"answering\":3,\"virtualDisplayNote\":\"Needs macOS 14.\",\"settings\":{\"directWireless\":false,\"bitrate\":4000000,\"maxFPS\":60,\"captureScale\":1,\"prioritizeSpeed\":true,\"virtualDisplay\":true},\"persistent\":false,\"away\":{\"awayRunning\":true,\"homeCaptureScale\":2,\"homeBitrate\":40000000,\"awayBitrate\":4000000,\"awayCaptureScale\":1,\"thisConnectionAway\":true}}",
     "name" : "HostSettingsState.full"
   },
   {
-    "json" : "{\"token\":3,\"bitrate\":15000000}",
+    "json" : "{\"bitrate\":15000000,\"token\":3}",
     "name" : "HostSettingsChange"
   },
   {
-    "json" : "{\"prioritizeSpeed\":true,\"token\":4,\"maxFPS\":60,\"bitrate\":8000000,\"captureScale\":1,\"virtualDisplay\":false}",
+    "json" : "{\"maxFPS\":60,\"token\":4,\"bitrate\":8000000,\"prioritizeSpeed\":true,\"virtualDisplay\":false,\"captureScale\":1}",
     "name" : "HostSettingsChange.all"
   },
   {
-    "json" : "{\"seen\":12,\"inside\":true,\"x\":0.25,\"y\":0.75}",
+    "json" : "{\"x\":0.25,\"y\":0.75,\"seen\":12,\"inside\":true}",
     "name" : "MacPointer.inside"
   },
   {
     "json" : "{\"seen\":3,\"inside\":false}",
     "name" : "MacPointer.outside"
+  },
+  {
+    "json" : "{\"proof\":\"AAEC\",\"v\":2,\"model\":\"SM-F956B\",\"name\":\"Fold\",\"method\":\"password\"}",
+    "name" : "PairRequest.password"
+  },
+  {
+    "json" : "{\"proof\":\"AAEC\",\"v\":2,\"name\":\"Fold\",\"method\":\"oneTime\"}",
+    "name" : "PairRequest.oneTime"
+  },
+  {
+    "json" : "{\"recognitionKey\":\"a2V5\",\"access\":\"guest\",\"name\":\"Mac mini\",\"macID\":\"GA5CA6G8FS50QJQV\",\"ok\":true,\"proof\":\"cHJvb2Y\"}",
+    "name" : "PairResult.guest"
+  },
+  {
+    "json" : "{\"message\":\"Wrong password.\",\"triesLeft\":4,\"reason\":\"password\",\"ok\":false}",
+    "name" : "PairResult.wrongPassword"
+  },
+  {
+    "json" : "{\"message\":\"Password pairing is paused.\",\"retryAfter\":300,\"reason\":\"paused\",\"ok\":false}",
+    "name" : "PairResult.paused"
+  },
+  {
+    "json" : "{\"message\":\"No password is set.\",\"reason\":\"off\",\"ok\":false}",
+    "name" : "PairResult.off"
+  },
+  {
+    "json" : "{\"message\":\"Mac mini ended your guest session.\",\"reason\":\"guestEnded\",\"reconnect\":false}",
+    "name" : "Goodbye.guestEnded"
+  },
+  {
+    "json" : "{\"remotePort\":7455,\"issuedAt\":1760000001.25,\"internet\":false,\"form\":\"laptop\",\"remoteAccess\":true,\"addresses\":[{\"kind\":\"vpn\",\"host\":\"100.101.102.103\",\"via\":\"Tailscale\"}],\"v\":1,\"name\":\"MacBook Pro\",\"macID\":\"GA5CA6G8FS50QJQV\"}",
+    "name" : "MacInfo.form"
   }
 ]

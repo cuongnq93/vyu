@@ -7,9 +7,13 @@ import android.content.Intent
  * build ignores them: any app can start this activity with extras.
  *   --es sillConnect HOST:PORT       connect by address at launch
  *   --es sillCode CODE               type this code the first time the pairing card asks for one
+ *   --es sillPassword TEXT           type this password the first time the pairing card is at its Password step (with sillAddMac: submit it in the sheet)
+ *   --es sillAddMac HOST:PORT        open the Add a Mac sheet with this address (with sillPassword: submit it at once, on the Password tab)
+ *   --es sillPairingTab code|password   pick this tab once the pairing card is open
  *   --es sillServiceType _x._tcp     browse this service type instead of _sill._tcp (a test host's)
  *   --ez sillDialLoopback true       dial each row at 127.0.0.1 and its port (adb reverse to the Mac)
  *   --es sillTapRow PREFIX           tap the first row whose name starts with PREFIX, once
+ *   --ez sillTapRemote true          tap the first Remote row (a saved Mac this network does not list) once it shows
  *   --ez sillHoldCommands true       log a window picked, a window's light and an app launched instead of sending them
  *   --es sillOpen settings           1.5 s after the session's window list, open what it names on the stream screen
  *   --es sillLayout NAME             draw this stream arrangement whatever the size: laptop (a stand-in hinge 24 dp
@@ -28,9 +32,13 @@ import android.content.Intent
 data class TestHooks(
     val connect: String? = null,
     val code: String? = null,
+    val password: String? = null,
+    val addMac: String? = null,
+    val pairingTab: String? = null,
     val serviceType: String? = null,
     val dialLoopback: Boolean = false,
     val tapRow: String? = null,
+    val tapRemote: Boolean = false,
     /** The test host acts on this Mac's real windows and apps; these are logged instead (Global Constraints). */
     val holdCommands: Boolean = false,
     val open: String? = null,
@@ -53,9 +61,13 @@ data class TestHooks(
             return TestHooks(
                 connect = intent.getStringExtra("sillConnect"),
                 code = intent.getStringExtra("sillCode"),
+                password = intent.getStringExtra("sillPassword"),
+                addMac = intent.getStringExtra("sillAddMac"),
+                pairingTab = intent.getStringExtra("sillPairingTab"),
                 serviceType = intent.getStringExtra("sillServiceType"),
                 dialLoopback = intent.getBooleanExtra("sillDialLoopback", false),
                 tapRow = intent.getStringExtra("sillTapRow"),
+                tapRemote = intent.getBooleanExtra("sillTapRemote", false),
                 holdCommands = intent.getBooleanExtra("sillHoldCommands", false),
                 open = intent.getStringExtra("sillOpen"),
                 layout = intent.getStringExtra("sillLayout"),

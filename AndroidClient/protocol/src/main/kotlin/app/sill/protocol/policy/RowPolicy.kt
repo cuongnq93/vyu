@@ -21,6 +21,9 @@ sealed interface RowLabel {
 
     /** No `p`: a plain door, which this client never dials. */
     data object NeedsUpdate : RowLabel
+
+    /** The guest's Mac, by the Bonjour name of the row it paired at: a tap opens a session pinned to the guest's key. */
+    data class Guest(val guest: GuestMac) : RowLabel
 }
 
 /**
@@ -33,12 +36,17 @@ sealed interface RowLabel {
  * Mac's name as that Mac, pinned to its key; here it asks, as this client takes no Mac by its name.
  */
 object RowPolicy {
-    fun label(row: FoundRow, saved: SavedMacs): RowLabel {
+    fun label(row: FoundRow, saved: SavedMacs, guest: GuestMac? = null): RowLabel {
         val door = HomeDoor.of(row.txt)
         if (door == HomeDoor.PLAIN) return RowLabel.NeedsUpdate
         val mac = row.txt[RecognitionTag.TXT_KEY]?.let { saved.byTag(it) }
         // A Mac that removed this device asks, pinned to its key, whatever its door.
         if (mac != null) return if (mac.revoked) RowLabel.NotPaired(mac) else RowLabel.Paired(mac)
+        // The guest's Mac by its row's name alone, pinned to the guest's key (iOS guestRow): its tag names no
+        // saved Mac and no saved Mac has the name, so a look-alike that took a saved Mac's name never gets it.
+        if (guest?.bonjourName != null && guest.bonjourName == row.serviceName &&
+            saved.macs.none { it.bonjourName == row.serviceName }
+        ) return RowLabel.Guest(guest)
         if (door == HomeDoor.OPEN && saved.macs.none { it.bonjourName == row.serviceName }) return RowLabel.Open
         return RowLabel.NotPaired(null)
     }

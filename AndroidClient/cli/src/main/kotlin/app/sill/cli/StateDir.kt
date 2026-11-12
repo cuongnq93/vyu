@@ -1,6 +1,11 @@
 package app.sill.cli
 
+import app.sill.protocol.model.MacAddress
 import app.sill.protocol.model.WireJson
+import app.sill.protocol.policy.MacInfoAcceptance
+import app.sill.protocol.saved.SavedMac
+import app.sill.protocol.saved.applying
+import app.sill.protocol.saved.hostPort
 import app.sill.protocol.tls.OwnerOnlyFiles
 import app.sill.protocol.tls.SoftwareCredentials
 import java.io.File
@@ -18,7 +23,24 @@ data class SavedMacRecord(
     val recognitionKey: String,
     val host: String,
     val port: Int,
-)
+    /** From kind 18; older files lack these and read as the defaults. */
+    val addresses: List<MacAddress> = emptyList(),
+    val remotePort: Int? = null,
+    val issuedAt: Double? = null,
+    val form: String? = null,
+) {
+    /** As a SavedMac, for the protocol's rules (RemoteDialPolicy, MacInfoAcceptance): where it was paired is where it was reached. */
+    fun asSavedMac(): SavedMac = SavedMac(
+        macID = macID, fingerprint = fingerprint, name = name, recognitionKey = recognitionKey, pairedAt = 0.0,
+        remotePort = remotePort, addresses = addresses, issuedAt = issuedAt, lastWorked = hostPort(host, port),
+        worked = listOf(hostPort(host, port)), form = form,
+    )
+
+    fun applying(accepted: MacInfoAcceptance.Verdict.Accepted): SavedMacRecord {
+        val next = asSavedMac().applying(accepted)
+        return copy(name = next.name, addresses = next.addresses, remotePort = next.remotePort, issuedAt = next.issuedAt, form = next.form)
+    }
+}
 
 /** The client's own key and saved Macs, in one folder only its owner reads (OwnerOnlyFiles: the folder 0700, each file 0600). */
 class StateDir(val dir: File) {

@@ -54,6 +54,9 @@ class LiveSession private constructor(
     /** The Mac's key as this connection saw it. */
     val macFingerprint: ByteArray get() = connection.macFingerprint
 
+    /** This end's address on the session's socket, to tell a tunnel's interface. */
+    val localAddress: java.net.InetAddress? get() = connection.localAddress
+
     /** The worst round trip of the last second that measured one, in ms; 0 before any. */
     val worstRoundTripMs: Long get() = worstRttMs
 

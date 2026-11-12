@@ -5,8 +5,6 @@
          real keyboard's (design/android/README.md, "Câu chữ"). A key's state is translated. -->
     <string name="app_title" translatable="false">Sill</string>
     <string name="connect_intro">Stream your Mac’s windows to this device.</string>
-    <string name="connect_by_address">Connect by address</string>
-    <string name="address_label">Address</string>
     <string name="address_placeholder" translatable="false">192.168.1.20:7455</string>
     <string name="connect">Connect</string>
     <string name="cancel">Cancel</string>
@@ -70,7 +68,8 @@
     <string name="row_not_paired">Not paired</string>
     <string name="row_open">Open</string>
     <string name="row_needs_update">Update Sill on the Mac</string>
-    <string name="row_saved">Saved</string>
+    <string name="row_remote">Remote</string>
+    <string name="row_away">Away from home</string>
     <string name="rows_empty_title">No Mac found yet</string>
     <string name="rows_empty_body">Install Sill on your Mac and open it. This device finds it on the same network.</string>
     <string name="get_sill">Get Sill for Mac</string>
@@ -82,6 +81,23 @@
     <string name="reconnect_quiet">%1$s isn’t answering. It may be asleep. Sill keeps trying.</string>
     <string name="reconnect_stopped">Stopped trying to reach %1$s. Connect again to try.</string>
     <string name="route_wifi" translatable="false">Wi‑Fi</string>
+    <string name="route_through">through %1$s</string>
+    <string name="route_through_vpn">through your VPN</string>
+    <string name="route_internet">over the internet</string>
+    <string name="route_by_address">by address</string>
+    <string name="remote_wrong_mac">This isn’t the %1$s this device paired with. If Sill was set up again on it, pair it again.</string>
+    <string name="remote_revoked">%1$s no longer accepts this device. Pair it again from Sill’s Settings on the Mac.</string>
+    <string name="remote_off">%1$s turned off Remote Access.</string>
+    <string name="remote_busy">%1$s is already serving 8 devices.</string>
+    <string name="remote_refused">%1$s answered, but Sill isn’t accepting remote connections there. Check that Sill is open and Remote Access is on. If you changed its port, connect at home once.</string>
+    <string name="remote_vpn_off_named">%1$s looks off on this device. Turn it on, then tap %2$s.</string>
+    <string name="remote_vpn_off">Your VPN looks off on this device. Turn it on, then tap %1$s.</string>
+    <string name="remote_name_not_found_ts">This device can’t look up %1$s. Is Tailscale on?</string>
+    <string name="remote_name_not_found">This device can’t look up %1$s.</string>
+    <string name="remote_not_sill">Something answered at %1$s, but it isn’t Sill. Your home’s internet address may have changed.</string>
+    <string name="remote_no_answer_internet">%1$s didn’t answer at %2$s. If your home’s internet address changed, connect at home once to update it, or add an address name on the Mac.</string>
+    <string name="remote_no_answer_vpn">%1$s didn’t answer. It may be asleep, or %2$s may be off on the Mac.</string>
+    <string name="remote_no_answer">%1$s didn’t answer. It may be asleep.</string>
     <string name="settings_kept">%1$s kept its setting.</string>
     <string name="settings_no_answer">%1$s didn’t answer. Try again.</string>
     <string name="settings">Settings</string>
@@ -167,4 +183,53 @@
     <string name="trackpad">Trackpad</string>
     <string name="book_hint">Fold it like a laptop for a keyboard and trackpad</string>
     <string name="trackpad_hint">One finger to move · Tap to click · Two fingers to scroll</string>
+    <string name="guest_ended">Your guest session on %1$s ended.</string>
+    <string name="row_guest">Guest</string>
+    <string name="password_new_key">%1$s has a new key. Pair with the code it shows.</string>
+    <string name="password_other_mac">This isn’t the %1$s this %2$s paired with. Pair with the code it shows.</string>
+    <string name="password_no_key">This %2$s keeps no key for %1$s. Pair with the code it shows.</string>
+    <string name="pair_tab_password">Password</string>
+    <string name="pair_tab_code">Code on %1$s</string>
+    <string name="pair_password_caption">The password set in Sill on %1$s, or the one-time password its menu shows.</string>
+    <string name="pair_password_field">Password</string>
+    <string name="pair_password_show">Show password</string>
+    <string name="pair_password_shown">Shown</string>
+    <string name="pair_password_hidden">Hidden</string>
+    <string name="pair_password_hide">Hide password</string>
+    <plurals name="pair_password_drawn_a11y">
+        <item quantity="one">Password, %1$d character</item>
+        <item quantity="other">Password, %1$d characters</item>
+    </plurals>
+    <string name="pair_checking_password">Checking the password…</string>
+    <string name="pair_ask_button">Ask %1$s for a Code</string>
+    <string name="pair_older_mac">Update Sill on %1$s to use a password.</string>
+    <string name="pair_wrong_password">Wrong password.</string>
+    <plurals name="pair_wrong_password_tries">
+        <item quantity="one">Wrong password. %d try left.</item>
+        <item quantity="other">Wrong password. %d tries left.</item>
+    </plurals>
+    <string name="pair_wrong_one_time_last">Wrong one-time password. %1$s shows a new one now.</string>
+    <string name="pair_paused">Too many wrong passwords. Try again in %1$s.</string>
+    <string name="pair_password_busy">%1$s is checking another password. Try again in %2$s.</string>
+    <string name="pair_off_password">%1$s has no password set.</string>
+    <string name="pair_off_one_time">%1$s’s one-time password is off.</string>
+    <plurals name="wait_seconds"><item quantity="one">%d second</item><item quantity="other">%d seconds</item></plurals>
+    <plurals name="wait_minutes"><item quantity="one">%d minute</item><item quantity="other">%d minutes</item></plurals>
+    <plurals name="wait_hours"><item quantity="one">%d hour</item><item quantity="other">%d hours</item></plurals>
+    <string name="guest_session">Guest session</string>
+    <!-- What password_other_mac and password_no_key call this device ("This isn’t the Studio this device paired with."). -->
+    <string name="device_noun">device</string>
+    <string name="add_mac">Add a Mac…</string>
+    <string name="add_mac_title">Add a Mac</string>
+    <string name="add_mac_text">Type the other Mac’s address, and its password or the code it shows.</string>
+    <string name="add_mac_address_label">Address, or a sill://pair link</string>
+    <string name="add_mac_link">Pairs by the link: %1$s.</string>
+    <string name="add_mac_bad_link">That isn’t a Sill pairing link.</string>
+    <string name="pair_and_connect">Pair and Connect</string>
+    <string name="link_confirm_title">Pair with %1$s?</string>
+    <string name="link_confirm_text">A link asks to pair this device with %1$s. Pair only if you opened Sill’s pairing code on that Mac yourself.</string>
+    <string name="link_confirm_at">Address: %1$s</string>
+    <string name="link_confirm_ends">This ends the session with %1$s.</string>
+    <string name="status_pairing_link">Pairing with %1$s…</string>
+    <string name="add_mac_link_hidden">A pairing link</string>
 </resources>

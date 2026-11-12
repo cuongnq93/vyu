@@ -64,6 +64,9 @@ object SillTls {
         private var raw: Socket? = null
         private var cancelled = false
 
+        /** True once [cancel] was called. */
+        val isCancelled: Boolean get() = synchronized(lock) { cancelled }
+
         /** Thread-safe: closes the socket in flight, so [connect] throws promptly; before [connect], it throws at once. */
         fun cancel() {
             synchronized(lock) {

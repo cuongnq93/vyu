@@ -88,14 +88,14 @@ class ImageLimitsTest {
         assertFalse("app.490" in icons)
     }
 
-    @Test fun theListedWindowsKeepTheirThumbnailsAndAtMostSixtyFourOthers() {
+    @Test fun atMostTwoHundredFiftySixListedAndSixtyFourOtherThumbnailsStay() {
         val listed = (1L..300L).toSet()
         var thumbnails = emptyMap<Long, Int>()
         for (id in 1L..300L) thumbnails = ImageLimits.thumbnails(thumbnails, id, 0, listed)
         // A flood of thumbnails for windows no list names: the 300 listed stay, and the newest 64 others.
         for (id in 1_001L..2_000L) thumbnails = ImageLimits.thumbnails(thumbnails, id, 0, listed)
-        assertEquals(300 + ImageLimits.MAX_UNLISTED_THUMBNAILS, thumbnails.size)
-        assertTrue(listed.all { it in thumbnails })
+        assertEquals(ImageLimits.MAX_LISTED_THUMBNAILS + ImageLimits.MAX_UNLISTED_THUMBNAILS, thumbnails.size)
+        assertTrue((45L..300L).all { it in thumbnails })
         assertEquals((1_937L..2_000L).toList(), thumbnails.keys.filter { it !in listed })
     }
 
@@ -127,5 +127,29 @@ class ImageLimitsTest {
     @Test fun aCapOfNothingKeepsNothing() {
         assertTrue(KeepNewest.plus(mapOf(1L to "a"), 2L, "b", 0).isEmpty())
         assertTrue(KeepNewest.plus(mapOf(1L to "a"), 2L, "b", -3).isEmpty())
+    }
+
+    @Test fun atMostTwoHundredFiftySixListedThumbnailsTheOldestGoFirst() {
+        val listed = (1L..300L).toSet()
+        var thumbnails = emptyMap<Long, Int>()
+        for (id in 1L..300L) thumbnails = ImageLimits.thumbnails(thumbnails, id, 0, listed)
+        assertEquals(ImageLimits.MAX_LISTED_THUMBNAILS, thumbnails.size)
+        assertEquals(256, ImageLimits.MAX_LISTED_THUMBNAILS)
+        assertEquals((45L..300L).toList(), thumbnails.keys.toList())
+        // The unlisted cap still holds beside it.
+        for (id in 1_001L..2_000L) thumbnails = ImageLimits.thumbnails(thumbnails, id, 0, listed)
+        assertEquals(256 + ImageLimits.MAX_UNLISTED_THUMBNAILS, thumbnails.size)
+        assertEquals((1_937L..2_000L).toList(), thumbnails.keys.filter { it !in listed })
+        assertEquals((45L..300L).toList(), thumbnails.keys.filter { it in listed })
+    }
+
+    @Test fun theOldestListedSentAgainAtTheCapEvictsNothing() {
+        val listed = (1L..256L).toSet()
+        var thumbnails = emptyMap<Long, Int>()
+        for (id in 1L..256L) thumbnails = ImageLimits.thumbnails(thumbnails, id, 0, listed)
+        thumbnails = ImageLimits.thumbnails(thumbnails, 1L, 9, listed)
+        assertEquals(256, thumbnails.size)
+        assertEquals(1L, thumbnails.keys.last())
+        assertEquals(2L, thumbnails.keys.first())
     }
 }

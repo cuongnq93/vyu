@@ -181,14 +181,17 @@ private fun Header(stream: StreamUi, onClose: () -> Unit) {
                 stream.macName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() },
             )
+            // A guest's session (the one-time password, spec Q10): saved nowhere, and it says so.
+            if (stream.guest) Text(stringResource(R.string.guest_session), color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
             if (host != null) {
-                val stat = listOfNotNull(readout(host.stream), stream.routeWord.takeIf { host.stream != null }).joinToString(DOT)
+                // The link's word ends the readout at home; from afar the way in is the connection line's alone (as on iOS).
+                val stat = listOfNotNull(readout(host.stream), stream.routeWord.takeIf { host.stream != null && !stream.remote }).joinToString(DOT)
                 Text(stat, color = muted, style = DeckType.stat)
                 // Its own line: it is what confirms the Mac's Virtual Display took effect.
                 if (host.stream?.onVirtualDisplay == true) Text(stringResource(R.string.settings_virtual_display), color = muted, style = MaterialTheme.typography.bodySmall)
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                Glyph(R.drawable.ms_wifi, muted, 16.dp)
+                Glyph(if (stream.remote) R.drawable.ms_vpn_lock else R.drawable.ms_wifi, muted, 16.dp)
                 Text(
                     stream.reconnectLine ?: connectionLine(stream), color = muted, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(start = 6.dp),

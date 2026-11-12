@@ -27,7 +27,7 @@ class RowStatusTest {
 
     @Test fun removedAndPairingRequiredOfferPair() {
         assertEquals(StatusAction.Pair("Studio"), RowStatuses.actionAfter(GoodbyePolicy.Words.REMOVED, "Studio"))
-        assertEquals(StatusAction.Pair("saved:M"), RowStatuses.actionAfter(GoodbyePolicy.Words.PAIRING_REQUIRED, "saved:M"))
+        assertEquals(StatusAction.Pair("remote:M"), RowStatuses.actionAfter(GoodbyePolicy.Words.PAIRING_REQUIRED, "remote:M"))
     }
 
     @Test fun otherEndingsOfferNothing() {

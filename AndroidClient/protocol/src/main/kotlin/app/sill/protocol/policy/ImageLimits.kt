@@ -23,6 +23,9 @@ object ImageLimits {
     /** The thumbnails a session keeps of windows its latest window list does not name; past that, the one that came longest ago goes. */
     const val MAX_UNLISTED_THUMBNAILS = 64
 
+    /** The thumbnails a session keeps of the windows its latest list names; past that, the one that came longest ago goes (the newest is always kept). */
+    const val MAX_LISTED_THUMBNAILS = 256
+
     /** The app icons a session keeps; past that, the one that came longest ago goes. */
     const val MAX_ICONS = 512
 
@@ -30,8 +33,8 @@ object ImageLimits {
     fun fits(kind: Kind, width: Int, height: Int): Boolean = width in 1..kind.maxSide && height in 1..kind.maxSide
 
     /**
-     * [thumbnails] (unchanged) with [id]'s [image] as its newest entry: every window [listed] in the
-     * latest window list keeps its thumbnail, and of the rest (a thumbnail ahead of its window's list,
+     * [thumbnails] (unchanged) with [id]'s [image] as its newest entry: at most [MAX_LISTED_THUMBNAILS] of the windows [listed] in the
+     * latest window list keep theirs, and of the rest (a thumbnail ahead of its window's list,
      * or one whose window has gone) at most [MAX_UNLISTED_THUMBNAILS] stay, the oldest going first.
      */
     fun <K, V> thumbnails(thumbnails: Map<K, V>, id: K, image: V, listed: Set<K>): Map<K, V> {
@@ -39,9 +42,16 @@ object ImageLimits {
         out.remove(id)
         out[id] = image
         var unlisted = out.keys.count { it !in listed }
+        var listedCount = out.size - unlisted
         val oldest = out.keys.iterator()
-        while (unlisted > MAX_UNLISTED_THUMBNAILS && oldest.hasNext()) {
-            if (oldest.next() !in listed) {
+        while ((unlisted > MAX_UNLISTED_THUMBNAILS || listedCount > MAX_LISTED_THUMBNAILS) && oldest.hasNext()) {
+            val key = oldest.next()
+            if (key in listed) {
+                if (listedCount > MAX_LISTED_THUMBNAILS && key != id) {
+                    oldest.remove()
+                    listedCount--
+                }
+            } else if (unlisted > MAX_UNLISTED_THUMBNAILS && key != id) {
                 oldest.remove()
                 unlisted--
             }
