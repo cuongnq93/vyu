@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
             "landscape" -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         }
         val client = graph.client
-        if (hooks.serviceType != null || hooks.dialLoopback || hooks.tapRow != null || hooks.holdCommands) {
+        if (hooks.serviceType != null || hooks.dialLoopback || hooks.tapRow != null || hooks.holdCommands || hooks.tapRemote) {
             client.useTestHooks(hooks.serviceType, hooks.dialLoopback, hooks.tapRow, hooks.holdCommands, hooks.tapRemote)
         }
         // TEST ONLY: null in every build but Sill check, and then only with the extra.

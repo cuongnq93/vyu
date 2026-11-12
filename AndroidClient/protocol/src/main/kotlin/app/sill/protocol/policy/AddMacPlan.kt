@@ -55,9 +55,6 @@ sealed interface AddMacStep {
 }
 
 object AddMacPlans {
-    /** An address typed without a port: the remote door's. */
-    const val DEFAULT_PORT = 7455
-
     /** Whether the address field holds a sill://pair link rather than an address (the sheet hides its tabs). */
     fun isLink(text: String): Boolean = text.trim().startsWith("sill://", ignoreCase = true)
 
@@ -140,7 +137,7 @@ object AddMacPlans {
             }
         }
         val parsed = (AddressParser.parse(text) as? Outcome.Ok)?.value ?: return AddMacPlan.Invalid(AddMacPlan.Why.ADDRESS)
-        val port = parsed.port ?: DEFAULT_PORT
+        val port = parsed.port ?: RemoteDialPolicy.DEFAULT_PORT
         val pin = PasswordCopy.pinForAddress(hostPort(parsed.host, port), saved, suspected, guest)
         // Text that names no host the pin rule can read: the address's own error, never a dial.
         if (pin == PasswordPin.CodeOnly(CodeOnlyReason.NOT_PAIRABLE)) return AddMacPlan.Invalid(AddMacPlan.Why.ADDRESS)

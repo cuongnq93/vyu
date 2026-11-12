@@ -33,6 +33,7 @@ object RemoteDialPolicy {
     const val ATTEMPT_MS = 10_000
     /** The winner must deliver a window list within this. */
     const val FIRST_LIST_MS = 10_000L
+    /** The remote door's port, and an address typed without one (the home door's port is Bonjour's to tell). */
     const val DEFAULT_PORT = 7455
 
     /** One address to dial. */

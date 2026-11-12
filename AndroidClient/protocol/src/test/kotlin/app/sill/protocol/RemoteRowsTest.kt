@@ -66,7 +66,6 @@ class RemoteRowsTest {
     @Test fun sightings() {
         val s = LanSightings()
         s.update(setOf("A"), 1_000)
-        assertTrue(s.isListed("A"))
         assertNull(s.goneAt("A"))
         s.update(emptySet(), 5_000)
         assertEquals(5_000L, s.goneAt("A"))
@@ -112,12 +111,10 @@ class RemoteRowsTest {
         val s = LanSightings()
         s.update(setOf("A", "B"), 0)
         s.browserStopped(5_000)
-        assertFalse(s.isListed("A"))
         assertEquals(5_000L, s.goneAt("A"))
         assertEquals(5_000L, s.goneAt("B"))
         // A restarted browser lists it again.
         s.update(setOf("A"), 7_000)
-        assertTrue(s.isListed("A"))
         assertNull(s.goneAt("A"))
         assertEquals(5_000L, s.goneAt("B"))
     }

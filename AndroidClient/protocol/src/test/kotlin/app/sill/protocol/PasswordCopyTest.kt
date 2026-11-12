@@ -93,6 +93,21 @@ class PasswordCopyTest {
         assertEquals(PasswordPin.CodeOnly(CodeOnlyReason.OTHER_MAC), PasswordCopy.pinForRow(RowLabel.NotPaired(null), FoundRow("Studio", mapOf("p" to "1")), saved, emptySet()))
     }
 
+    @Test fun anUnsavedRowAtAKnownAddressTakesThatAddresssPinAsTheSheetDoes() {
+        // mac was reached at 100.64.0.9: an unsaved row there pins its key, or the code alone when it is suspected.
+        val row = FoundRow("Office", mapOf("p" to "1"))
+        val at = PasswordCopy.pinForRowAt(RowLabel.NotPaired(null), row, "100.64.0.9:51000", saved, emptySet(), null)
+        assertArrayEquals(fp, (at as PasswordPin.Key).fingerprint)
+        assertEquals(PasswordPin.CodeOnly(CodeOnlyReason.NEW_KEY), PasswordCopy.pinForRowAt(RowLabel.NotPaired(null), row, "100.64.0.9:51000", saved, setOf("M1"), null))
+        // The guest's address: the guest's key.
+        val g = GuestMac("G", Random.nextBytes(32), "Lab", "Lab", "192.168.1.30:5000")
+        assertArrayEquals(g.fingerprint, (PasswordCopy.pinForRowAt(RowLabel.NotPaired(null), row, "192.168.1.30:6000", saved, emptySet(), g) as PasswordPin.Key).fingerprint)
+        // An address nobody is known at: any key, as before; a row's own pin stands.
+        assertEquals(PasswordPin.AnyKey, PasswordCopy.pinForRowAt(RowLabel.NotPaired(null), row, "192.168.1.31:6000", saved, emptySet(), null))
+        assertEquals(PasswordPin.CodeOnly(CodeOnlyReason.OTHER_MAC),
+            PasswordCopy.pinForRowAt(RowLabel.NotPaired(null), FoundRow("Studio", mapOf("p" to "1")), "192.168.1.31:6000", saved, emptySet(), null))
+    }
+
     @Test fun anUnknownMacsRowTakesAnyKey() =
         assertEquals(PasswordPin.AnyKey, PasswordCopy.pinForRow(RowLabel.NotPaired(null), FoundRow("Office", mapOf("p" to "1")), saved, emptySet()))
 

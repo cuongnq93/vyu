@@ -385,7 +385,7 @@ class StreamClient(
             is Outcome.Ok -> r.value
             is Outcome.Err -> return status(res.getString(R.string.status_bad_address))
         }
-        dialHost(parsed.host, parsed.port ?: DEFAULT_PORT, macID = null)
+        dialHost(parsed.host, parsed.port ?: RemoteDialPolicy.DEFAULT_PORT, macID = null)
     }
 
     /**
@@ -727,17 +727,19 @@ class StreamClient(
      * name) has the Code tab alone, and the card says why.
      */
     private fun pairRow(f: NsdBrowser.Found, label: RowLabel, target: Target) {
-        val pin = PasswordCopy.pinForRow(label, FoundRow(f.name, f.txt), saved, suspected)
+        // The row's own address weighed as the sheet weighs one: a known Mac's or the guest's pins its key, or the code alone.
+        val at = hostPort(f.host.hostAddress ?: f.name, f.port)
+        val pin = PasswordCopy.pinForRowAt(label, FoundRow(f.name, f.txt), at, saved, suspected, guest)
         val opening = PairingTabs.opening(PasswordTxt.takesPassword(f.txt), pin)
         openCard(target, pin, opening)
     }
 
-    private fun openCard(target: Target, pin: PasswordPin, opening: PairingOpening, fromSheet: Boolean = false) {
+    private fun openCard(target: Target, pin: PasswordPin, opening: PairingOpening) {
         val note = (pin as? PasswordPin.CodeOnly)?.let { codeOnlyWords(it.why, target.name) }
         if (opening.askNow) return ask(target, note = note)
         stopLive()
         cancelPairing(quietly = true)
-        pending = Pending(target, pin, fromSheet)
+        pending = Pending(target, pin)
         val olderMac = opening == PairingTabs.OLDER_MAC
         val step = if (opening.selected == PairingTab.PASSWORD) PairingUi.Step.PASSWORD else PairingUi.Step.ASK
         val card = PairingUi(
@@ -941,7 +943,8 @@ class StreamClient(
      */
     private fun sheetPassword(step: AddMacStep.SendPassword, typed: CharArray) {
         val label = hostPort(step.host, step.port)
-        val mac = saved.byAddress(label)
+        // The Mac the pin rule read at this host: its name and record go with the pin.
+        val mac = PasswordCopy.macAt(label, saved)
         startSheet()
         val target = Target(InetSocketAddress.createUnresolved(step.host, step.port), label, mac?.name ?: step.host, mac, pin = null)
         val p = Pending(target, step.pin, fromSheet = true, recheck = recheck())
@@ -981,7 +984,8 @@ class StreamClient(
      */
     private fun sheetCode(step: AddMacStep.SendCode) {
         val label = hostPort(step.host, step.port)
-        val mac = saved.byAddress(label)
+        // The Mac the pin rule read at this host: its name and record go with the pin.
+        val mac = PasswordCopy.macAt(label, saved)
         startSheet()
         val target = Target(InetSocketAddress.createUnresolved(step.host, step.port), label, mac?.name ?: step.host, mac, pin = null)
         val check = recheck()
@@ -2092,8 +2096,6 @@ class StreamClient(
     private fun now(): Double = System.currentTimeMillis() / 1000.0
 
     companion object {
-        /** An address typed without a port: the remote door's (the home door's port is Bonjour's to tell). */
-        const val DEFAULT_PORT = 7455
 
         /** A session is connected at its first window list; none in this long and the Mac "didn't answer". */
         const val FIRST_LIST_MS = 10_000L

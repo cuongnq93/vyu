@@ -131,6 +131,15 @@ object PasswordCopy {
     }
 
     /**
+     * The key a password typed at a row may go to, its address weighed as the sheet weighs one ([afterResolve]):
+     * an unsaved row ([pinForRow] any key) at an address a saved Mac or the guest was reached at pins that key,
+     * or takes the code alone (a suspected Mac's, one two Macs or the guest and a Mac share). [hostPort]: the
+     * address the network gave the row.
+     */
+    fun pinForRowAt(label: RowLabel, row: FoundRow, hostPort: String, saved: SavedMacs, suspected: Set<String>, guest: GuestMac?): PasswordPin =
+        afterResolve(pinForRow(label, row, saved, suspected), pinForAddress(hostPort, saved, suspected, guest))
+
+    /**
      * The key a password typed with an address may go to. Hosts are compared as [splitHostPort] reads them,
      * any case, whatever the port (a home door's changes at each launch), against every address a saved Mac
      * carries: [SavedMac.reached] and kind 18's. One saved Mac there: its key (a suspected one's: the code

@@ -264,7 +264,5 @@ class LanSightings {
     /** The browser stopped: every Mac listed is gone as of [nowMs] (nothing will say so later). */
     fun browserStopped(nowMs: Long) = update(emptySet(), nowMs)
 
-    fun isListed(macID: String): Boolean = macID in listed
-
     fun goneAt(macID: String): Long? = gone[macID]
 }
