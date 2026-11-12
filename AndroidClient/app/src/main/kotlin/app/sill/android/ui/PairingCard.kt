@@ -2,7 +2,8 @@ package app.sill.android.ui
 
 import android.os.SystemClock
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -127,10 +128,12 @@ fun PairingCard(pairing: PairingUi, client: StreamClient, prefs: DevicePrefs) {
     val field = remember(pairing.macName) { TextFieldState() }
     val buffer = remember(pairing.macName) { PasswordBuffer() }
     var bufferLength by remember(buffer) { mutableIntStateOf(0) }
-    DisposableEffect(field, buffer) { onDispose { field.clearText(); buffer.clear() } }
+    DisposableEffect(field, buffer) { onDispose { field.wipe(); buffer.clear() } }
+    // The app went to the background: nothing typed waits there.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { field.wipe(); buffer.clear(); bufferLength = 0 }
     val onPasswordTab = pairing.step == PairingUi.Step.PASSWORD || pairing.step == PairingUi.Step.CHECKING_PASSWORD
     LaunchedEffect(onPasswordTab) {
-        if (!onPasswordTab) { field.clearText(); buffer.clear(); bufferLength = 0 }
+        if (!onPasswordTab) { field.wipe(); buffer.clear(); bufferLength = 0 }
     }
     // Pair stays off until a pause's or a busy's wait is over; one wake-up at its end.
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
@@ -151,7 +154,7 @@ fun PairingCard(pairing: PairingUi, client: StreamClient, prefs: DevicePrefs) {
             client.submitPassword(typed)
         }
     }
-    val cancel = { field.clearText(); buffer.clear(); bufferLength = 0; client.cancelPairing() }
+    val cancel = { field.wipe(); buffer.clear(); bufferLength = 0; client.cancelPairing() }
 
     val fold = rememberFoldInfo()
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -196,7 +199,7 @@ fun PairingCard(pairing: PairingUi, client: StreamClient, prefs: DevicePrefs) {
                     ) {
                         CardBody(
                             pairing, code, { code = it }, typo, submit, drawn = true, actions = false, onCancel = cancel,
-                            onAsk = { client.askForCode() }, onTab = client::selectPairingTab,
+                            onAsk = { client.askForCode() }, onTab = { field.wipe(); buffer.clear(); bufferLength = 0; client.selectPairingTab(it) },
                             passwordState = field, passwordLength = bufferLength, canPair = canPair, onPair = pair,
                         )
                     }
@@ -226,7 +229,7 @@ fun PairingCard(pairing: PairingUi, client: StreamClient, prefs: DevicePrefs) {
                 Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(16.dp).verticalScroll(rememberScrollState())) {
                     CardBody(
                         pairing, code, { code = it }, typo, submit, drawn = false, actions = true, onCancel = cancel,
-                        onAsk = { client.askForCode() }, onTab = client::selectPairingTab,
+                        onAsk = { client.askForCode() }, onTab = { field.wipe(); buffer.clear(); bufferLength = 0; client.selectPairingTab(it) },
                         passwordState = field, canPair = canPair, onPair = pair,
                     )
                 }
@@ -288,7 +291,7 @@ internal fun CardBody(
                 if (drawn) {
                     DrawnPasswordField(passwordLength, Modifier.padding(top = 16.dp), error = pairing.error != null)
                 } else if (passwordState != null) {
-                    PasswordField(passwordState, enabled = !checking, error = pairing.error != null, onSubmit = onPair, modifier = Modifier.padding(top = 16.dp))
+                    PasswordField(passwordState, enabled = !checking, error = pairing.error != null, resetEye = pairing.error, onSubmit = onPair, modifier = Modifier.padding(top = 16.dp))
                 }
                 pairing.error?.let { ErrorLine(it) }
                 if (checking) Wait(stringResource(R.string.pair_checking_password))

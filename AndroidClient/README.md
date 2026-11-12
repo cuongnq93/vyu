@@ -169,3 +169,7 @@ more, and at most 512 app icons, the oldest going first.
 
 The keyboard is asked to learn nothing from what is typed in Sill (`IME_FLAG_NO_PERSONALIZED_LEARNING`,
 `ImeFlags`): what goes to the Mac, the address field and the pairing code.
+
+Passwords: the pairing card's password field (system keyboard) is overwritten before it is emptied and
+is hidden from autofill, but the keyboard app and the text system may keep transient copies the app
+cannot zero. In the laptop pose the deck types into a buffer the app zeroes, which avoids that.

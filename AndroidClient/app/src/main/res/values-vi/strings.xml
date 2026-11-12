@@ -168,6 +168,8 @@
     <string name="pair_password_caption">Mật khẩu đã đặt trong Sill trên %1$s, hoặc mật khẩu một lần hiện trong menu của nó.</string>
     <string name="pair_password_field">Mật khẩu</string>
     <string name="pair_password_show">Hiện mật khẩu</string>
+    <string name="pair_password_shown">Đang hiện</string>
+    <string name="pair_password_hidden">Đang ẩn</string>
     <string name="pair_password_hide">Ẩn mật khẩu</string>
     <plurals name="pair_password_drawn_a11y">
         <item quantity="one">Mật khẩu, %1$d ký tự</item>

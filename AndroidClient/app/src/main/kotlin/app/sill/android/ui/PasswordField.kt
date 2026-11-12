@@ -20,7 +20,17 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Text
+import android.view.View
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.password
+import androidx.compose.ui.semantics.editableText
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,8 +61,17 @@ import kotlinx.coroutines.delay
  * until it is pressed.
  */
 @Composable
-fun PasswordField(state: TextFieldState, enabled: Boolean, error: Boolean, onSubmit: () -> Unit, modifier: Modifier = Modifier) {
+fun PasswordField(state: TextFieldState, enabled: Boolean, error: Boolean, onSubmit: () -> Unit, modifier: Modifier = Modifier, resetEye: Any? = null) {
+    // The eye closes after a failed attempt and whenever the field leaves the screen (the tab or the step changed).
     var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(resetEye) { shown = false }
+    // No autofill service fills or offers to save this: the host view is excluded while the field is up.
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val before = view.importantForAutofill
+        view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        onDispose { view.importantForAutofill = before }
+    }
     NoPersonalizedLearning {
         OutlinedSecureTextField(
             state = state,
@@ -64,7 +83,11 @@ fun PasswordField(state: TextFieldState, enabled: Boolean, error: Boolean, onSub
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
             onKeyboardAction = KeyboardActionHandler { onSubmit() },
             trailingIcon = {
-                IconButton(onClick = { shown = !shown }, enabled = enabled) {
+                val eyeState = stringResource(if (shown) R.string.pair_password_shown else R.string.pair_password_hidden)
+                IconButton(
+                    onClick = { shown = !shown }, enabled = enabled,
+                    modifier = Modifier.semantics { role = Role.Switch; stateDescription = eyeState },
+                ) {
                     Glyph(
                         if (shown) R.drawable.ms_visibility_off else R.drawable.ms_visibility,
                         MaterialTheme.colorScheme.onSurfaceVariant, 24.dp,
@@ -80,8 +103,16 @@ fun PasswordField(state: TextFieldState, enabled: Boolean, error: Boolean, onSub
 fun TextFieldState.takeChars(): CharArray {
     val t = text
     val out = CharArray(t.length) { t[it] }
-    clearText()
+    wipe()
     return out
+}
+
+/** Empties the field after overwriting its text in place: clearText() alone leaves the old chars in the buffer. */
+fun TextFieldState.wipe() {
+    val n = text.length
+    if (n == 0) return
+    edit { replace(0, length, "\u0000".repeat(n)) }
+    clearText()
 }
 
 /**
@@ -103,7 +134,7 @@ fun DrawnPasswordField(length: Int, modifier: Modifier = Modifier, error: Boolea
     Column(
         modifier.fillMaxWidth().heightIn(min = 56.dp).background(colors.surfaceContainerLowest, shape).border(2.dp, accent, shape)
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clearAndSetSemantics { contentDescription = said },
+            .clearAndSetSemantics { contentDescription = said; password(); editableText = AnnotatedString("") },
         verticalArrangement = Arrangement.Center,
     ) {
         Text(stringResource(R.string.pair_password_field), style = MaterialTheme.typography.bodySmall, color = accent)
