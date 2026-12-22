@@ -1,0 +1,1 @@
+../../SillHost/ClipboardFileStore.swift
