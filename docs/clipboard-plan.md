@@ -862,5 +862,5 @@ connection ends it, and copying again starts it afresh. One copy each way at a t
 replaces whatever was crossing.
 
 **Checked:** `Tests/checks/clipboard-files` (the pure rules with mutants) and
-`Scripts/mac-viewer/loopback.sh`'s runs 12 to 14 (files both ways byte for byte, a copy over the
+`Scripts/mac-viewer/loopback.sh`'s runs 13 to 15 (files both ways byte for byte, a copy over the
 limit at each end, 200 MB through a shaped relay with the picture still streaming, and a cancel).
