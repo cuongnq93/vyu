@@ -18,7 +18,7 @@ import StreamProtocol
 ///                                              prioritizeSpeed, virtualDisplay, directWireless,
 ///                                              sendAudio, remoteAccess, remotePort, internetAccess,
 ///                                              shareClipboard, remoteAddressName=host[:port],
-///                                              updateCheck, showPairingWindowToScreenSharing=0|1,
+///                                              showPairingWindowToScreenSharing=0|1,
 ///                                              oneTimePassword=0|1,
 ///                                              requirePairing=0|1). Saved like any change
 ///                                              (requirePairing in the identity store: memory, or
@@ -47,21 +47,9 @@ import StreamProtocol
 ///                                              menu does when it opens, its answer shown by the
 ///                                              next print
 ///     -SillQuitAfter <s>                       Quit (NSApp.terminate) s seconds after launch
-///     -SillUpdateFeed <url>                    the update check asks this feed instead of GitHub:
-///                                              a feed on this Mac only (http or https to
-///                                              127.0.0.1, ::1 or localhost; anything else is
-///                                              ignored with one line). With it any http or https
-///                                              release page counts, and test pattern mode checks
-///     -SillUpdateNow 1                         one check right after the host starts, as Check Now
-///     -SillUpdateVersion <v>                   the version the check compares (the bare binary has
-///                                              none, so it never checks without this)
-///     -SillUpdateInterval <s>                  the check's 24 hours become s seconds (the hour's
-///                                              retry s/24, at least 1 s; the launch delay at most
-///                                              s; no jitter)
 ///     -SillPrintMenuAfter <s>                  print the status menu as it would open (as menu.txt
 ///                                              draws it, "menu: " before each line) and Settings ›
-///                                              General's update and firewall lines, s seconds after
-///                                              launch
+///                                              General's firewall line, s seconds after launch
 ///     -SillSettingsAfter '<s> <tab>[; <s> <tab> …]'
 ///                                              open Settings on that tab s seconds after launch,
 ///                                              as the menu does, and 0.6 s later print the window's
@@ -80,10 +68,9 @@ import StreamProtocol
 ///     -SillSettingsShot <dir>                  each -SillSettingsAfter step also writes the window
 ///                                              (title bar, toolbar, pane) to <dir>/settings-<s>s-<tab>.png
 ///     -SillRenderPreviews <dir>                write the Settings panes (the Devices and Remote
-///                                              Access panes in each of their states, General's
-///                                              update section in each of its, General with the
-///                                              macOS firewall's line and that line alone in each
-///                                              of its verdicts), the pairing
+///                                              Access panes in each of their states, General with
+///                                              the macOS firewall's line and that line alone in
+///                                              each of its verdicts), the pairing
 ///                                              window's states and the cable notice,
 ///                                              status cards, glyphs and menu.txt to <dir>, then
 ///                                              exit (no Screen Recording needed: views render
@@ -96,10 +83,8 @@ import StreamProtocol
 /// user can start Sill.app, or a copy of it, with arguments, which then runs with Sill's Screen
 /// Recording and Accessibility grants. `-SillTestScreenHeight` and
 /// `-SillSettingsShot` go with `-SillSettingsAfter` and are ignored the same way: Sill.app has no
-/// use for them. `--synthetic`, `-SillLogFile`,
-/// `-SillRenderPreviews` and the update check's `-SillUpdateFeed`, `-SillUpdateNow`,
-/// `-SillUpdateVersion` and `-SillUpdateInterval` stay: they bear on no door and no pairing (a feed
-/// on this Mac only).
+/// use for them. `--synthetic`, `-SillLogFile` and `-SillRenderPreviews` stay: they bear on no door
+/// and no pairing.
 ///
 /// The bare binary (and any --synthetic run) never touches the login keychain: its identity lives
 /// in SILL_TEST_REMOTE_DIR or in memory (AppModel.makeRemoteAccess).
@@ -133,34 +118,6 @@ enum DebugHooks {
         return h > 0 ? CGFloat(h) : nil
     }()
 
-    /// The update check's configuration: GitHub and the plan's schedule, with the running version
-    /// from the bundle, unless the test arguments above say otherwise. Read once, when the model is
-    /// made; nothing here makes a request.
-    static func updateConfiguration(testPattern: Bool) -> UpdateChecker.Configuration {
-        let defaults = UserDefaults.standard
-        var c = UpdateChecker.Configuration()
-        c.testPattern = testPattern
-        c.running = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        if let v = defaults.string(forKey: "SillUpdateVersion"), !v.isEmpty { c.running = v }
-        if let raw = defaults.string(forKey: "SillUpdateFeed"), !raw.isEmpty {
-            if let url = URL(string: raw), UpdatePolicy.isLocalFeed(url) {
-                c.feed = url
-                c.testFeed = true
-            } else {
-                print("SillUpdateFeed ignored: only a feed on this Mac (127.0.0.1, ::1 or localhost) is allowed.")
-            }
-        }
-        c.checkAtStart = defaults.bool(forKey: "SillUpdateNow")
-        let interval = defaults.double(forKey: "SillUpdateInterval")
-        if interval > 0 {
-            c.period = interval
-            c.retry = max(1, interval / 24)
-            c.launchDelay = min(UpdatePolicy.launchDelay, interval)
-            c.jitter = 0
-        }
-        return c
-    }
-
     /// The timed hooks, counted from now (launch). In Sill.app, one line for each that was given.
     static func schedule(model: AppModel) {
         let defaults = UserDefaults.standard
@@ -182,17 +139,15 @@ enum DebugHooks {
                     var config = model.settings.config
                     var addressName: String?
                     var requirePairing: Bool?
-                    var updateCheck: Bool?
                     var pairingSharing: Bool?
                     var oneTime: Bool?
                     for change in changes {
-                        apply(change, to: &config, addressName: &addressName, requirePairing: &requirePairing, updateCheck: &updateCheck,
+                        apply(change, to: &config, addressName: &addressName, requirePairing: &requirePairing,
                               pairingSharing: &pairingSharing, oneTime: &oneTime)
                     }
                     print("SillSetAfter \(parts[0]) s: \(changes.joined(separator: ", "))")
                     model.settings.config = config    // one assignment: several keys, one apply
                     if let addressName { model.settings.remoteAddressName = addressName }
-                    if let updateCheck { model.settings.updateCheck = updateCheck }
                     if let pairingSharing { model.settings.showPairingWindowToScreenSharing = pairingSharing }
                     if let oneTime { model.settings.oneTimePassword = oneTime }
                     // Through the identity store first, as the Devices pane's switch goes.
@@ -271,7 +226,6 @@ enum DebugHooks {
                 print("SillPrintMenuAfter \(printAfter) s:")
                 let text = MenuBuilder.dump(MenuBuilder.entries(for: model), card: model.presentation)
                 for line in text.split(separator: "\n", omittingEmptySubsequences: false) where !line.isEmpty { print("menu: \(line)") }
-                print("Settings › General's update line: \(model.updates.pane.line)")
                 // The macOS firewall's line as the pane shows it (FirewallRule), with its command.
                 let firewall = model.coordinator?.status.snapshot.firewall
                 if let firewall, let line = FirewallRule.Copy.paneLine(firewall) {
@@ -381,7 +335,7 @@ enum DebugHooks {
     }
 
     private static func apply(_ change: String, to config: inout HostConfig, addressName: inout String?, requirePairing: inout Bool?,
-                              updateCheck: inout Bool?, pairingSharing: inout Bool?, oneTime: inout Bool?) {
+                              pairingSharing: inout Bool?, oneTime: inout Bool?) {
         let kv = change.split(separator: "=", maxSplits: 1).map(String.init)
         guard kv.count == 2 else { print("SillSetAfter: can’t read “\(change)”"); return }
         let (key, value) = (kv[0], kv[1])
@@ -402,7 +356,6 @@ enum DebugHooks {
         case "shareClipboard": config.shareClipboard = flag
         case "remoteAddressName": addressName = value
         case "requirePairing": requirePairing = flag
-        case "updateCheck": updateCheck = flag
         case "showPairingWindowToScreenSharing": pairingSharing = flag
         case "oneTimePassword": oneTime = flag
         default: print("SillSetAfter: no setting called \(key)")
@@ -420,12 +373,9 @@ enum DebugHooks {
 
         // The Devices and Remote Access panes are drawn in each of their states below instead of
         // live (the model has no host here, so they would only ever show "off" and nothing paired).
-        // General's update section is fixed at "Not checked yet.", whatever an earlier run stored;
-        // its states are drawn alone below.
-        let neverChecked = updatePaneSamples()[0].pane
         for tab in SettingsTab.allCases where tab != .remoteAccess && tab != .devices {
             for (name, appearance) in appearances {
-                render(SettingsPane(tab: tab, model: model, previewUpdates: neverChecked, previewClipboardAccess: .allowed)
+                render(SettingsPane(tab: tab, model: model, previewClipboardAccess: .allowed)
                         .background(Color(nsColor: .windowBackgroundColor)),
                        appearance: appearance, to: out.appendingPathComponent("pane-\(tab.rawValue)-\(name).png"))
             }
@@ -445,7 +395,7 @@ enum DebugHooks {
         // General while the macOS firewall blocks Sill's executable (the report's Mac), and the line alone
         // in each verdict that shows one (FirewallRule).
         for (name, appearance) in appearances {
-            render(SettingsPane(tab: .general, model: model, previewUpdates: neverChecked, previewClipboardAccess: .allowed,
+            render(SettingsPane(tab: .general, model: model, previewClipboardAccess: .allowed,
                                 previewFirewall: firewallSamples[0].verdict)
                     .background(Color(nsColor: .windowBackgroundColor)),
                    appearance: appearance, to: out.appendingPathComponent("pane-general-firewall-\(name).png"))
@@ -472,15 +422,6 @@ enum DebugHooks {
                 .background(Color(nsColor: .windowBackgroundColor))
             for (name, appearance) in appearances {
                 render(section, appearance: appearance, to: out.appendingPathComponent("pane-clipboard-\(sampleName)-\(name).png"))
-            }
-        }
-        for sample in updatePaneSamples() {
-            let section = Form { UpdatesSection(pane: sample.pane, automatic: .constant(sample.automatic)) }
-                .formStyle(.grouped)
-                .frame(width: 520)
-                .background(Color(nsColor: .windowBackgroundColor))
-            for (name, appearance) in appearances {
-                render(section, appearance: appearance, to: out.appendingPathComponent("pane-updates-\(sample.name)-\(name).png"))
             }
         }
         for sample in remotePaneSamples() {
@@ -546,14 +487,6 @@ enum DebugHooks {
                 render(StatusCard(presentation: p).padding(.vertical, 4).background(Color(nsColor: .windowBackgroundColor)),
                        appearance: appearance, to: out.appendingPathComponent("card-\(sample.name)-\(name).png"))
             }
-        }
-        // A newer release found (0.4 against 0.3): the idle menu with its item; the glyph stays.
-        if let idle = samples().first(where: { $0.name == "idle" }) {
-            let p = StatusText.present(snapshot: idle.snapshot, permissions: idle.permissions, startupError: nil, hasCoordinator: true)
-            let entries = MenuBuilder.entries(presentation: p, config: model.settings.config, login: login, permissions: idle.permissions,
-                                              update: (offer: previewOffer, running: SillVersion("0.3.0")!))
-            menuText += "=== update-available (glyph: \(p.glyph), tooltip: \(p.tooltip))\n"
-            menuText += MenuBuilder.dump(entries, card: p) + "\n"
         }
         // The connect window in layout C (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md
         // §6.2): the same ConnectRows rule the check runs, drawn in each state without a client.
@@ -910,45 +843,6 @@ enum DebugHooks {
             Sample(name: "waiting", snapshot: waiting),
             Sample(name: "failed", snapshot: failed),
             Sample(name: "startup-error", snapshot: HostStatusSnapshot(), startupError: "POSIXErrorCode(rawValue: 22): Invalid argument"),
-        ]
-    }
-}
-
-// MARK: Update check previews
-
-extension DebugHooks {
-    /// Sill 0.4, found by a check, against a running 0.3.
-    static let previewOffer = UpdatePolicy.Offer(version: SillVersion("0.4.0")!, tag: "v0.4.0",
-                                                 url: URL(string: "https://github.com/Saffsanity/sill/releases/tag/v0.4.0")!)
-
-    struct UpdatePaneSample {
-        var name: String
-        var pane: UpdatePolicy.Pane
-        var automatic = true
-    }
-
-    /// pane-updates-{never,last,checking,uptodate,available,norelease,limited,offline,noversion,
-    /// testpattern}: the section in each state, at the previews' clock (`previewNow`).
-    static func updatePaneSamples() -> [UpdatePaneSample] {
-        func pane(checking: Bool = false, result: UpdatePolicy.Outcome? = nil, offer: UpdatePolicy.Offer? = nil,
-                  lastCheck: Date? = nil, hasVersion: Bool = true, testPatternOnly: Bool = false) -> UpdatePolicy.Pane {
-            UpdatePolicy.pane(checking: checking, result: result, resultID: result == nil ? 0 : 1, offer: offer, lastCheck: lastCheck,
-                              hasVersion: hasVersion, testPatternOnly: testPatternOnly,
-                              time: UpdateChecker.time, date: UpdateChecker.date)
-        }
-        let lastCheck = previewNow.addingTimeInterval(-3 * 3600)
-        return [
-            UpdatePaneSample(name: "never", pane: pane()),
-            UpdatePaneSample(name: "last", pane: pane(lastCheck: lastCheck)),
-            UpdatePaneSample(name: "checking", pane: pane(checking: true, lastCheck: lastCheck)),
-            UpdatePaneSample(name: "uptodate", pane: pane(result: .upToDate(tag: "v0.3.0"), lastCheck: previewNow)),
-            UpdatePaneSample(name: "available", pane: pane(offer: previewOffer, lastCheck: lastCheck)),
-            UpdatePaneSample(name: "norelease", pane: pane(result: .noRelease, lastCheck: previewNow)),
-            UpdatePaneSample(name: "limited", pane: pane(result: .limited(status: 403, reset: previewNow.addingTimeInterval(42 * 60)), lastCheck: previewNow)),
-            UpdatePaneSample(name: "offline", pane: pane(result: .noConnection(code: -1009, description: "The Internet connection appears to be offline."),
-                                                         lastCheck: lastCheck), automatic: false),
-            UpdatePaneSample(name: "noversion", pane: pane(hasVersion: false)),
-            UpdatePaneSample(name: "testpattern", pane: pane(testPatternOnly: true)),
         ]
     }
 }

@@ -32,11 +32,10 @@ import SillHostCore
 /// it, and so does Settings › Streaming's "Away from home" section. Until the first change the keys do
 /// not exist (`defaults read … awayBitrate` says so), which is how Low · Standard reads.
 ///
-/// `updateCheck` (automatic update checks) is here too, outside HostConfig: it moves no listener and
-/// no pipeline. What the checks found is UpdateChecker's own (updateLastCheck, updateETag,
-/// updateLatestTag, updateLatestURL, in the same defaults). So is `showPairingWindowToScreenSharing`
-/// (Settings › Devices, issue #108): only the pairing window reads it, never the host, and it lives
-/// here rather than beside Require pairing because it lets no device in (PairingWindowSharing).
+/// `showPairingWindowToScreenSharing` (Settings › Devices, issue #108) is here too, outside
+/// HostConfig: it moves no listener and no pipeline. Only the pairing window reads it, never the
+/// host, and it lives here rather than beside Require pairing because it lets no device in
+/// (PairingWindowSharing).
 @MainActor @Observable
 final class HostSettings {
     enum Key {
@@ -48,7 +47,6 @@ final class HostSettings {
         static let settingsTab = "settingsTab", permissionsOnboardingDismissed = "permissionsOnboardingDismissed"
         static let askedScreenRecording = "askedScreenRecording", askedAccessibility = "askedAccessibility"
         static let logShowsStats = "logShowsStats"
-        static let updateCheck = "updateCheck"
         static let shareClipboard = "shareClipboard"
         static let sendAudio = "sendAudio"
         static let showPairingWindowToScreenSharing = "showPairingWindowToScreenSharing"
@@ -86,18 +84,6 @@ final class HostSettings {
         }
     }
     @ObservationIgnored var onAddressNameChange: (@MainActor () -> Void)?
-    /// "Check for updates automatically" (Settings › General): once a day, GitHub's releases feed
-    /// (UpdateChecker). On by default; `-updateCheck 0` turns it off for one run without saving.
-    var updateCheck: Bool {
-        didSet {
-            guard updateCheck != oldValue else { return }
-            defaults.set(updateCheck, forKey: Key.updateCheck)
-            print("Update check: automatic checks \(updateCheck ? "on" : "off").")
-            onUpdateCheckChange?()
-        }
-    }
-    @ObservationIgnored var onUpdateCheckChange: (@MainActor () -> Void)?
-
     /// "Show the pairing window to screen sharing" (Settings › Devices; issue #108): Screen Sharing,
     /// Apple Remote Desktop and VNC apps show the pairing window, its QR code and its code, so a Mac
     /// used through them can pair (PairingWindowSharing). Off by default; a window already open
@@ -150,7 +136,6 @@ final class HostSettings {
             Key.remotePort: base.remotePort,
             Key.internetAccess: base.internetAccess,
             Key.remoteAddressName: "",
-            Key.updateCheck: true,
             // On, like the CLI: each device has its own switch.
             Key.shareClipboard: base.shareClipboard,
             // On, unlike the CLI (Noah, 2026-10-27: "Send Audio should be on by default"); a saved key
@@ -179,7 +164,6 @@ final class HostSettings {
                             shareClipboard: defaults.bool(forKey: Key.shareClipboard),
                             sendAudio: defaults.bool(forKey: Key.sendAudio)).validated()
         remoteAddressName = defaults.string(forKey: Key.remoteAddressName) ?? ""
-        updateCheck = defaults.bool(forKey: Key.updateCheck)
         showPairingWindowToScreenSharing = defaults.bool(forKey: Key.showPairingWindowToScreenSharing)
         // Its own domain, never the argument domain, in Sill.app (the security review of 2026-11-08). No
         // bundle identifier (Sill.app's executable through a link) reads as never saved: off.

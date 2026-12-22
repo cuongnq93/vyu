@@ -124,26 +124,9 @@ The log: `tail -F ~/Library/Logs/Sill/Sill.log` (`-F`, not `-f`: at 10 MB the
 file moves to Sill.1.log and a new one starts), or Show Log… in the menu.
 Settings: `defaults read me.saffer.sill.mac`.
 
-Updates: once a day (and when you click Check Now in Settings › General),
-Sill asks GitHub (api.github.com) whether a newer Sill has been released, and
-when one has, the menu offers "Sill 0.6 Is Available…" and Settings › General
-says so; either opens the release's page on GitHub, where you download it.
-Sill never downloads or installs anything by itself, and a failed check is one
-line in the log and in Settings, never an alert. The request carries the Mac's
-IP address (like any visit to a website), Sill's version in its User-Agent
-("Sill/0.5.1"), a fixed `Accept-Language: en` (URLSession would otherwise send
-the Mac's languages) and, after a first answer, GitHub's own ETag back
-(If-None-Match); nothing else about the Mac or you: no identifier, no cookie,
-nothing about your devices. "Check for updates automatically" turns the daily
-check off (what an earlier check found stays in the menu); the check reads only
-the latest published release of Saffsanity/sill (`UpdatePolicy.feed`),
-whichever repository a build came from; should GitHub answer 404 there (no
-release, as before v0.3.0), it logs "Update check failed: GitHub has no
-release of Sill (HTTP 404)." once a day. It keeps `updateLastCheck`,
-`updateETag`, `updateLatestTag` and `updateLatestURL` in `me.saffer.sill.mac`;
-to make the next launch check again after 30 s: `for k in updateLastCheck
-updateETag updateLatestTag updateLatestURL; do defaults delete
-me.saffer.sill.mac $k; done` (`defaults delete` takes one key at a time).
+Updates: Sill checks for none. It asks no server whether a newer Sill exists,
+offers nothing in its menu or in Settings, and downloads and installs nothing
+by itself.
 
 ### The command-line host
 
@@ -1907,7 +1890,7 @@ tests of Direct Wireless Connection and remote access.
 the session's path, the settings ledger, the wire format, pairing, who may use
 which door, how frames go into the video encoder and when a stream gets a new
 encoder session, the device floor, how a session ends, how the device reads the
-Mac's messages, the update check, the disk image's window, where everything goes
+Mac's messages, the disk image's window, where everything goes
 on a phone held upright, who moves the Mac's pointer, the Mac's menus on both
 ends, which three-finger strokes are gestures and what the Mac does with one,
 which modifiers a device's keys leave set on the Mac, what an input method or
@@ -2584,10 +2567,8 @@ Distribution: a release is a commit tagged `v` + the version both apps carry,
 set together since 0.5.1 (Packaging/Info.plist's CFBundleShortVersionString
 and the iOS project's MARKETING_VERSION in both configurations; `v0.5.1` for
 0.5.1: bump both, commit, `git tag v0.5.1`, `git push origin v0.5.1`), and its
-GitHub release in Saffsanity/sill is published (not a draft, not a prerelease)
-with the notarized disk image and zip attached; every Sill.app's update check
-reads that repository's releases alone and compares the tag with the version
-it runs.
+GitHub release is published (not a draft, not a prerelease) with the notarized
+disk image and zip attached.
 `Scripts/release.sh` makes the downloads. It runs `make-app.sh --release`
 (which refuses a HEAD without that tag, and any signature but Developer ID),
 zips the app, sends it to Apple's notary service and waits, staples the
@@ -2702,8 +2683,7 @@ public beta group only while `SILL_NIGHTLY_PUBLIC_BETA` is `true`.
 merged since the last release tag. A nightly says the version main says, the
 version of main's next release (0.6.1 since App Review approved 0.6.0; 0.6.0
 from 2026-10-31 until then, 0.5.5 the pre-release number before), with the commit
-count as its build, as in "Sill nightly 0.6.1 (1280)"; the update check never offers a nightly, and offers
-one nothing until a release newer than its version exists. A nightly reads the
+count as its build, as in "Sill nightly 0.6.1 (1280)". A nightly reads the
 release's data-protection keychain items, so a device paired with one stays
 paired with the other. `swift Scripts/asc.swift groups --key-file … --key-id …
 --issuer …` lists the app's TestFlight groups (reads only).
@@ -2739,8 +2719,7 @@ paired with the other. `swift Scripts/asc.swift groups --key-file … --key-id �
   disk image, and the tool that lays out its window), `release-ios.sh` (the
   iOS app's build for App Store Connect and TestFlight), `sillclient.py` (a
   wire-format test client), `sillrelay.py` (a relay that slows or cuts the
-  link, for tests), `sillfeed.py` (a stand-in for GitHub's releases feed,
-  for the update check's tests), `pacing/` (the pacing harness, above),
+  link, for tests), `pacing/` (the pacing harness, above),
   `audio/` and `audiocheck.swift` (the sound harness and its device, above),
   `menufixture.swift` and `menu-check/` (the menus' test app, and the menu
   reader's checks and a window's Close against it), and `restore-probe/` (a window Sill sized goes
