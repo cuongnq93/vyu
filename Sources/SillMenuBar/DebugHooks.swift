@@ -496,26 +496,34 @@ enum DebugHooks {
         // `macs` stands in for it with the connect window's own list of made-up rows, so the window is
         // drawn whole, and `main-nomacs-…` is the window without the group (Sill.app run with
         // --synthetic, where the viewer is not offered).
+        let window = NSSize(width: 1_000, height: 660)
         var menuText = ""
         for sample in samples() + linkSamples() {
             let p = StatusText.present(snapshot: sample.snapshot, permissions: sample.permissions,
                                        startupError: sample.startupError, hasCoordinator: true, now: previewNow)
             for (name, appearance) in appearances {
-                renderInWindow(mainWindow(p, snapshot: sample.snapshot).frame(width: 520, height: 700),
-                               size: NSSize(width: 520, height: 700), appearance: appearance,
+                renderInWindow(mainWindow(p, snapshot: sample.snapshot).frame(width: window.width, height: window.height),
+                               size: window, appearance: appearance,
                                to: out.appendingPathComponent("main-\(sample.name)-\(name).png"))
             }
             menuText += "=== \(sample.name) (glyph: \(p.glyph), tooltip: \(p.tooltip))\n"
             menuText += MenuBuilder.dump(MenuBuilder.entries(presentation: p)) + "\n"
         }
-        // The window's own cases: a Mac being viewed, and a run with no Macs group at all.
+        // The window's own cases: a Mac being viewed, the Discovered tab, an address typed, no Mac
+        // listed yet, and a run with no pane at all (Sill.app with --synthetic).
         let viewed = samples().first { $0.name == "streaming" }?.snapshot ?? HostStatusSnapshot()
-        for (caseName, viewing, macs) in [("viewing", "MacBook Pro", true), ("nomacs", nil, false)] as [(String, String?, Bool)] {
-            let p = StatusText.present(snapshot: viewed, permissions: PermissionState(screenRecording: true, accessibility: true),
+        let shown = StatusText.present(snapshot: viewed, permissions: PermissionState(screenRecording: true, accessibility: true),
                                        startupError: nil, hasCoordinator: true, now: previewNow)
+        let paneCases: [(String, MainWindowView)] = [
+            ("viewing", mainWindow(shown, snapshot: viewed, viewing: "MacBook Pro")),
+            ("discovered", mainWindow(shown, snapshot: viewed, pane: connectPane(tab: .discovered))),
+            ("typed", mainWindow(shown, snapshot: viewed, pane: connectPane(address: "mac-mini.tail1234.ts.net"))),
+            ("nomac", mainWindow(shown, snapshot: viewed, pane: connectPane(empty: true))),
+            ("nomacs", mainWindow(shown, snapshot: viewed, macs: false)),
+        ]
+        for (caseName, view) in paneCases {
             for (name, appearance) in appearances {
-                renderInWindow(mainWindow(p, snapshot: viewed, viewing: viewing, macs: macs).frame(width: 520, height: 700),
-                               size: NSSize(width: 520, height: 700), appearance: appearance,
+                renderInWindow(view.frame(width: window.width, height: window.height), size: window, appearance: appearance,
                                to: out.appendingPathComponent("main-\(caseName)-\(name).png"))
             }
         }
@@ -533,15 +541,53 @@ enum DebugHooks {
         exit(0)
     }
 
-    /// One main-window preview: the host's presentation and its guests through the window's own rule
-    /// (MainWindowGroup), with the connect window's list of made-up rows standing in for MacViewer's
-    /// live one (`macs`: false draws the window without the group).
+    /// One main-window preview: the host's presentation, its password access and its guests through the
+    /// window's own rules, with a made-up list of Macs standing in for MacViewer's live pane (`macs`:
+    /// false draws the window without one, as Sill.app run with --synthetic has none).
     private static func mainWindow(_ p: StatusPresentation, snapshot: HostStatusSnapshot, viewing: String? = nil,
-                                   macs: Bool = true) -> MainWindowView {
-        let list = connectSamples().first { $0.name == "connect-list" }?.view()
+                                   macs: Bool = true, pane: ConnectPaneView? = nil) -> MainWindowView {
+        let password = snapshot.remote?.password ?? PasswordStatus()
         return MainWindowView(presentation: p,
-                              devices: MainWindowGroup.of(p, guests: snapshot.remote?.password.guests ?? [], now: previewNow),
-                              viewing: viewing, macs: macs ? list.map { AnyView($0) } : nil)
+                              thisMac: MainWindowContent.thisMac(name: "Noah’s MacBook Pro", advertisedName: p.advertisedName,
+                                                                 remoteAccess: p.remoteAccessNote, synthetic: snapshot.synthetic),
+                              devices: MainWindowGroup.of(p, guests: password.guests, now: previewNow),
+                              password: password,
+                              macs: macs ? AnyView(pane ?? connectPane(viewing: viewing)) : nil)
+    }
+
+    /// The main window's right pane with made-up Macs (ConnectRows' own rule), in each of its states.
+    private static func connectPane(viewing: String? = nil, tab: ConnectPaneView.Tab = .recent,
+                                    empty: Bool = false, address: String = "",
+                                    edit: (inout ConnectListModel) -> Void = { _ in }) -> ConnectPaneView {
+        let rows = connectRows()
+        var model = ConnectListModel(mine: empty ? [] : rows.mine, network: empty ? [] : rows.network,
+                                     status: viewing == nil ? "Not connected" : "Viewing \(viewing!)")
+        edit(&model)
+        return ConnectPaneView(model: model, actions: ConnectListView.Actions(), viewing: viewing, tab: tab,
+                               address: address)
+    }
+
+    /// The Macs the main window's pane and the connect window's list are drawn with: saved Macs and
+    /// rows made up, through ConnectRows' own rule.
+    static func connectRows() -> (mine: [ConnectRows.Row], network: [ConnectRows.Row]) {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let saved = [
+            ConnectRows.Saved(macID: "M1", name: "Mac mini (Office)", form: "mini", lastConnected: now.addingTimeInterval(-7200)),
+            ConnectRows.Saved(macID: "M2", name: "MacBook Pro", form: "laptop", lastConnected: nil),
+            ConnectRows.Saved(macID: "M3", name: "iMac (Home)", form: "imac", lastConnected: nil),
+        ]
+        func found(_ id: String, _ name: String, remote: Bool = false, macID: String? = nil, word: ConnectRows.Word = .method,
+                   route: String? = "Wi\u{2011}Fi", password: Bool = true) -> ConnectRows.Found {
+            ConnectRows.Found(id: id, name: name, remote: remote, macID: macID, savedByName: nil, word: word, route: route,
+                              takesPassword: password)
+        }
+        return ConnectRows.rows(found: [
+            found("network:mini", "Mac mini (Office)", macID: "M1"),
+            found("remote:M2", "MacBook Pro", remote: true, macID: "M2", route: nil),
+            found("network:studio", "Studio-M2", word: .notPaired),
+            found("network:old", "Old iMac", word: .updateSill, route: "Wired", password: false),
+            found("network:open", "Open Mac", word: .openDoor),
+        ], saved: saved, own: nil, now: now)
     }
 
     /// The connect window's previews: a clock, saved Macs and rows made up, ConnectRows' own rule.

@@ -59,12 +59,13 @@ package final class MacViewer: NSObject, NSWindowDelegate, ObservableObject {
     /// visible to AppKit, so the picture decodes and the viewport is the window's size.
     var quiet = false
 
-    /// The Macs this Mac can connect to, as the connect window lists them, on this viewer's one client,
-    /// made here on the first call: the main window's second group (SillMenuBar's MainWindowView). Nil
-    /// where the viewer is not offered (ClientHostFacts.viewerOffered), and the group is then left out.
-    package func macList() -> AnyView? {
+    /// The Macs this Mac can connect to, on this viewer's one client, made here on the first call: the
+    /// main window's right pane (SillMenuBar's MainWindowView), ConnectView in its pane style, which
+    /// follows the Mac being viewed. Nil where the viewer is not offered (ClientHostFacts.viewerOffered),
+    /// and the pane then says so.
+    package func macPane() -> AnyView? {
         guard let c = makeClientIfNeeded() else { return nil }
-        return AnyView(ConnectView(client: c, ownName: { ClientHost.facts.serviceName() }))
+        return AnyView(MacPane(client: c, viewer: self))
     }
 
     /// The list of Macs forward: the main window where there is one, else the connect window, with the
@@ -406,6 +407,23 @@ extension StreamClient {
     /// A dial, or a reconnect, runs with no session: the connect window offers Stop (`disconnect`, which ends
     /// both). Not published: the window is drawn again at each of their status lines.
     var dialUnderWay: Bool { !connected && (reconnect != nil || connection != nil || remoteDial != nil) }
+}
+
+/// The main window's right pane: the connect list in its pane style, following the Mac being viewed, with
+/// Show and Disconnect on its card.
+private struct MacPane: View {
+    let client: StreamClient
+    @ObservedObject var viewer: MacViewer
+
+    var body: some View {
+        ConnectView(client: client, ownName: { ClientHost.facts.serviceName() }, style: .pane, viewing: viewing,
+                    showViewer: { viewer.showViewer() }, disconnectViewer: { viewer.disconnect() })
+    }
+
+    private var viewing: String? {
+        if case .viewing(let name) = viewer.state { return name }
+        return nil
+    }
 }
 
 /// The windows MacViewer shows (the connect window and the viewer's): NSWindow itself, but that a test run can

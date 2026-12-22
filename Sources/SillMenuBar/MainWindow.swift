@@ -5,12 +5,13 @@ import SillHostCore
 import StreamProtocol
 
 /// Sill's main window: the app's front door, opened at launch, by the Dock icon, by opening Sill again
-/// from the Finder or Spotlight, and by the status menu's Open Sill. Two groups, as the owner decided on
-/// 2026-12-22: **Devices**, what this Mac serves (what streams, each connected iPhone, iPad or Mac viewer,
-/// each guest a one-time password let in, with its Disconnect) and Pair iPhone or iPad…; and **Macs**, the
-/// ones this Mac can connect to as a client, which is the connect window's own list (MacViewer.macList:
-/// ConnectView on the viewer's one client), with Show and Disconnect while a Mac is being viewed. The
-/// status menu keeps only what needs the user and the way here; every setting lives in Settings.
+/// from the Finder or Spotlight, and by the status menu's Open Sill. Two panes, as the owner decided on
+/// 2026-12-22 (RustDesk's shape, in the system's own controls): a **sidebar** for this Mac — its name and
+/// how devices reach it, the password a guest types, the devices connected now with their Disconnect, Pair
+/// iPhone or iPad…, and at the foot what Sill is doing or what needs the user, with a gear for Settings —
+/// and a **pane** for connecting to another Mac, which is the client's own list of Macs (MacViewer.macList:
+/// ConnectPaneView on ConnectView's model and actions), with Show and Disconnect while one is being viewed.
+/// The status menu keeps only what needs the user and the way here; every setting lives in Settings.
 ///
 /// Values in, actions out (as DevicesPane), so the previews draw every state without a host
 /// (-SillRenderPreviews). The rows and their words are MainWindowContent's, checked on their own.
@@ -23,147 +24,273 @@ struct MainWindowView: View {
         /// "‹device› Wants to Pair": its name and whether a window shows its code already.
         var pairingRequest: (String, Bool) -> Void = { _, _ in }
         var disconnectGuest: (String) -> Void = { _ in }
-        var showViewer: () -> Void = {}
-        var disconnectViewer: () -> Void = {}
+        /// The Mac's name for the clipboard (this Mac only, Sill's own: OwnCopy).
+        var copy: (String) -> Void = { _ in }
+        var setOneTime: (Bool) -> Void = { _ in }
+        var renewOneTime: () -> Void = {}
     }
 
     let presentation: StatusPresentation
+    let thisMac: MainWindowContent.ThisMac
     let devices: MainWindowContent.Group
-    /// The Mac being viewed (MacViewer.State), with Show and Disconnect; nil while none is.
-    var viewing: String?
+    var password = PasswordStatus()
     /// The Macs this Mac can connect to (MacViewer.macList); nil where the viewer is not offered, and the
-    /// group is then left out whole.
+    /// pane is then a line saying so.
     var macs: AnyView?
     var actions = Actions()
 
     var body: some View {
-        VStack(spacing: 0) {
-            Form {
-                if !presentation.attention.isEmpty {
-                    Section { ForEach(presentation.attention) { attentionRow($0) } }
-                }
-                Section {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(presentation.header).font(.headline)
-                        if let subtitle = presentation.subtitle {
-                            Text(subtitle)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    if let empty = devices.empty {
-                        Text(empty).foregroundStyle(.secondary)
-                    }
-                    ForEach(devices.rows) { deviceRow($0) }
-                    Button(MainWindowContent.pairButton, action: actions.pair)
-                        .disabled(!presentation.canPair)
-                } header: {
-                    Text(MainWindowContent.devicesHeading)
-                }
+        HStack(spacing: 0) {
+            sidebar
+            Divider()
+            macsPane
+        }
+        .frame(minWidth: 900, idealWidth: 1_000, minHeight: 600, idealHeight: 660)
+    }
+
+    // MARK: The sidebar
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "rectangle.on.rectangle.angled")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
+                Text(MainWindowContent.windowTitle).font(.title3).bold()
             }
-            .formStyle(.grouped)
-            .fixedSize(horizontal: false, vertical: true)
-            if let macs {
-                Divider()
-                macsHeader
-                macs
-            } else {
-                // Sill.app run with --synthetic offers no viewer: the Devices group alone, at the top.
+            .padding(.horizontal, 18)
+            // Clear of the traffic lights: the window has no title bar of its own
+            // (fullSizeContentView), so the sidebar's material runs up behind them.
+            .padding(.top, 30)
+            .padding(.bottom, 14)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    thisMacCard
+                    devicesGroup
+                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 18)
+            }
+            Divider()
+            foot
+        }
+        .frame(width: 300)
+        .background(.regularMaterial)
+    }
+
+    private var thisMacCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            heading(MainWindowContent.thisMacHeading)
+            card {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(thisMac.name)
+                        .font(.title3).bold()
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    if let copy = thisMac.copy {
+                        iconButton("doc.on.doc", help: "Copy this Mac’s name") { actions.copy(copy) }
+                    }
+                }
+                Text(thisMac.network)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let remote = thisMac.remote {
+                    Text(remote).font(.caption).foregroundStyle(.secondary)
+                }
+                Divider().padding(.vertical, 4)
+                oneTimePassword
+            }
+        }
+    }
+
+    @ViewBuilder private var oneTimePassword: some View {
+        Text(MainWindowContent.oneTimeHeading)
+            .font(.caption).foregroundStyle(.secondary)
+        if password.oneTimeOn, let code = password.oneTime {
+            HStack(spacing: 6) {
+                Text(PasswordPairing.display(code))
+                    .font(.system(.title2, design: .monospaced).weight(.semibold))
+                    .textSelection(.enabled)
                 Spacer(minLength: 0)
+                iconButton("doc.on.doc", help: "Copy the one-time password") { actions.copy(code) }
+                iconButton("arrow.clockwise", help: "New one-time password", action: actions.renewOneTime)
             }
+            Text("One guest, one session. It changes when it is used.")
+                .font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            Toggle(MainWindowContent.allowOneTime, isOn: Binding(get: { password.oneTimeOn }, set: actions.setOneTime))
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .font(.callout)
+            Text(MainWindowContent.oneTimeOff)
+                .font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
-        .frame(minWidth: 460, idealWidth: 520, minHeight: 380, idealHeight: 680)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button { actions.settings(nil) } label: { Image(systemName: "gearshape") }
-                    .help(MainWindowContent.settingsButton)
-                    .accessibilityLabel(MainWindowContent.settingsButton)
+        if !PasswordAccessSection.isSet(password.unattended) {
+            Button(MainWindowContent.setPasswordButton) { actions.settings(.devices) }
+                .controlSize(.small)
+                .padding(.top, 2)
+        }
+    }
+
+    private var devicesGroup: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            heading(MainWindowContent.devicesHeading)
+            card {
+                if let empty = devices.empty {
+                    Text(empty).font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(Array(devices.rows.enumerated()), id: \.element.id) { i, row in
+                    if i > 0 { Divider().padding(.vertical, 2) }
+                    DeviceRowView(row: row) { actions.disconnectGuest($0) }
+                }
+                Button(MainWindowContent.pairButton, action: actions.pair)
+                    .controlSize(.small)
+                    .disabled(!presentation.canPair)
+                    .padding(.top, 4)
             }
         }
     }
 
-    /// The Macs group's heading, and while a Mac is viewed its name with Show and Disconnect (what the
-    /// status menu's "Viewing ‹Mac›" submenu offered).
-    private var macsHeader: some View {
-        HStack(spacing: 8) {
-            Text(viewing.map(MainWindowContent.viewing) ?? MainWindowContent.macsHeading)
-                .font(.headline)
-            Spacer(minLength: 8)
-            if viewing != nil {
-                Button(MainWindowContent.showButton, action: actions.showViewer)
-                Button(MainWindowContent.disconnectButton, action: actions.disconnectViewer)
+    /// The foot: a green dot and what Sill is doing, or an orange one and the first thing that needs the
+    /// user, which a click takes you to; and the gear for Settings.
+    private var foot: some View {
+        let status = MainWindowContent.status(headline: presentation.header,
+                                              attention: presentation.attention.map(\.title))
+        let go = presentation.attention.first.flatMap { attentionAction($0.action) }
+        return HStack(spacing: 8) {
+            Circle()
+                .fill(status.ok ? Color.green : Color.orange)
+                .frame(width: 8, height: 8)
+            if let go {
+                Button(status.text, action: go)
+                    .buttonStyle(.plain)
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+            } else {
+                Text(status.text)
+                    .font(.callout)
+                    .foregroundStyle(status.ok ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.orange))
+                    .lineLimit(2)
             }
+            Spacer(minLength: 4)
+            iconButton("gearshape", help: MainWindowContent.settingsButton) { actions.settings(nil) }
         }
-        .controlSize(.small)
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.vertical, 10)
+        .help(presentation.attention.first?.subtitle ?? "")
     }
 
-    /// Something that needs the user, as the status menu shows it: an orange sign, the line and what to do.
-    @ViewBuilder private func attentionRow(_ a: StatusPresentation.Attention) -> some View {
-        LabeledContent {
-            if let button = attentionButton(a.action) {
-                Button(button.title, action: button.action)
-            }
-        } label: {
-            Label(a.title, systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-            Text(a.subtitle)
-        }
-    }
-
-    private func attentionButton(_ action: StatusPresentation.Attention.Action) -> (title: String, action: () -> Void)? {
+    private func attentionAction(_ action: StatusPresentation.Attention.Action) -> (() -> Void)? {
         switch action {
-        case .allowScreenRecording: ("Allow…", actions.allowScreenRecording)
-        case .allowAccessibility: ("Allow…", actions.allowAccessibility)
-        case .showRemoteAccess: ("Remote Access…", { actions.settings(.remoteAccess) })
-        case .showDevices: ("Devices…", { actions.settings(.devices) })
-        case .showGeneral: ("General…", { actions.settings(.general) })
-        case .pairingRequest(let name, let showing): ("Show a Code…", { actions.pairingRequest(name, showing) })
+        case .allowScreenRecording: actions.allowScreenRecording
+        case .allowAccessibility: actions.allowAccessibility
+        case .showRemoteAccess: { actions.settings(.remoteAccess) }
+        case .showDevices: { actions.settings(.devices) }
+        case .showGeneral: { actions.settings(.general) }
+        case .pairingRequest(let name, let showing): { actions.pairingRequest(name, showing) }
         case .none: nil
         }
     }
 
-    /// One line of the Devices group: what streams, a connected device, or a guest with its Disconnect.
-    private func deviceRow(_ row: MainWindowContent.Row) -> some View {
-        LabeledContent {
-            if let guest = row.guestID {
-                Button(MainWindowContent.disconnectButton) { actions.disconnectGuest(guest) }
-                    .accessibilityLabel(MainWindowContent.disconnectGuest(row.title))
+    // MARK: The Macs
+
+    @ViewBuilder private var macsPane: some View {
+        if let macs {
+            macs.frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            VStack(spacing: 8) {
+                Image(systemName: "display.2").font(.system(size: 34)).foregroundStyle(.tertiary)
+                Text(MainWindowContent.macsHeading).font(.headline)
+                Text(MainWindowContent.noMacs)
+                    .font(.callout).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 320)
             }
-        } label: {
-            Label {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(row.title)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    if let detail = row.detail {
-                        Text(detail)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            } icon: {
-                Image(systemName: row.symbol).foregroundStyle(.secondary)
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(nsColor: .textBackgroundColor))
         }
+    }
+
+    // MARK: Pieces
+
+    private func heading(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(.caption2).bold()
+            .foregroundStyle(.secondary)
+            .padding(.leading, 2)
+            .padding(.bottom, 6)
+    }
+
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4, content: content)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor)))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.secondary.opacity(0.18)))
+    }
+
+    private func iconButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol) }
+            .buttonStyle(.borderless)
+            .help(help)
+            .accessibilityLabel(help)
     }
 }
 
-/// The main window on the live model: the host's presentation and password status, the viewer's state
-/// (MacViewer publishes it), and the model's actions.
+/// One line of the sidebar's Devices group: what streams, a connected device, or a guest, with its
+/// Disconnect once the pointer is over the row.
+private struct DeviceRowView: View {
+    let row: MainWindowContent.Row
+    let disconnectGuest: (String) -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: row.symbol)
+                .foregroundStyle(.secondary)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.title)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let detail = row.detail {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 4)
+            // Only under the pointer, so a long name has the sidebar's whole width the rest of the
+            // time; VoiceOver and Full Keyboard Access reach it whether or not a pointer is there.
+            if let guest = row.guestID, hovering {
+                Button(MainWindowContent.disconnectButton) { disconnectGuest(guest) }
+                    .controlSize(.small)
+                    .accessibilityLabel(MainWindowContent.disconnectGuest(row.title))
+            }
+        }
+        .padding(.vertical, 3)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+    }
+}
+
+/// The main window on the live model: the host's presentation, its password access and the viewer's
+/// state (MacViewer publishes it), with the model's actions.
 struct LiveMainWindowView: View {
     let model: AppModel
     let macs: AnyView?
-    @ObservedObject private var viewer = MacViewer.shared
 
     var body: some View {
-        MainWindowView(presentation: model.presentation, devices: MainWindowGroup.of(model), viewing: viewing,
-                       macs: macs,
+        MainWindowView(presentation: model.presentation, thisMac: MainWindowGroup.thisMac(model),
+                       devices: MainWindowGroup.of(model), password: MainWindowGroup.password(model), macs: macs,
                        actions: MainWindowView.Actions(
                         pair: { model.pairDevice() },
                         settings: { model.showSettings?($0) },
@@ -171,23 +298,20 @@ struct LiveMainWindowView: View {
                         allowAccessibility: { model.permissions.requestAccessibility() },
                         pairingRequest: { model.showPairingRequest(name: $0, showing: $1) },
                         disconnectGuest: { model.disconnectGuest($0) },
-                        showViewer: { MacViewer.shared.showViewer() },
-                        disconnectViewer: { MacViewer.shared.disconnect() }))
-    }
-
-    private var viewing: String? {
-        guard model.viewerOffered, case .viewing(let name) = viewer.state else { return nil }
-        return name
+                        // For this Mac only and marked as Sill's own, so it never goes to a device that
+                        // shares the clipboard, a guest's included (OwnCopy).
+                        copy: { OwnCopy.copyOnThisMacOnly($0) },
+                        setOneTime: { model.settings.oneTimePassword = $0 },
+                        renewOneTime: { model.renewOneTimePassword() }))
     }
 }
 
-/// The Devices group for a live model: the host's presentation rows and the guests its password access let
-/// in, through MainWindowContent's rule.
+/// What the main window reads of a live model: the Devices group through MainWindowContent's rule, the
+/// card for this Mac, and its password access.
 enum MainWindowGroup {
     @MainActor
     static func of(_ model: AppModel, now: Date = Date()) -> MainWindowContent.Group {
-        let guests = model.coordinator?.status.snapshot.remote?.password.guests ?? []
-        return of(model.presentation, guests: guests, now: now)
+        of(model.presentation, guests: password(model).guests, now: now)
     }
 
     static func of(_ p: StatusPresentation, guests: [PasswordStatus.Guest], now: Date) -> MainWindowContent.Group {
@@ -197,6 +321,17 @@ enum MainWindowGroup {
                                                               inSession: $0.inSession)
                                   },
                                   now: now)
+    }
+
+    @MainActor
+    static func password(_ model: AppModel) -> PasswordStatus {
+        model.coordinator?.status.snapshot.remote?.password ?? PasswordStatus()
+    }
+
+    @MainActor
+    static func thisMac(_ model: AppModel) -> MainWindowContent.ThisMac {
+        MainWindowContent.thisMac(name: model.remote?.currentMacName, advertisedName: model.presentation.advertisedName,
+                                  remoteAccess: model.presentation.remoteAccessNote, synthetic: model.synthetic)
     }
 
     private static func row(_ r: StatusPresentation.Row) -> MainWindowContent.Row {
@@ -216,12 +351,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     init(model: AppModel) {
         self.model = model
-        let hosting = NSHostingController(rootView: LiveMainWindowView(model: model, macs: MacViewer.shared.macList()))
-        // The Macs group's + (ConnectView's toolbar) and this window's gear live in the window's toolbar.
-        hosting.sceneBridgingOptions = [.toolbars]
+        let hosting = NSHostingController(rootView: LiveMainWindowView(model: model, macs: MacViewer.shared.macPane()))
         let window = NSWindow(contentViewController: hosting)
         window.title = MainWindowContent.windowTitle
-        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.collectionBehavior.insert(.moveToActiveSpace)
         super.init(window: window)
@@ -254,13 +389,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     // MARK: TEST ONLY (-SillMainWindowAfter, -SillMainWindowShot)
 
-    /// The window's groups as text: the Devices group's rows, and whether the Macs group shows.
+    /// The window's groups as text: this Mac's card, the Devices group's rows, and whether the Macs pane
+    /// shows.
     func report() -> String {
-        let group = MainWindowGroup.of(model)
-        var out = "\(model.presentation.header)\(model.presentation.subtitle.map { " — \($0)" } ?? "")\n"
-        for a in model.presentation.attention { out += "⚠ \(a.title) — \(a.subtitle)\n" }
-        out += MainWindowContent.dump(group)
-        out += model.viewerOffered ? "[Macs]\n" : "[no Macs group]\n"
+        let mac = MainWindowGroup.thisMac(model)
+        var out = "\(mac.name) — \(mac.network)\(mac.remote.map { " — \($0)" } ?? "")\n"
+        let status = MainWindowContent.status(headline: model.presentation.header,
+                                              attention: model.presentation.attention.map(\.title))
+        out += "\(status.ok ? "●" : "⚠") \(status.text)\n"
+        out += MainWindowContent.dump(MainWindowGroup.of(model))
+        out += model.viewerOffered ? "[Macs]\n" : "[no Macs pane]\n"
         return out
     }
 

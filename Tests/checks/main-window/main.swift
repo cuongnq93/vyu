@@ -106,6 +106,35 @@ check("the text of a group", MainWindowContent.dump(alone),
       "· iPad (iPad14,1) — 118 fps · frame age 9 ms · RTT 7 ms · Wi-Fi\n· Lan’s iPhone (iPhone16,1) — Guest · connected 7 min  [Disconnect]\n")
 check("the text of an empty group", MainWindowContent.dump(empty), MainWindowContent.emptyDevices + "\n")
 
+// The sidebar's card for this Mac: its name, how devices reach it, and what Copy takes.
+let listed = MainWindowContent.thisMac(name: "Noah’s MacBook Pro", advertisedName: "Noah’s MacBook Pro", remoteAccess: "Off")
+check("the Mac's name", listed.name, "Noah’s MacBook Pro")
+check("…how devices reach it", listed.network, "“Noah’s MacBook Pro” on this network")
+check("…Remote Access off: no line", listed.remote, nil)
+check("…Copy takes the name devices see", listed.copy, "Noah’s MacBook Pro")
+let renamed = MainWindowContent.thisMac(name: "Mac mini", advertisedName: "Mac mini (2)", remoteAccess: "On · Tailscale")
+check("the Mac's own name wins over Bonjour's", renamed.name, "Mac mini")
+check("…Bonjour's is the line under it", renamed.network, "“Mac mini (2)” on this network")
+check("…and Copy takes it", renamed.copy, "Mac mini (2)")
+check("Remote Access on: its own line", renamed.remote, "Remote Access: On · Tailscale")
+let notYet = MainWindowContent.thisMac(name: nil, advertisedName: nil, remoteAccess: nil)
+check("nothing listed yet: the name", notYet.name, MainWindowContent.noName)
+check("…and why", notYet.network, MainWindowContent.notOnNetwork)
+check("…with nothing to copy", notYet.copy, nil)
+check("…and no Remote Access line", notYet.remote, nil)
+let test = MainWindowContent.thisMac(name: "Mac mini", advertisedName: nil, remoteAccess: "Off", synthetic: true)
+check("a test host says so", test.network, MainWindowContent.testPattern)
+let blank = MainWindowContent.thisMac(name: "", advertisedName: "Studio", remoteAccess: nil)
+check("an empty name falls through to Bonjour's", blank.name, "Studio")
+
+// The sidebar's foot: what Sill is doing, or the first thing that needs the user.
+check("nothing needs the user: the headline, green",
+      MainWindowContent.status(headline: "Streaming to iPad", attention: []),
+      MainWindowContent.Status(ok: true, text: "Streaming to iPad"))
+check("something does: the first of them, orange",
+      MainWindowContent.status(headline: "Waiting for a Device", attention: ["Allow Screen Recording…", "Allow Accessibility…"]),
+      MainWindowContent.Status(ok: false, text: "Allow Screen Recording…"))
+
 // The words, as the window and the status menu use them.
 check("the window's title", MainWindowContent.windowTitle, "Sill")
 check("the first group", MainWindowContent.devicesHeading, "Devices")

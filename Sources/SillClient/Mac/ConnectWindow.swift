@@ -43,14 +43,17 @@ package struct ConnectListView: View {
         /// The selected row's id, as it changes: ConnectView judges by it whether an expanded row owns the
         /// ask the Mac answered, or its fallback code sheet takes it.
         package var selected: (String?) -> Void = { _ in }
+        /// Add a Mac with this address typed (the pane's Connect box, §6.4's sheet with it filled in).
+        package var addMac: (String) -> Void = { _ in }
 
         package init(connect: @escaping (ConnectRows.Row) -> Void = { _ in }, forget: @escaping (String) -> Void = { _ in },
                      pairPassword: @escaping (ConnectRows.Row, String) -> Void = { _, _ in },
                      askCode: @escaping (ConnectRows.Row) -> Void = { _ in }, pairCode: @escaping (String) -> Void = { _ in },
                      cancelPairing: @escaping () -> Void = {}, stop: @escaping () -> Void = {},
-                     selected: @escaping (String?) -> Void = { _ in }) {
+                     selected: @escaping (String?) -> Void = { _ in }, addMac: @escaping (String) -> Void = { _ in }) {
             self.connect = connect; self.forget = forget; self.pairPassword = pairPassword; self.askCode = askCode
             self.pairCode = pairCode; self.cancelPairing = cancelPairing; self.stop = stop; self.selected = selected
+            self.addMac = addMac
         }
     }
     package enum Tab: Hashable { case password, code }
@@ -258,6 +261,8 @@ struct AddMacSheet: View {
     let pairPassword: (String, String) -> Void
     let pairCode: (String, String) -> Void
     let cancel: () -> Void
+    /// The address the pane's Connect box was typed with; empty from the toolbar's +.
+    var typed = ""
 
     @State private var address = ""
     @State private var tab: ConnectListView.Tab = .password
@@ -298,6 +303,7 @@ struct AddMacSheet: View {
         }
         .padding(20)
         .frame(width: 420)
+        .onAppear { if address.isEmpty { address = typed } }
     }
 }
 
@@ -307,11 +313,22 @@ struct AddMacSheet: View {
 /// row owns (one sent by Connect on a row that pairs by itself over the cable, or by `-SillConnect`) takes the
 /// code in a sheet, as the window did before layout C (4796b20).
 struct ConnectView: View {
+    /// How the Macs are drawn: the connect window's list (a test run's window), or the main window's
+    /// pane, an address box over a card for each Mac (ConnectPane.swift).
+    enum Style { case list, pane }
+
     @ObservedObject var client: StreamClient
     /// The name this Mac's host is listed under now (ClientHostFacts.serviceName).
     let ownName: @MainActor () -> String?
+    var style = Style.list
+    /// The Mac being viewed, for the pane's card (MacViewer.State).
+    var viewing: String?
+    var showViewer: () -> Void = {}
+    var disconnectViewer: () -> Void = {}
 
     @State private var adding = false
+    /// The address the pane's Connect box was typed with, handed to Add a Mac.
+    @State private var typed = ""
     /// The list's selected row, as ConnectListView reports it.
     @State private var selectedRow: String?
     /// The Mac whose code the fallback sheet takes, from the ask's `shown`; nil while it is closed.
@@ -319,19 +336,13 @@ struct ConnectView: View {
     @State private var homeCode = ""
 
     var body: some View {
-        ConnectListView(model: model, actions: actions)
-            .frame(minWidth: 400, idealWidth: 460, minHeight: 380, idealHeight: 520)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { client.cancelPairing(); adding = true } label: { Image(systemName: "plus") }
-                        .help(PasswordCopy.addTitle)
-                }
-            }
+        list
             .sheet(isPresented: $adding) {
                 AddMacSheet(model: model,
                             pairPassword: { text, address in client.pairPassword(text, address: address) },
                             pairCode: { code, address in client.pairTyped(code: code, address: address, overlay: false) },
-                            cancel: { client.cancelPairing(); adding = false })
+                            cancel: { client.cancelPairing(); adding = false },
+                            typed: typed)
             }
             .background {
                 // A second sheet on a view of its own: two on one view can step on each other.
@@ -357,6 +368,23 @@ struct ConnectView: View {
             .onChange(of: client.connected) { _, up in
                 if up { homeShown = nil; adding = false }
             }
+    }
+
+    @ViewBuilder private var list: some View {
+        switch style {
+        case .list:
+            ConnectListView(model: model, actions: actions)
+                .frame(minWidth: 400, idealWidth: 460, minHeight: 380, idealHeight: 520)
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { client.cancelPairing(); adding = true } label: { Image(systemName: "plus") }
+                            .help(PasswordCopy.addTitle)
+                    }
+                }
+        case .pane:
+            ConnectPaneView(model: model, actions: actions, viewing: viewing,
+                            showViewer: showViewer, disconnectViewer: disconnectViewer)
+        }
     }
 
     private var groups: (mine: [ConnectRows.Row], network: [ConnectRows.Row]) {
@@ -404,7 +432,8 @@ struct ConnectView: View {
             pairCode: { code in client.pairHome(code: code) },
             cancelPairing: { client.cancelPairing() },
             stop: { client.disconnect() },
-            selected: { selectedRow = $0 })
+            selected: { selectedRow = $0 },
+            addMac: { address in client.cancelPairing(); typed = address; adding = true })
     }
 
     private var working: Bool {

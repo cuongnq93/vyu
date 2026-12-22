@@ -41,6 +41,23 @@ enum MainWindowContent {
         var empty: String?
     }
 
+    /// The sidebar's card for this Mac: its name, how devices reach it, and what a Copy button beside
+    /// the name puts on the clipboard.
+    struct ThisMac: Equatable {
+        var name: String
+        var network: String
+        /// "Remote Access: On · Tailscale"; nil while it is off or this host has none.
+        var remote: String?
+        var copy: String?
+    }
+
+    /// The sidebar's foot: a green dot and what the host is doing, or an orange one and the first
+    /// thing that needs the user.
+    struct Status: Equatable {
+        var ok: Bool
+        var text: String
+    }
+
     // The words. Title case in buttons and headings, sentence case in explanations.
     static let windowTitle = "Sill"
     static let devicesHeading = "Devices"
@@ -53,8 +70,35 @@ enum MainWindowContent {
     static let disconnectButton = "Disconnect"
     static let guestSymbol = "person.crop.circle"
 
+    static let thisMacHeading = "This Mac"
+    static let oneTimeHeading = "One-time password"
+    static let oneTimeOff = "Off. A guest needs no account: turn it on and read them the password."
+    static let setPasswordButton = "Set a Password…"
+    static let allowOneTime = "Allow a one-time password"
+    static let noName = "This Mac"
+    static let notOnNetwork = "Not on this network yet"
+    static let testPattern = "Test pattern mode: not advertised"
+
     static func viewing(_ mac: String) -> String { "Viewing \(mac)" }
     static func disconnectGuest(_ name: String) -> String { "Disconnect \(name)" }
+
+    /// The sidebar's card for this Mac. `name`: the Mac's own name (the one it pairs under);
+    /// `advertisedName`: what Bonjour lists it as now, nil while it lists nothing; `remoteAccess`:
+    /// the Remote Access note ("Off", "On · Tailscale"…), nil on a host without it.
+    static func thisMac(name: String?, advertisedName: String?, remoteAccess: String?, synthetic: Bool = false) -> ThisMac {
+        let shown = [name, advertisedName].compactMap { $0 }.first { !$0.isEmpty } ?? noName
+        let network = synthetic ? testPattern
+            : advertisedName.map { "“\($0)” on this network" } ?? notOnNetwork
+        let remote = (remoteAccess.map { $0 != "Off" } ?? false) ? "Remote Access: \(remoteAccess!)" : nil
+        return ThisMac(name: shown, network: network, remote: remote,
+                       copy: advertisedName.flatMap { $0.isEmpty ? nil : $0 })
+    }
+
+    /// The sidebar's foot: the first thing that needs the user, else what the host is doing.
+    static func status(headline: String, attention: [String]) -> Status {
+        if let first = attention.first { return Status(ok: false, text: first) }
+        return Status(ok: true, text: headline)
+    }
 
     /// The Devices group: what streams first, then each connected device, then each guest no device row
     /// took. A guest whose name is a connected device's is that device's row, which gains its Disconnect

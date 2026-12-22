@@ -54,6 +54,20 @@ MUTANTS = [
      'static func viewing(_ mac: String) -> String { "Viewing" }'),
     ("a guest's Disconnect without its name", 'static func disconnectGuest(_ name: String) -> String { "Disconnect \\(name)" }',
      'static func disconnectGuest(_ name: String) -> String { "Disconnect" }'),
+    # The sidebar's card for this Mac.
+    ("the Mac's name taken from Bonjour first", 'let shown = [name, advertisedName]', "let shown = [advertisedName, name]"),
+    ("an empty name shown as the Mac's", "first { !$0.isEmpty } ?? noName", "first ?? noName"),
+    ("nothing listed reads as listed", 'advertisedName.map { "“\\($0)” on this network" } ?? notOnNetwork',
+     '"“\\(advertisedName ?? "")” on this network"'),
+    ("a test host reads as listed", "synthetic ? testPattern\n            : advertisedName",
+     "false ? testPattern\n            : advertisedName"),
+    ("Remote Access off still shows its line", '(remoteAccess.map { $0 != "Off" } ?? false)', "remoteAccess != nil"),
+    ("Remote Access on shows none", '(remoteAccess.map { $0 != "Off" } ?? false)', "false"),
+    ("Copy takes the Mac's own name", "copy: advertisedName.flatMap", "copy: name.flatMap"),
+    # The sidebar's foot.
+    ("the foot never says what needs the user", "if let first = attention.first { return Status(ok: false, text: first) }", ""),
+    ("the foot is green whatever needs the user", "Status(ok: false, text: first)", "Status(ok: true, text: first)"),
+    ("the foot takes the last of them", "attention.first", "attention.last"),
     # The text the previews and the TEST ONLY report print.
     ("the text hides a guest's Disconnect", '\\(row.guestID != nil ? "  [Disconnect]" : "")', '""'),
     ("the text drops the details", '\\(row.detail.map { " — \\($0)" } ?? "")', '""'),
