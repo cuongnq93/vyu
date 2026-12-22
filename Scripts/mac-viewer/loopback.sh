@@ -36,6 +36,14 @@
 #   12. tailnet: canned Tailscale status (-SillTailnetStatus, never the CLI) naming two online Macs, one of them
 #       a fifth synthetic host on 127.0.0.1:7455; the client asks both and finds the one running Sill, and the
 #       host it asked logs no connection. Skipped while 127.0.0.1:7455 is busy.
+# The file runs (issue #5), against a sixth host with boards of its own: a copy's files crossing between two
+# Macs (kind 46), both ways, byte for byte, with a limit at each end:
+#   13. files: three files and one with a space in its name from the host, two back from the viewer, each
+#       byte for byte, and a 2 MB copy refused at each end in turn (the viewer's limit is 1 MB), its name
+#       still arriving as text;
+#   14. filesbig: 200 MB from the host through Scripts/sillrelay.py (200 Mbit/s, 20 ms each way, standing in
+#       for Tailscale), byte for byte, while the picture keeps streaming;
+#   15. filescancel: the same copy stopped from the viewer 4 s in, with nothing half-copied offered.
 # The password runs' test client is Scripts/mac-viewer/pwclient.swift, built here with StreamProtocol's sources:
 # sillclient.py's --pair-password and --pair-one-time need a Python with TLS 1.3, which this Mac's python3
 # (3.9.6, LibreSSL 2.8.3) is not. Nothing prints the password: the runs check it is in no log.
@@ -64,9 +72,16 @@ build_pwclient() {
     || { echo "loopback: the build failed (see $out/build.log)" >&2; exit 1; }
 bin="$(swift build --show-bin-path)"
 printf '0 756 474\n' > "$T/path"
-test_env=(SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1)
+# SILL_TEST_LOCK_IGNORE_MAC: this Mac's own console and screen are not read, so every host here counts as
+# unlocked (SessionLock; a test host's hook, which Sill.app ignores). Without it a run started while the
+# screen is locked proves nothing: a locked Mac shows no window, pauses the clipboard, withholds the sound
+# and will not show a pairing code, which is what LockPolicy is for and what Scripts/lock-check tests. On an
+# unlocked Mac it changes nothing.
+test_env=(SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 SILL_TEST_LOCK_IGNORE_MAC=1)
 hostboard=me.saffer.sill.test.loopback.host
 viewerboard=me.saffer.sill.test.loopback.viewer
+filesboard=me.saffer.sill.test.loopback.files.host
+fileviewerboard=me.saffer.sill.test.loopback.files.viewer
 fail=0
 expect() {   # file, extended regex, what
     if grep -qE -- "$2" "$1"; then echo "ok: $3"; else echo "FAIL: $3 (no /$2/ in ${1##*/})"; fail=1; fi
@@ -104,13 +119,16 @@ run_client() {
     wait "$pid" 2>/dev/null
     return 0
 }
-host=""; host2=""; host3=""; host4=""; host5=""; fixture=""
+host=""; host2=""; host3=""; host4=""; host5=""; host6=""; fixture=""; relay=""
 cleanup() {
     if [ -n "$host" ]; then kill -TERM "$host" 2>/dev/null; wait "$host" 2>/dev/null; fi
     if [ -n "$host2" ]; then kill -TERM "$host2" 2>/dev/null; wait "$host2" 2>/dev/null; fi
     if [ -n "$host3" ]; then kill -TERM "$host3" 2>/dev/null; wait "$host3" 2>/dev/null; fi
     if [ -n "$host4" ]; then kill -TERM "$host4" 2>/dev/null; wait "$host4" 2>/dev/null; fi
     if [ -n "$host5" ]; then kill -TERM "$host5" 2>/dev/null; wait "$host5" 2>/dev/null; fi
+    if [ -n "$host6" ]; then kill -TERM "$host6" 2>/dev/null; wait "$host6" 2>/dev/null; fi
+    if [ -n "$relay" ]; then kill -TERM "$relay" 2>/dev/null; wait "$relay" 2>/dev/null; fi
+    "$T/pasteboard" release "$filesboard" 2>/dev/null; "$T/pasteboard" release "$fileviewerboard" 2>/dev/null
     if [ -n "$fixture" ]; then kill -TERM "$fixture" 2>/dev/null; wait "$fixture" 2>/dev/null; fi
     "$T/pasteboard" release "$hostboard" 2>/dev/null; "$T/pasteboard" release "$viewerboard" 2>/dev/null
     # The board of the runs without -SillViewerPasteboard, whose viewer takes its change count as it opens.
@@ -533,6 +551,170 @@ JSON
     kill -TERM "$host5" 2>/dev/null; wait "$host5" 2>/dev/null; host5=""
 fi
 # RUN 12 END
+
+# The file runs (issue #5): a copy's files crossing between two Macs (kind 46), both ways, byte for byte, and
+# a large one through a shaped relay standing in for Tailscale. A fifth host of its own, with boards of its
+# own, so nothing of the runs before it is in the way; SILL_TEST_NO_SCREEN: neither needs a real window.
+#   13. files: three files from the host, two back from the viewer, each byte for byte, and a copy over the
+#       limit at each end refused with its reason, its name still arriving as text;
+#   14. filesbig: 200 MB from the host through Scripts/sillrelay.py (shaped, with a delay), byte for byte,
+#       while the picture keeps streaming.
+mkdir -p "$T/files/src" "$T/files/back"
+for n in 1 2 3; do
+    # Each file a different size, with bytes no text could be: a byte-for-byte compare means something.
+    dd if=/dev/urandom of="$T/files/src/file$n.bin" bs=1024 count=$((n * 37)) status=none
+done
+printf 'a name with spaces\n' > "$T/files/src/a name.txt"
+dd if=/dev/urandom of="$T/files/back/back1.bin" bs=1024 count=91 status=none
+printf 'from the viewer\n' > "$T/files/back/back2.txt"
+dd if=/dev/urandom of="$T/files/big.bin" bs=1048576 count=2 status=none          # over the viewer's 1 MB limit
+# The features run's host and the menus' test app are done with: this one takes over $T/host, where the
+# device this suite paired is, so it needs no pairing of its own.
+kill -TERM "$host" 2>/dev/null; wait "$host" 2>/dev/null || true; host=""
+if [ -n "$fixture" ]; then kill -TERM "$fixture" 2>/dev/null; wait "$fixture" 2>/dev/null || true; fixture=""; fi
+env "${test_env[@]}" SILL_TEST_NO_SCREEN=1 SILL_TEST_REMOTE_DIR="$T/host" SILL_TEST_ASK_FROM_THIS_MAC=1 \
+    SILL_TEST_PASTEBOARD="$filesboard" SILL_TEST_CLIPBOARD_LOG=1 \
+    "$bin/SillHost" --synthetic --pairing --clipboard-file-limit=1073741824 > "$out/host6.log" 2>&1 &
+host6=$!
+port6=""
+for _ in $(seq 1 150); do
+    port6="$(lsof -nP -a -p "$host6" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { sub(/.*:/, "", $9); print $9; exit }' || true)"
+    [ -n "$port6" ] && break
+    sleep 0.1
+done
+[ -n "$port6" ] || { echo "loopback: the files host gave no port (see $out/host6.log)" >&2; exit 1; }
+# By now the password runs have left several Macs saved, so `-SillHomeDoor paired` would pin none of them
+# and the client would ask: the saved Macs are forgotten and this host's code pairs it again (its trust list
+# is $T/host's, which this device's key is already in, so the host shows the code and takes it at once).
+code6="$(sed -nE 's/.*Pair with ([0-9]{4} [0-9]{4} [0-9]{4}).*/\1/p' "$out/host6.log" | head -1 | tr -d ' ')"
+[ -n "$code6" ] || { echo "loopback: the files host gave no code (see $out/host6.log)" >&2; exit 1; }
+forget_saved
+echo "files host on 127.0.0.1:$port6"
+
+# 13. files. The viewer's limit is 1 MB and the host's 1 GB (its flag, so the 200 MB of run 14 fits), so the
+# smaller one counts both ways:
+# the four small files cross, and the 2 MB one is refused at each end in turn, by its own limit on the
+# viewer and by the viewer's announced limit on the host.
+# What is on a board when the other side first subscribes is never sent (HostClipboard.startLooking,
+# StreamClient.viewerOpened), so every copy here is made after the session is up.
+"$T/pasteboard" clear "$fileviewerboard"; "$T/pasteboard" clear "$filesboard"
+(
+    sleep 2.5; "$T/pasteboard" writefiles "$filesboard" "$T/files/src/file1.bin" "$T/files/src/file2.bin" "$T/files/src/file3.bin" "$T/files/src/a name.txt"
+    sleep 2;   "$T/pasteboard" readfiles "$fileviewerboard" > "$out/files-viewer-got.txt" 2>/dev/null
+    sleep 0.5; "$T/pasteboard" writefiles "$fileviewerboard" "$T/files/back/back1.bin" "$T/files/back/back2.txt"
+    sleep 4;   "$T/pasteboard" readfiles "$filesboard" > "$out/files-host-got.txt" 2>/dev/null
+               "$T/pasteboard" writefiles "$filesboard" "$T/files/big.bin"
+    sleep 2.5; "$T/pasteboard" writefiles "$fileviewerboard" "$T/files/big.bin"
+) &
+driver=$!
+run_client files 40 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic \
+    -SillLogFile "$out/files.log" -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port6" -SillHomeDoor paired \
+    -SillViewerPasteboard "$fileviewerboard" -Sill.clipboardFileLimit 1048576 -Sill.soundMuted 1 \
+    -SillHomeCode "$code6" \
+    -SillViewerInputScript '0.5 becomekey; 6.5 becomekey; 13 becomekey' -SillQuitAfter 18
+kill "$driver" 2>/dev/null; wait "$driver" 2>/dev/null
+expect "$out/host6.log" 'Clipboard: sending 4 files .* to ' "the host sent its four files"
+expect "$out/files.out" 'Viewer: Clipboard: receiving 4 files .* from ' "the viewer took them"
+expect "$out/files.out" 'Viewer: Clipboard: 4 files from .* are ready to paste' "and has them whole"
+same "$(wc -l < "$out/files-viewer-got.txt" | tr -d ' ')" 4 "four file URLs on the viewer's board"
+viewer_ok=1
+while IFS= read -r got; do
+    src="$T/files/src/$(basename "$got")"
+    if [ ! -f "$src" ] || ! cmp -s "$src" "$got"; then viewer_ok=0; echo "  differs: $got"; fi
+done < "$out/files-viewer-got.txt"
+same "$viewer_ok" 1 "every file the viewer got is the host's, byte for byte"
+expect "$out/files.out" 'Viewer: Clipboard: sending 2 files .* to ' "the viewer sent two back"
+expect "$out/host6.log" 'Clipboard: 2 files from .* are ready to paste' "the host has them whole"
+same "$(wc -l < "$out/files-host-got.txt" | tr -d ' ')" 2 "two file URLs on the host's board"
+host_ok=1
+while IFS= read -r got; do
+    src="$T/files/back/$(basename "$got")"
+    if [ ! -f "$src" ] || ! cmp -s "$src" "$got"; then host_ok=0; echo "  differs: $got"; fi
+done < "$out/files-host-got.txt"
+same "$host_ok" 1 "every file the host got is the viewer's, byte for byte"
+expect "$out/host6.log" 'Too large to send: 2 MB of files, and the limit with .* is 1 MB' "the host refuses a copy over the viewer's limit"
+expect "$out/files.out" 'Viewer: clipboard: Too large to send: 2 MB of files, and the limit with .* is 1 MB' "and the viewer over its own"
+expect "$out/host6.log" 'Test clipboard: change [0-9]+ sent to 1 device' "the name of the copy too large still went as text"
+absent "$out/files.out" 'Viewer: Clipboard: receiving 1 file' "and no copy of it crossed"
+expect "$out/files.out" 'Viewer: clipboard: the other Mac takes up to 1 GB of files' "the host announced its own limit (--clipboard-file-limit)"
+
+# 14. filesbig: 200 MB from the host to the viewer through a shaped relay (200 Mbit/s, 20 ms each way), as a
+# connection through Tailscale would be. The picture must keep streaming while it crosses: the host's send
+# path for a copy's bytes is the sound's, never counted in `inflight`, and the copy's own window
+# (ClipboardFiles.windowBytes) keeps its queue short.
+dd if=/dev/urandom of="$T/files/huge.bin" bs=1048576 count=200 status=none
+python3 Scripts/sillrelay.py --listen 0 --to "127.0.0.1:$port6" --delay-ms 20 --rate-mbps 200 > "$out/relay.log" 2>&1 &
+relay=$!
+relayport=""
+for _ in $(seq 1 100); do
+    relayport="$(sed -nE 's/.*listening on 127\.0\.0\.1:([0-9]+).*/\1/p' "$out/relay.log" | head -1)"
+    [ -n "$relayport" ] && break
+    sleep 0.1
+done
+if [ -z "$relayport" ]; then
+    relayport="$(lsof -nP -a -p "$relay" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { sub(/.*:/, "", $9); print $9; exit }' || true)"
+fi
+if [ -z "$relayport" ]; then
+    echo "FAIL: the relay gave no port (see $out/relay.log)"; fail=1
+else
+    echo "relay on 127.0.0.1:$relayport → 127.0.0.1:$port6"
+    "$T/pasteboard" clear "$fileviewerboard"; "$T/pasteboard" clear "$filesboard"
+    base6="$(wc -l < "$out/host6.log")"
+    # Copied once the session is up, as in run 12: what is on the board when the viewer subscribes is
+    # never sent. Read back while the client still runs, before it quits and gives the board up.
+    (
+        sleep 3; "$T/pasteboard" writefiles "$filesboard" "$T/files/huge.bin"
+        for _ in $(seq 1 400); do
+            grep -q 'is ready to paste' "$out/filesbig.out" 2>/dev/null && break
+            sleep 0.25
+        done
+        "$T/pasteboard" readfiles "$fileviewerboard" > "$out/filesbig-got.txt" 2>/dev/null
+    ) &
+    bigdriver=$!
+    began="$(date +%s)"
+    run_client filesbig 180 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic \
+        -SillLogFile "$out/filesbig.log" -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$relayport" -SillHomeDoor paired \
+        -SillViewerPasteboard "$fileviewerboard" -Sill.clipboardFileLimit 536870912 -Sill.soundMuted 1 \
+        -SillViewerInputScript '1 desktop' -SillQuitAfter 60
+    kill "$bigdriver" 2>/dev/null; wait "$bigdriver" 2>/dev/null
+    echo "filesbig: $(( $(date +%s) - began )) s"
+    tail -n +"$((base6 + 1))" "$out/host6.log" > "$out/host6.big.log"
+    expect "$out/host6.big.log" 'Clipboard: sending 1 file \(200 MB\) to ' "the host starts the 200 MB copy"
+    expect "$out/filesbig.out" 'Viewer: Clipboard: 1 file from .* is ready to paste' "the viewer has it whole"
+    big_got="$(head -1 "$out/filesbig-got.txt" 2>/dev/null || true)"
+    if [ -n "$big_got" ] && cmp -s "$T/files/huge.bin" "$big_got"; then echo "ok: 200 MB byte for byte"
+    else echo "FAIL: the 200 MB file differs (or never arrived)"; fail=1; fi
+    # The picture kept streaming: the host's once-a-second lines while the copy crossed, each with frames out.
+    sed -n "/Clipboard: sending 1 file/,/1 file sent/p" "$out/host6.big.log" > "$out/host6.during.log"
+    atleast "$out/host6.during.log" '\[1s\].*enc\.out [1-9]' 3 "frames encoded in each of several seconds while it crossed"
+    atleast "$out/host6.during.log" 'net\.sent [1-9]' 3 "and sent to the device"
+    absent "$out/filesbig.out" 'Viewer: the session is over' "the session never dropped"
+
+    # 15. filescancel: the same 200 MB copy again, stopped from the viewer 4 s in (the Settings popover's
+    # Cancel). Nothing half-copied is offered, and the other Mac hears it and stops reading.
+    "$T/pasteboard" clear "$fileviewerboard"; "$T/pasteboard" clear "$filesboard"
+    base6="$(wc -l < "$out/host6.log")"
+    ( sleep 3; "$T/pasteboard" writefiles "$filesboard" "$T/files/huge.bin" ) &
+    canceldriver=$!
+    run_client filescancel 60 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic \
+        -SillLogFile "$out/filescancel.log" -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$relayport" -SillHomeDoor paired \
+        -SillViewerPasteboard "$fileviewerboard" -Sill.clipboardFileLimit 536870912 -Sill.soundMuted 1 \
+        -SillViewerInputScript '1 desktop; 6 cancelfiles' -SillQuitAfter 12
+    kill "$canceldriver" 2>/dev/null; wait "$canceldriver" 2>/dev/null
+    tail -n +"$((base6 + 1))" "$out/host6.log" > "$out/host6.cancel.log"
+    expect "$out/filescancel.out" 'Viewer input script: the file copy cancelled\.' "the viewer cancelled it"
+    expect "$out/filescancel.out" 'Viewer: Clipboard: the file copy with .* stopped' "and said so"
+    expect "$out/host6.cancel.log" 'Clipboard: the file copy with .* stopped' "the host heard it and stopped reading"
+    absent "$out/filescancel.out" 'is ready to paste' "nothing half-copied was offered"
+    if "$T/pasteboard" readfiles "$fileviewerboard" > /dev/null 2>&1; then
+        echo "FAIL: the cancelled copy left file URLs on the viewer's board"; fail=1
+    else
+        echo "ok: the cancelled copy left nothing on the viewer's board"
+    fi
+fi
+kill -TERM "$relay" 2>/dev/null; wait "$relay" 2>/dev/null; relay=""
+kill -TERM "$host6" 2>/dev/null; wait "$host6" 2>/dev/null; host6=""
+# RUN 15 END
 
 if [ "$fail" = 0 ]; then echo "loopback: all passed"; else echo "loopback: FAILED"; fi
 exit "$fail"

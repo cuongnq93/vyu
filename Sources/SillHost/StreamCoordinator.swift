@@ -435,7 +435,8 @@ package final class StreamCoordinator {
         let launch = OwnCopy.launchID
         launchID = launch
         // A synthetic host shares a pasteboard of its own, never this Mac's clipboard.
-        clipboard = HostClipboard(server: server, enabled: config.shareClipboard, launchID: launch, synthetic: synthetic)
+        clipboard = HostClipboard(server: server, enabled: config.shareClipboard, launchID: launch,
+                                  synthetic: synthetic, fileLimit: config.clipboardFileLimit)
         let hook = Self.testMenuHook(synthetic: synthetic)
         testMenuPID = hook.pid
         testMenuLine = hook.line
@@ -903,6 +904,7 @@ package final class StreamCoordinator {
         // Share clipboard with devices, at once rather than between pipelines: off must stop what goes
         // out now, not after a restart. The lists say `clipboard` again (or no longer).
         if clipboard.setEnabled(new.shareClipboard) { broadcastList() }
+        if clipboard.setFileLimit(new.clipboardFileLimit) { broadcastList() }
         guard new != target else { return false }
         pendingConfig = new
         publishSettings()
@@ -1374,6 +1376,11 @@ package final class StreamCoordinator {
             if !clipboard.received(message.payload, from: connection, who: deviceName(connection)) {
                 refusedWhileLocked(.clipboard, message, from: connection)
             }
+        case .clipboardFile:
+            // A copy's files from the other Mac (kind 46, HostClipboard, issue #5): its offer, a chunk,
+            // an ack of what this Mac sent, or a cancel. Only from a connection that subscribed to the
+            // clipboard, and nothing while this Mac is locked (refused above, as a device's text is).
+            clipboard.receivedFile(message.payload, from: connection, who: deviceName(connection))
         case .pressMenuItem:
             guard let r = Wire.decode(PressMenuItem.self, from: message.payload) else { return }
             // One of the Mac's menu items chosen from a device acts as a click on it would, and may
@@ -1569,6 +1576,9 @@ package final class StreamCoordinator {
             request = .gesture
         case .clipboard:
             request = Wire.decode(Clipboard.self, from: message.payload)?.text != nil ? .clipboardText : .clipboardSubscription
+        case .clipboardFile:
+            // A copy's files are judged as a device's text is: a locked Mac takes none (LockPolicy).
+            request = .clipboardText
         default:
             return .take
         }

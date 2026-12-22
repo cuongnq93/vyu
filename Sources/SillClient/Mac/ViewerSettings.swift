@@ -27,6 +27,7 @@ struct ViewerSettingsView: View {
 
     @State private var olderMac = false
     @AppStorage(StreamClient.clipboardKey) private var clipboardOn = true
+    @AppStorage(StreamClient.clipboardFileLimitKey) private var fileLimit = ClipboardFiles.defaultLimit
     @AppStorage(SystemShortcutCapture.defaultsKey) private var captureOn = false
     /// Read as the popover opens, which it does anew each time: a launch argument's "0" counts, as
     /// ViewerChrome.isFullWindow reads it and @AppStorage would not.
@@ -223,6 +224,35 @@ struct ViewerSettingsView: View {
                     .padding(.bottom, 8)
             }
             Note(text: ViewerSettingsCopy.clipboardFooter(on: clipboardOn, mac: mac))
+            // Files on the clipboard (ClipboardFiles, issue #5): only with a Mac that takes them, and
+            // only while this Mac shares its clipboard at all.
+            if clipboardOn, ClipboardPolicy.hostTakesFiles(client.clipboardHost) {
+                Row(title: ClipboardFiles.Copy.settingTitle, since: nil) {
+                    Picker(ClipboardFiles.Copy.settingTitle, selection: $fileLimit) {
+                        ForEach(ClipboardFiles.limitSteps, id: \.self) { Text(ClipboardFiles.limitWord($0)).tag($0) }
+                        if !ClipboardFiles.limitSteps.contains(fileLimit) {
+                            Text(ClipboardFiles.limitWord(fileLimit)).tag(fileLimit)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                    .onChange(of: fileLimit) { _, _ in client.clipboardFileLimitChanged() }
+                }
+                if let transfer = client.clipboardTransfer {
+                    HStack(spacing: 8) {
+                        ProgressView(value: transfer.fraction)
+                            .controlSize(.small)
+                            .accessibilityLabel(ViewerSettingsCopy.transferLabel(transfer, mac: mac))
+                        Button("Cancel") { client.stopClipboardFiles(tell: true) }
+                            .controlSize(.small)
+                    }
+                    .padding(.bottom, 4)
+                    Note(text: ViewerSettingsCopy.transferLabel(transfer, mac: mac))
+                } else {
+                    Note(text: ClipboardFiles.Copy.settingFootnote(fileLimit, peerWord: mac))
+                }
+            }
         }
         Switch(title: "Capture System Shortcuts", since: nil, isOn: $captureOn)
             .onChange(of: captureOn) { _, _ in onCaptureChange() }
@@ -306,6 +336,12 @@ enum ViewerSettingsCopy {
         var text = "Lets devices reach \(mac) without a shared Wi\u{2011}Fi network, the way AirDrop does. While it’s on, streaming over Wi\u{2011}Fi can stutter."
         if on, connectedDirectly { text += " This \(device) is connected directly: turning this off disconnects it." }
         return text
+    }
+
+    /// Under the files' progress: how far a copy has got, each way.
+    static func transferLabel(_ p: ClipboardFiles.Progress, mac: String) -> String {
+        let what = "\(ClipboardFiles.Copy.fileCount(p.files)), \(ClipboardFiles.limitWord(p.done)) of \(ClipboardFiles.limitWord(p.total))"
+        return p.way == .sending ? "Sending \(what) to \(mac)…" : "Receiving \(what) from \(mac)…"
     }
 
     /// Under Share Clipboard: what goes which way, and when (StreamClient+MacClipboard).

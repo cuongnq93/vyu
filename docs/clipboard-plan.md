@@ -806,3 +806,61 @@ transient type, 1Password's own): `markerTypes` and `HostSkip.marked` are gone f
 types are still read before any data, and Universal Clipboard's items and the host's own writes are still
 never sent. The footnote, README, the support and privacy pages and DEVELOPMENT.md no longer except them;
 the check sends each former marker like any copy and its model has no marked case.
+
+## Files between two Macs (2026-12-22, issue #5, branch `clipboard-files`)
+
+A file copied in the Finder on one Mac pasted as that file in the Finder on the other, both ways,
+between the Mac being viewed and the Mac running Sill.app's viewer. An iPhone, an iPad and an
+Android device are out of it and keep getting a file's name as text, as they always did.
+
+**Pushed as the copy is made, not fetched when the other side pastes.** The lazy way, a pasteboard
+promise, must hand the pasting app a `public.file-url` of a file that is already on disk, so the
+fetch happens inside the paste with the pasting app blocked and nothing on screen. Measured here (a
+lazy `NSPasteboardItemDataProvider` on a named test pasteboard, read from a second process): the
+pasteboard server waits for the provider with no timeout, 40 s served in full, the reader blocked
+throughout; and the provider runs on the owner's main thread, which in Sill.app also carries the
+host and every device's input. Pushing puts the wait in Sill, where it has a window, a progress line
+and a Cancel, and makes the paste itself instant. The cost, bytes crossing for a copy nobody pastes,
+is what the limit at each end is for.
+
+**The wire** (`Sources/StreamProtocol/ClipboardFiles.swift`): kind 46, both ways, after the keyframe
+request's 44 and the 45 upstream holds for the Pencil. The first byte says the type: 1 an offer
+(JSON `FileOffer`: the copy's number, each file's name and size), 2 a chunk (`transfer` UInt32,
+`file` UInt16, `offset` UInt64, then 256 KB of bytes at most), 3 a cancel (JSON `FileCancel`), 4 an
+ack (`transfer`, `received`). A chunk's whole payload is under `StreamMessage.maxClientPayload`
+(1 MiB), so the same message goes either way. The generation is `WindowList.clipboard` 2, and each
+peer says what it takes in its kind 32: `Clipboard.accepts` 2 with `maxFileBytes`, its own limit. A
+host answers a subscriber with one of those, and sends it again when its limit changes, so a copy is
+held to the smaller of the two limits before any byte crosses.
+
+**Flow control.** The receiver acks every chunk it has written and the sender sends while
+`sent - acked` is within `ClipboardFiles.windowBytes` (2 MiB). On the host the chunks go out on the
+sound's own send path (`StreamServer.sendClipboardFile`): never counted in `inflight`,
+`inflightFrames` or the drain eviction, so the picture never drops a frame for them, with their
+bytes in `pendingBytes` and `takenThisSecond` so each device's link judge sees them. The window is
+what keeps that queue short.
+
+**The ends.** `ClipboardFileSession` (in `Sources/SillHost`, compiled into Sill.app's client through
+a symlink, as the iOS session code is) drives both directions on a queue of its own, and
+`ClipboardFileStore` beside it reads the copy out and writes the one that arrives into
+`$TMPDIR/me.saffer.sill.clipboard/<launch>/<transfer>/`. Every other launch's folder goes when a
+copy first arrives, and the newest two of this launch stay, because the pasteboard names the newest
+and a person may paste it minutes later. The names are written through `ClipboardFiles.safeName`
+(its last path component, no "/" or ":", "." and ".." refused, 255 UTF-8 bytes with the extension
+kept) and made unique in the folder, so a hostile peer cannot write outside it. A copy that arrives
+whole goes on the pasteboard as file URLs with the names as text beside them, marked as this
+launch's own, so it is never sent back.
+
+**Both limits.** Settings › General on the Mac being viewed and the viewer's Settings popover:
+Off, 1 MB, 8 MB, 32 MB, 64 MB (the default), 256 MB, 512 MB, 1 GB. The CLI's
+`--clipboard-file-limit=BYTES`. A copy over the smaller of the two sends nothing, says why in the
+log of the Mac it was copied on, and its name still goes as text.
+
+**Left out, said plainly:** a folder or a package (an app, a Keynote document) is not copied; its
+name goes as text and one line says so. A copy is restartable, not resumable: a move or a lost
+connection ends it, and copying again starts it afresh. One copy each way at a time; a new one
+replaces whatever was crossing.
+
+**Checked:** `Tests/checks/clipboard-files` (the pure rules with mutants) and
+`Scripts/mac-viewer/loopback.sh`'s runs 13 to 15 (files both ways byte for byte, a copy over the
+limit at each end, 200 MB through a shaped relay with the picture still streaming, and a cancel).

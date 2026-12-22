@@ -26,9 +26,20 @@ public struct Clipboard: Codable, Hashable, Sendable {
     /// Device → host: true, this device's Share Clipboard went off; the host sends it nothing more
     /// until its next kind 32. Never from a host.
     public var stop: Bool?
+    /// The clipboard generation this peer takes: `ClipboardFiles.generation` (2), files on kind 46
+    /// (issue #5). Nil, or 1, is the text generation, which every iPhone, iPad and Android device and
+    /// every peer from before this change sends, and which is never sent a file. Both ways: a device
+    /// says it in its subscription, and a host says it in a kind 32 of its own right after, so each end
+    /// knows what the other takes before anything is copied.
+    public var accepts: Int?
+    /// With `accepts`: the most this peer takes of one copy's files, in bytes (its Settings limit, 0
+    /// for Off). The sender holds a copy to the smaller of the two (`ClipboardFiles.effectiveLimit`).
+    public var maxFileBytes: Int?
 
-    public init(text: String? = nil, image: Data? = nil, stop: Bool? = nil) {
+    public init(text: String? = nil, image: Data? = nil, stop: Bool? = nil,
+                accepts: Int? = nil, maxFileBytes: Int? = nil) {
         self.text = text; self.image = image; self.stop = stop
+        self.accepts = accepts; self.maxFileBytes = maxFileBytes
     }
 
     /// The most text either way: 256 KB of UTF-8 (262,144 bytes). The whole message's JSON also

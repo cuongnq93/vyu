@@ -1700,6 +1700,31 @@ final class StreamServer {
         Stats.shared.bump("aud.sent")
     }
 
+    // MARK: Files on the clipboard (kind 46; issue #5)
+
+    /// One kind 46 to one device, on the sound's send path: never counted in `inflight`,
+    /// `inflightFrames` or the drain eviction, which stay the picture's, so a copy's chunks never make
+    /// the picture drop a frame at home; its bytes count in `pendingBytes` and, once taken, in
+    /// `takenThisSecond`, as every message's do, so each device's link judge sees them and away from
+    /// home the budget, the slack and the idle mark do too. Nothing paces it here: the copy's own
+    /// window does (`ClipboardFiles.windowBytes`, 2 MiB unacknowledged at most), which is what keeps
+    /// this queue short. Withheld while this Mac reads locked (LockPolicy). Thread-safe.
+    func sendClipboardFile(_ payload: Data, to connection: NWConnection) {
+        let data = StreamMessage(kind: .clipboardFile, timestamp: Date().timeIntervalSince1970,
+                                 isKeyframe: false, payload: payload).serialized()
+        queue.async { [self] in
+            if lockGate.withholds(.clipboardFile) { withheld(.clipboardFile, for: nil); return }
+            guard let client = clients[ObjectIdentifier(connection)], client.connection.state == .ready else { return }
+            client.lastSentAt = Date().timeIntervalSince1970
+            client.pendingBytes += data.count
+            client.connection.send(content: data, completion: .contentProcessed { [weak client] _ in
+                guard let client else { return }
+                client.pendingBytes -= data.count
+                client.takenThisSecond += data.count
+            })
+        }
+    }
+
     /// Remote clients' frames (home clients keep the rule above byte for byte). What is queued is
     /// counted in bytes the connection has not taken yet (`pendingBytes`), never in messages
     /// (docs/remote-bundle-plan.md §3):

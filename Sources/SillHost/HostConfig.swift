@@ -1,4 +1,5 @@
 import CoreGraphics
+import StreamProtocol
 
 /// The host's knobs, as one value. The CLI streams with `standard` (plus its --virtual-display and
 /// --direct-wireless flags); the menu bar app starts from `app`, the same values with the virtual display
@@ -56,6 +57,12 @@ package struct HostConfig: Equatable, Sendable {
     /// HostSettingsChange, DeviceSettings.accepted, `applying` and `restartNeeded`, so no device turns
     /// it on. Applied at once (`StreamCoordinator.setTarget`), not between pipelines.
     package var shareClipboard: Bool
+    /// Files on the clipboard (kind 46, `ClipboardFiles`; issue #5): the most this Mac sends or takes
+    /// of one copy's files, in bytes, 0 for Off. The Mac's own, like `shareClipboard`, and never in
+    /// StreamSettings or HostSettingsChange: no device changes it. What the other Mac is told in a
+    /// kind 32 (`ClipboardPolicy.announcement`), so a copy is held to the smaller of the two limits.
+    /// Settings › General sets it; the CLI's `--clipboard-file-limit`.
+    package var clipboardFileLimit: Int
     /// Send Audio: every connected device that plays the Mac's sound (its hello lists a codec) gets the
     /// sound of what streams, the streamed window's app or every app for the Desktop (AudioPipeline,
     /// kind 43). Off in `standard` (the CLI's `--audio` opts in), on in Sill.app since 2026-10-27 (`app`):
@@ -71,7 +78,8 @@ package struct HostConfig: Equatable, Sendable {
     /// Every knob is required, so the compiler finds each place that builds one when a knob is added.
     package init(maxFPS: Int, captureScale: CGFloat, bitrate: Int, awayBitrate: Int, awayCaptureScale: CGFloat,
                  prioritizeSpeed: Bool, virtualDisplay: Bool, directWireless: Bool, remoteAccess: Bool, remotePort: Int,
-                 internetAccess: Bool, requirePairing: Bool, shareClipboard: Bool, sendAudio: Bool) {
+                 internetAccess: Bool, requirePairing: Bool, shareClipboard: Bool, clipboardFileLimit: Int,
+                 sendAudio: Bool) {
         self.maxFPS = maxFPS
         self.captureScale = captureScale
         self.bitrate = bitrate
@@ -85,6 +93,7 @@ package struct HostConfig: Equatable, Sendable {
         self.internetAccess = internetAccess
         self.requirePairing = requirePairing
         self.shareClipboard = shareClipboard
+        self.clipboardFileLimit = clipboardFileLimit
         self.sendAudio = sendAudio
     }
 
@@ -103,7 +112,8 @@ package struct HostConfig: Equatable, Sendable {
                                              awayBitrate: 4_000_000, awayCaptureScale: 1,
                                              prioritizeSpeed: false, virtualDisplay: false, directWireless: false,
                                              remoteAccess: false, remotePort: 7455, internetAccess: false,
-                                             requirePairing: true, shareClipboard: true, sendAudio: false)
+                                             requirePairing: true, shareClipboard: true,
+                                             clipboardFileLimit: ClipboardFiles.defaultLimit, sendAudio: false)
 
     /// Sill.app's defaults: `standard` with the virtual display on (Noah, 2026-10-27: "have Virtual
     /// Desktop on by default. Of course, if a user changes a setting remember their choice for future
@@ -134,6 +144,7 @@ package struct HostConfig: Equatable, Sendable {
         c.awayCaptureScale = awayCaptureScale >= 1.5 ? 2 : 1
         c.awayBitrate = min(max(awayBitrate, 1_000_000), 200_000_000)
         if remotePort != 0 && !(1024...65535).contains(remotePort) { c.remotePort = Self.defaultRemotePort }
+        c.clipboardFileLimit = ClipboardFiles.limit(clipboardFileLimit)
         return c
     }
 
@@ -159,6 +170,9 @@ package struct HostConfig: Equatable, Sendable {
         if internetAccess != new.internetAccess { parts.append("internet access \(onOff(internetAccess)) → \(onOff(new.internetAccess))") }
         if requirePairing != new.requirePairing { parts.append("require pairing \(onOff(requirePairing)) → \(onOff(new.requirePairing))") }
         if shareClipboard != new.shareClipboard { parts.append("share clipboard \(onOff(shareClipboard)) → \(onOff(new.shareClipboard))") }
+        if clipboardFileLimit != new.clipboardFileLimit {
+            parts.append("clipboard files \(ClipboardFiles.limitWord(clipboardFileLimit)) → \(ClipboardFiles.limitWord(new.clipboardFileLimit))")
+        }
         if sendAudio != new.sendAudio { parts.append("send audio \(onOff(sendAudio)) → \(onOff(new.sendAudio))") }
         return parts.isEmpty ? "no change" : parts.joined(separator: ", ")
     }

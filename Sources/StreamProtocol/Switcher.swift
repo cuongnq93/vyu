@@ -55,8 +55,10 @@ public struct WindowList: Codable {
     public var gestures: Int?
     /// What this host takes and sends of the clipboard (kind 32, Clipboard.swift): 1 is text
     /// (`ClipboardPolicy.generation`). Nil from every host before 2026-10-14, and from one whose Share
-    /// clipboard with devices is off: a device sends no kind 32 to either. A later generation
-    /// (images) says 2, and a device sends images only to a host that says so. An Int, as `gestures`:
+    /// clipboard with devices is off: a device sends no kind 32 to either. 2 is text and a copy's
+    /// files, on kind 46 (`ClipboardFiles.generation`, issue #5), from a host whose own limit is not
+    /// Off; a peer sends files only to a host that says 2, and only after saying in its own kind 32
+    /// that it takes them (`Clipboard.accepts`). An Int, as `gestures`:
     /// pull request #66's `Bool` (never released) does not decode here and becomes an Int as it
     /// rebases.
     public var clipboard: Int?

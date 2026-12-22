@@ -91,6 +91,15 @@ public enum StreamMessageKind: UInt8 {
                              // From the device once per interruption while its keyframe is due, again when it
                              // has not come in 4 s (or four round trips), 2 s apart at least (KeyframeRecovery);
                              // at most one a second per connection on the host
+    // Files on the clipboard between two Macs (ClipboardFiles.swift; issue #5), after the keyframe
+    // request's 44 and the 45 upstream holds for the Pencil. Older peers map it to `.unknown` and skip
+    // it, and are never sent one: a peer says it takes files in its kind 32 (`Clipboard.accepts`), and
+    // a host says so in its window list (`clipboard` 2).
+    case clipboardFile = 46  // both ways between Macs: ClipboardFileMessage — a copy's files. Type 1 an
+                             // offer (JSON FileOffer: the names and sizes), then type 2 chunks in order
+                             // (256 KB each), acknowledged with type 4 so neither end queues the whole
+                             // copy, and type 3 stops it. The receiver writes them to a folder of its
+                             // own and puts their file URLs on its clipboard
     case unknown = 255       // never sent: what parseHeader yields for a kind this build does not know
 }
 

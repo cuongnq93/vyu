@@ -154,6 +154,7 @@ private struct GeneralPane: View {
             // switch too. macOS's answer is read with the permissions (once a second while this pane
             // shows, and when Sill becomes active), never in a preview.
             ClipboardSection(shareClipboard: $settings.config.shareClipboard,
+                             fileLimit: $settings.config.clipboardFileLimit,
                              access: previewClipboardAccess ?? model.permissions.clipboardAccess,
                              allow: { model.permissions.allowClipboard() })
             Section {
@@ -247,12 +248,25 @@ struct FirewallSection: View {
 /// Drawn alone in the previews in each of macOS's answers (DebugHooks).
 struct ClipboardSection: View {
     @Binding var shareClipboard: Bool
+    /// Files on the clipboard (ClipboardFiles, issue #5): the most one copy may be, 0 for Off. Only
+    /// between two Macs; an iPhone, an iPad or an Android device takes none and gets a file's name as
+    /// text, as it always did.
+    @Binding var fileLimit: Int
     let access: ClipboardPolicy.MacAccess
     var allow: () -> Void = {}
 
     var body: some View {
         Section {
             Toggle("Share clipboard with devices", isOn: $shareClipboard)
+            if shareClipboard {
+                Picker(ClipboardFiles.Copy.settingTitle, selection: $fileLimit) {
+                    ForEach(ClipboardFiles.limitSteps, id: \.self) { Text(ClipboardFiles.limitWord($0)).tag($0) }
+                    if !ClipboardFiles.limitSteps.contains(fileLimit) {
+                        Text(ClipboardFiles.limitWord(fileLimit)).tag(fileLimit)
+                    }
+                }
+                Footnote(ClipboardFiles.Copy.settingFootnote(fileLimit, peerWord: "another Mac"))
+            }
             if shareClipboard, let warning = ClipboardPolicy.Copy.macAccessWarning(access) {
                 VStack(alignment: .leading, spacing: 6) {
                     Warning(warning)
