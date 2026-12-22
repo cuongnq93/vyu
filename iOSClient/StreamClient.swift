@@ -252,6 +252,9 @@ final class StreamClient: ObservableObject {
     static let lookingOnNetwork = "Looking for Macs on this network"
     static let lookingNearby = "Looking for Macs on this network and nearby"
     static let allowLocalNetwork = "To find your Mac, allow Local Network for Sill in Settings."
+    /// Looking on the local network is off (`stopBrowsing`, the main window's Discovered tab): the idle line
+    /// never says it is looking there. No iOS build ever shows it; nothing stops browsing there.
+    static let notLooking = "Not looking for Macs on this network"
 
     // Switcher catalog, as the host sends it. Published on main.
     @Published var macName = ""
@@ -1638,9 +1641,10 @@ final class StreamClient: ObservableObject {
         if showsNearbyHint != out.showHint { showsNearbyHint = out.showHint }
         // "…and nearby" while the nearby search runs, but not under the hint: the line in Search
         // Nearby's place says it there (ConnectScreen), and the status would only repeat it.
-        if [Self.lookingOnNetwork, Self.lookingNearby, Self.allowLocalNetwork].contains(status) {
-            let idle = localNetworkDenied ? Self.allowLocalNetwork
-                : (out.browseNearby && !out.showHint ? Self.lookingNearby : Self.lookingOnNetwork)
+        if [Self.lookingOnNetwork, Self.lookingNearby, Self.allowLocalNetwork, Self.notLooking].contains(status) {
+            let idle = !browsing ? Self.notLooking
+                : (localNetworkDenied ? Self.allowLocalNetwork
+                   : (browseNearby && !out.showHint ? Self.lookingNearby : Self.lookingOnNetwork))
             if status != idle { status = idle }
         }
         discoveryRecheck?.cancel()

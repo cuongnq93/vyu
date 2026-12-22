@@ -167,7 +167,13 @@ package final class MacViewer: NSObject, NSWindowDelegate, ObservableObject {
         #endif
         // Looking on the local network is the Discovered tab's first switch; the pane turns it on and off
         // from here on (MacPane), and a Mac that left it off never browses at all.
-        if browse && UserDefaults.standard.bool(forKey: DiscoverySources.localNetworkKey) { c.startBrowsing() }
+        if browse && UserDefaults.standard.bool(forKey: DiscoverySources.localNetworkKey) {
+            c.startBrowsing()
+        } else {
+            // Nothing browses: the idle line says so rather than "Looking for Macs on this network", which
+            // `stopBrowsing` also does when the switch goes off later.
+            c.discoveryChanged()
+        }
         c.startRemote()          // saved Macs without this Mac's key are cleared
         watch(c)
         return c
