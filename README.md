@@ -60,7 +60,8 @@ Sill has layouts of its own.
 
 ## How it works
 
-- **Sill for Mac** lives in the menu bar. When your device picks a window, or
+- **Sill for Mac** opens a window that lists the devices it serves and the Macs
+  it can connect to, and keeps a menu bar item. When your device picks a window, or
   the whole desktop, Sill captures it with ScreenCaptureKit and encodes it as
   HEVC with VideoToolbox, on the hardware video encoder in your Mac (or, while
   that is busy, in software). It captures nothing while no device is connected.
@@ -95,8 +96,8 @@ Sill has layouts of its own.
   Sill pastes what you copied on your device where your Mac's cursor is (with
   Paste on … Right Away off, it only goes to your Mac's clipboard, where you
   press ⌘V). Sill never reads your device's clipboard by itself.
-- **Sound from your Mac** is a beta, on by default; Send Audio (Beta) in the
-  Sill menu or Sill's Settings on your Mac, or in the settings panel of Sill on
+- **Sound from your Mac** is a beta, on by default; Send audio in
+  Sill's Settings on your Mac, or in the settings panel of Sill on
   your iPhone or iPad, turns it off and on. Sill for Mac captures the sound of
   the window's app, or of every app for the Desktop, and every connected device
   plays it a moment behind the picture, never ahead of it. Your Mac keeps
@@ -152,7 +153,7 @@ Sill has layouts of its own.
   moved on your Mac meanwhile keeps its new place, and Aa starts at Off, which
   leaves the window as it is: slide Aa back to Off and a window Sill resized
   goes back at once. Aa sizes a window, so it's dimmed while the Desktop shows.
-- **The virtual display**, on unless you turn it off in the Sill menu or in
+- **The virtual display**, on unless you turn it off in
   Sill's Settings on your Mac, or in the settings panel of Sill on your iPhone
   or iPad, moves the window you stream onto a display of
   its own on your Mac, sized for your device, so it keeps updating when other

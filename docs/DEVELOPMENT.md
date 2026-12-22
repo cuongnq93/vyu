@@ -79,20 +79,32 @@ every slice's signature. On the Intel Mac, `Sill.app/Contents/MacOS/Sill
 --virtual-display-selftest` checks the virtual display (moving the pointer onto
 it for a moment) and `--encoder-selftest` the video encoder.
 
-Sill lives in the menu bar: no Dock icon, no window at launch. The menu shows
-whether it is visible on the network, each connected device with its frame
-rate, frame age, round trip and how it is connected ("Wired", "Wi-Fi" or
-"Direct"; from away, "through Tailscale" or "over the internet"), and what is
-streaming; it holds the
-virtual display, frame rate, quality and resolution controls, Direct Wireless
-Connection, Remote Access… and Pair iPhone or iPad… (see Pairing at home and
-Remote access below), Launch at Login, Permissions, Show Log… and Settings…
-(⌘,). Settings › Devices lists the paired devices, with Require pairing,
-Show the pairing window to screen sharing and Connect with a Password (the
-unattended and the one-time password: Connecting with a password, below).
+Sill opens its **main window** at launch, and keeps a menu bar item. The window
+has two groups. **Devices**, what this Mac serves: whether it is visible on the
+network, what is streaming, each connected device with its frame rate, frame
+age, round trip and how it is connected ("Wired", "Wi-Fi" or "Direct"; from
+away, "through Tailscale" or "over the internet"), each guest a one-time
+password let in with its Disconnect, and Pair iPhone or iPad… (see Pairing at
+home below). **Macs**, the ones this Mac can connect to as a client: the connect
+window's own list, saved and discovered, with + for a Mac by address and, while
+one is being viewed, "Viewing ‹Mac›" with Show and Disconnect (Sill.app as a
+client, below). The gear in its toolbar opens Settings. Sill.app run with
+`--synthetic` offers no client, so it shows the Devices group alone. While the
+window is open Sill is a regular app with a Dock icon; with it and the viewer
+closed, the menu bar app again.
+
+The status menu holds what needs the user (a permission to allow, a device that
+wants to pair, the macOS firewall, a port in use…), then Open Sill, Settings…
+(⌘,) and Quit Sill. Every control lives in Settings: Streaming (frame rate,
+quality, resolution, the away quality, Prioritize encoding speed, Send audio),
+Virtual Display, General (Launch at login, Direct wireless connection, Share
+clipboard with devices, Show Log…, Quit Sill), Permissions, Devices (the paired
+devices, Require pairing, Show the pairing window to screen sharing and Connect
+with a Password: the unattended and the one-time password with Copy and New —
+Connecting with a password, below) and Remote Access.
 Changes apply at once; a change to a streaming setting restarts the current
-stream for a moment. Opening Sill.app while it runs (Finder,
-Spotlight) shows Settings, which is also where Quit Sill is when the menu bar
+stream for a moment. Opening Sill.app while it runs (the Dock icon, Finder,
+Spotlight) shows the main window, which is also the way back when the menu bar
 has no room for the icon. Settings is as tall as its tab needs, up to its
 screen's height between the menu bar and the Dock less 24 pt; a taller tab
 scrolls, and a window Sill's own resizing leaves partly off the screen is
@@ -1664,10 +1676,10 @@ Mac's row has Forget in its menu (touch and hold).
 ## Sill.app as a client
 
 Sill.app also views and controls another Mac running Sill (Sill.app 0.4.0 or later, or `SillHost`), one at a
-time (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md). Nothing of it runs until the status
-menu's Connect to Another Mac… opens the connect window: no browsing, no socket, no CPU.
+time (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md). Nothing of it runs until the main
+window first draws its Macs group: no browsing, no socket, no CPU before that.
 
-- **Connect.** The connect window (Connect to a Mac; layout C of
+- **Connect.** The main window's Macs group (layout C of
   docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §6, the system's own
   controls) is one list in two groups: My Macs (the saved ones, each with an icon for its kind of Mac, its
   route and when it last connected; Away from home for a Remote row; dimmed, "Not on this network", when no
@@ -1683,7 +1695,8 @@ menu's Connect to Another Mac… opens the connect window: no browsing, no socke
   sent (Connect on a row over the cable) takes the code in a sheet. A guest's session says "Guest
   session" under the viewer's title, and its Mac is never saved. The toolbar's + is Add a Mac: an address
   and a password or a code, or a `sill://pair…` link pasted into the address. Right-click a saved Mac to
-  Forget it. While a dial or the automatic reconnect runs with no session, Stop ends it.
+  Forget it. While a dial or the automatic reconnect runs with no session, Stop ends it. The same list is a
+  window of its own in a test run (`-SillConnect`, which shows no window on this Mac's screen).
 - **The viewer window** shows the picture, letterboxed; it can be resized and go full screen (the toolbar
   hides with the menu bar). Its toolbar: Windows (thumbnails, the Desktop first; right-click a window for
   Close, Minimize, Full Screen), Apps (search, open an app or show the next window of an open one), Desktop,
@@ -1717,9 +1730,10 @@ menu's Connect to Another Mac… opens the connect window: no browsing, no socke
   clipboard then as already there and sends nothing, as the host does: neither what was there when the viewer
   opened nor what was copied while macOS asked goes.
 - **Sound** comes when the other Mac's Send Audio is on; Mute silences it on this Mac alone.
-- **Disconnect** (the status menu's, the Viewer menu's, the toolbar's, closing the window, Quit) closes the
-  viewer; a session that ends by itself brings the connect window back with the reason. Sill is a regular app
-  (Dock icon, ⌘Tab) while one of these windows is open, and a menu bar app again once both are closed.
+- **Disconnect** (the main window's, the Viewer menu's, the toolbar's, closing the window, Quit) closes the
+  viewer; a session that ends by itself brings the main window back with the reason in its Macs group. Sill is
+  a regular app (Dock icon, ⌘Tab) while the main window or the viewer is open, and a menu bar app again once
+  they are closed.
 
 Its settings are in Sill's domain, `me.saffer.sill.mac`: `Sill.savedMacs`, `Sill.shareClipboard`,
 `Sill.captureSystemShortcuts`, `Sill.viewerFullWindow`, `Sill.soundMuted`, `Sill.clipboardHandled`. Its device key is in the keychain
@@ -2074,13 +2088,21 @@ settings in the defaults domain `SillMenuBar` (delete it after), and takes:
   Test Pattern Mode" line.
 - `-SillLogFile <path>`, `-SillSetAfter '<s> key=value[,key=value][; <s> …]'`
   and `-SillQuitAfter <s>`.
-- `-SillRenderPreviews <dir>`: the Settings panes, the menu's cards, the
+- `-SillRenderPreviews <dir>`: the Settings panes, the main window in each of
+  the host's states (`main-<state>-<light|dark>.png`), the connect list, the
   glyphs and `menu.txt`, with no permission needed. Render them from
   `.build/Sill.app/Contents/MacOS/Sill` to see what Sill.app looks like: only
   the bundle's copy records the real SDK, and the bare binary draws the pre-26
   look.
 - A setting as a launch argument, such as `-maxFPS 60`, for one run. Sill.app
   takes these too.
+- `-SillMainWindowAfter '<s>[; <s> …]'` opens the main window s seconds after
+  launch, as the status menu's Open Sill does, and 0.6 s later prints what it
+  lists: the header, what needs the user, each device and guest row, and
+  whether the Macs group shows. `-SillMainWindowShot <dir>` writes each step's
+  window (title bar, toolbar, both groups) to `<dir>/main-<s>s.png`. The window
+  is drawn on this Mac's screen, so a test that wants none should pass neither.
+  Sill.app opens the main window at launch; the bare binary never does.
 - The Settings window on a short screen (issue #59):
   `-SillSettingsAfter '<s> <tab>[; <s> <tab> …]'` opens Settings on that tab
   (its name or the start of one: `remote`, `general`, `virtual`) s seconds
@@ -2105,7 +2127,7 @@ settings in the defaults domain `SillMenuBar` (delete it after), and takes:
   ```
 
 Sill.app itself ignores every `-Sill…After` argument, `-SillTestScreenHeight`,
-`-SillSettingsShot` and `-requirePairing`, with one line each. Sill.app here is
+`-SillSettingsShot`, `-SillMainWindowShot` and `-requirePairing`, with one line each. Sill.app here is
 its code wherever it runs from, known by what it is, not by its folder's name
 (`AppIdentity`, `Tests/checks/test-host`): signed as `me.saffer.sill.mac` or
 with any certificate (or a signature it can't read), a bundle whose identifier

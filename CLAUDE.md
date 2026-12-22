@@ -7589,8 +7589,13 @@ good.
   wherever it runs from, or the bare binary, the one test host; pure but for its reader,
   `Tests/checks/test-host`),
   `HostSettings` (UserDefaults; the presets are StreamProtocol's
-  `QualityPreset`), `StatusItemController` (+ `MenuBuilder`), `StatusText`
-  (all status copy), `StatusCard`, `StatusGlyph`, `SettingsWindow` (its
+  `QualityPreset`), `MainWindow` (the app's main window: `MainWindowView`, its
+  Devices and Macs groups, `LiveMainWindowView` on the model and
+  `MainWindowController`) and `MainWindowContent` (what the Devices group
+  lists and the words both groups use; pure, `Tests/checks/main-window`),
+  `StatusItemController` (+ `MenuBuilder`: the compact status menu, what needs
+  the user then Open Sill, Settings… and Quit Sill), `StatusText`
+  (all status copy), `StatusGlyph`, `SettingsWindow` (its
   height capped to the screen, issue #59) + `SettingsPanes`,
   `SettingsWindowFit` (how tall Settings may be on its screen and where it
   goes; pure, `Tests/checks/settings-window`), `Permissions`, `LoginItem`,
@@ -7815,7 +7820,8 @@ good.
 - `Sources/SillClient/` — Sill.app as a client (docs/DEVELOPMENT.md, "Sill.app as a client"): `Mac/`
   its windows, among them `ConnectRows.swift` (the Connect window's two groups and each row; pure,
   `Tests/checks/connect-rows`) and `ConnectWindow.swift` (layout C: `ConnectListView`, `AddMacSheet`,
-  `ConnectView`), and the viewer window (`ViewerWindow.swift`, its toolbar `ViewerToolbar.swift`) with
+  `ConnectView`, which `MacViewer.macList` hands to the app's main window as its Macs group; the
+  connect window of its own is left for a test run, which shows no window on screen), and the viewer window (`ViewerWindow.swift`, its toolbar `ViewerToolbar.swift`) with
   `ViewerChrome.swift` (its two styles: the picture filling the window with the title bar and toolbar over
   its top only at the window's top edge, under a popover or with no session, as FaceTime's,
   `Sill.viewerFullWindow`, on unless turned off, or the toolbar and title bar above the picture; Settings ›
@@ -8229,7 +8235,8 @@ good.
   HID state table and of a Mac from before), `keychain`, `keyframe-recovery` (iOSClient's
   KeyframeRecovery, against a model of the event history), `ledger`, `link-judge`,
   `lock-policy` (the host's LockPolicy and StreamProtocol's LockedMac, with a copy of
-  the coordinator's glue), `mac-form` (the host's MacForm), `menu-state` (iOSClient's MacMenuState), `menus` (the host's MenuFormat and
+  the coordinator's glue), `mac-form` (the host's MacForm), `main-window` (Sill.app's MainWindowContent:
+  what the main window's Devices group lists), `menu-state` (iOSClient's MacMenuState), `menus` (the host's MenuFormat and
   MenuPolicy, and MacMenu.swift's JSON), `message-reader`, `origin`,
   `pairing-address`, `pairing-sharing` (Sill.app's `PairingWindowSharing`), `password-copy` (iOSClient's
   PasswordCopy), `password-gate` (the host's PasswordGate), `password-pairing` (StreamProtocol's
@@ -8363,8 +8370,11 @@ menu click; the CLI keeps a device's change until SillHost quits. Test arguments
 defaults domain `SillMenuBar`; delete it after): `--synthetic` (test pattern,
 off Bonjour; the port is in the "Status: Test Pattern Mode" line),
 `-SillLogFile <path>`, `-SillSetAfter '<s> key=value[,key=value][; <s> …]'`,
-`-SillQuitAfter <s>`, `-SillRenderPreviews <dir>` (panes, cards, glyphs,
-menu.txt; no permission needed), and for the Settings window's height
+`-SillQuitAfter <s>`, `-SillRenderPreviews <dir>` (panes, the main window, glyphs,
+menu.txt; no permission needed), `-SillMainWindowAfter '<s>[; <s> …]'` (the main
+window, as Open Sill opens it, then what it lists) with `-SillMainWindowShot <dir>`
+(it is drawn on this Mac's screen, so leave both out of a test that wants no
+window), and for the Settings window's height
 `-SillSettingsAfter '<s> <tab>|close|report|end|height=<points>[; …]'` (opens it,
 then prints its frame, the pane's whole height and how much shows),
 `-SillTestScreenHeight <points>` and `-SillSettingsShot <dir>`
