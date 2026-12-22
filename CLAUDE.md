@@ -7590,9 +7590,10 @@ good.
   `Tests/checks/test-host`),
   `HostSettings` (UserDefaults; the presets are StreamProtocol's
   `QualityPreset`), `MainWindow` (the app's main window: `MainWindowView`, its
-  Devices and Macs groups, `LiveMainWindowView` on the model and
-  `MainWindowController`) and `MainWindowContent` (what the Devices group
-  lists and the words both groups use; pure, `Tests/checks/main-window`),
+  sidebar for this Mac and its pane for the other Macs, `LiveMainWindowView` on
+  the model and `MainWindowController`) and `MainWindowContent` (what the
+  Devices group lists, this Mac's card, the foot's dot and the words both panes
+  use; pure, `Tests/checks/main-window`),
   `StatusItemController` (+ `MenuBuilder`: the compact status menu, what needs
   the user then Open Sill, Settings… and Quit Sill), `StatusText`
   (all status copy), `StatusGlyph`, `SettingsWindow` (its
@@ -7820,8 +7821,9 @@ good.
 - `Sources/SillClient/` — Sill.app as a client (docs/DEVELOPMENT.md, "Sill.app as a client"): `Mac/`
   its windows, among them `ConnectRows.swift` (the Connect window's two groups and each row; pure,
   `Tests/checks/connect-rows`) and `ConnectWindow.swift` (layout C: `ConnectListView`, `AddMacSheet`,
-  `ConnectView`, which `MacViewer.macList` hands to the app's main window as its Macs group; the
-  connect window of its own is left for a test run, which shows no window on screen), and the viewer window (`ViewerWindow.swift`, its toolbar `ViewerToolbar.swift`) with
+  `ConnectView`) and `ConnectPane.swift` (the same model and actions as cards, with an address box and the
+  Recent and Discovered tabs: the main window's right pane, which `MacViewer.macPane` hands over; the connect
+  window of its own is left for a test run, which shows no window on screen), and the viewer window (`ViewerWindow.swift`, its toolbar `ViewerToolbar.swift`) with
   `ViewerChrome.swift` (its two styles: the picture filling the window with the title bar and toolbar over
   its top only at the window's top edge, under a popover or with no session, as FaceTime's,
   `Sill.viewerFullWindow`, on unless turned off, or the toolbar and title bar above the picture; Settings ›

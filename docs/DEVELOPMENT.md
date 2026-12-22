@@ -80,18 +80,23 @@ every slice's signature. On the Intel Mac, `Sill.app/Contents/MacOS/Sill
 it for a moment) and `--encoder-selftest` the video encoder.
 
 Sill opens its **main window** at launch, and keeps a menu bar item. The window
-has two groups. **Devices**, what this Mac serves: whether it is visible on the
-network, what is streaming, each connected device with its frame rate, frame
-age, round trip and how it is connected ("Wired", "Wi-Fi" or "Direct"; from
-away, "through Tailscale" or "over the internet"), each guest a one-time
-password let in with its Disconnect, and Pair iPhone or iPad… (see Pairing at
-home below). **Macs**, the ones this Mac can connect to as a client: the connect
-window's own list, saved and discovered, with + for a Mac by address and, while
-one is being viewed, "Viewing ‹Mac›" with Show and Disconnect (Sill.app as a
-client, below). The gear in its toolbar opens Settings. Sill.app run with
-`--synthetic` offers no client, so it shows the Devices group alone. While the
-window is open Sill is a regular app with a Dock icon; with it and the viewer
-closed, the menu bar app again.
+has two panes. The **sidebar** is this Mac: its name, how devices reach it (the
+name Bonjour lists it under, and the Remote Access line while that is on) with
+a Copy button; the one-time password, large and monospaced with Copy and New
+while it is on, else the switch that turns it on and Set a Password…
+(Connecting with a password, below); then Devices — what is streaming, each
+connected device with its frame rate, frame age, round trip and how it is
+connected ("Wired", "Wi-Fi" or "Direct"; from away, "through Tailscale" or
+"over the internet"), each guest a one-time password let in with a Disconnect
+under the pointer — and Pair iPhone or iPad… (Pairing at home, below); and at
+the foot a green dot with what Sill is doing, or an orange one with the first
+thing that needs the user, which a click takes you to, beside a gear for
+Settings. The **right pane** connects to another Mac: an address box with a
+Connect button, then Recent (the Macs this one saved) and Discovered (the ones
+it finds) as a card each, with Show and Disconnect on the one being viewed
+(Sill.app as a client, below). Sill.app run with `--synthetic` offers no
+client, so that pane says so. While the window is open Sill is a regular app
+with a Dock icon; with it and the viewer closed, the menu bar app again.
 
 The status menu holds what needs the user (a permission to allow, a device that
 wants to pair, the macOS firewall, a port in use…), then Open Sill, Settings…
@@ -1679,13 +1684,14 @@ Sill.app also views and controls another Mac running Sill (Sill.app 0.4.0 or lat
 time (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md). Nothing of it runs until the main
 window first draws its Macs group: no browsing, no socket, no CPU before that.
 
-- **Connect.** The main window's Macs group (layout C of
-  docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §6, the system's own
-  controls) is one list in two groups: My Macs (the saved ones, each with an icon for its kind of Mac, its
+- **Connect.** The main window's right pane (the rows of layout C of
+  docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §6, as cards) is two tabs:
+  Recent (the Macs this one saved, each with an icon for its kind of Mac, its
   route and when it last connected; Away from home for a Remote row; dimmed, "Not on this network", when no
-  row lists it) and On This Network (the Macs not paired, Not Paired with a lock, an Update Sill row, and an
-  open door's, "Open to any device"). This Mac's own row is never listed. Select a row: a saved Mac's
-  Connect, a double-click or Return connects. A Mac not paired opens under its row instead, with two tabs:
+  row lists it) and Discovered (the Macs not paired, Not Paired with a lock, an Update Sill card, and an
+  open door's, "Open to any device"). This Mac's own row is never listed. A click on a card is its primary
+  action: a saved or open Mac connects; its ⋯ menu holds Connect and Forget. A Mac not paired opens a sheet
+  instead, with two tabs:
   Password (the unattended or the one-time password, one field for either: Connecting with a password,
   above) and Code on ‹Mac›, where Ask ‹Mac› for a Code asks it to show its 12-digit code (selecting a row,
   or moving through the list with the arrow keys, never does). For a Sill that takes no password, Code on
@@ -1695,8 +1701,9 @@ window first draws its Macs group: no browsing, no socket, no CPU before that.
   sent (Connect on a row over the cable) takes the code in a sheet. A guest's session says "Guest
   session" under the viewer's title, and its Mac is never saved. The toolbar's + is Add a Mac: an address
   and a password or a code, or a `sill://pair…` link pasted into the address. Right-click a saved Mac to
-  Forget it. While a dial or the automatic reconnect runs with no session, Stop ends it. The same list is a
-  window of its own in a test run (`-SillConnect`, which shows no window on this Mac's screen).
+  Forget it. While a dial or the automatic reconnect runs with no session, Stop ends it, under the pane. The
+  address box over the cards opens Add a Mac with what was typed in it. The same Macs are a list in a window
+  of its own in a test run (`-SillConnect`, which shows no window on this Mac's screen).
 - **The viewer window** shows the picture, letterboxed; it can be resized and go full screen (the toolbar
   hides with the menu bar). Its toolbar: Windows (thumbnails, the Desktop first; right-click a window for
   Close, Minimize, Full Screen), Apps (search, open an app or show the next window of an open one), Desktop,
