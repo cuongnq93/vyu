@@ -27,7 +27,8 @@ import StreamProtocol
 ///   spaceLeft, spaceRight); `swipe DX,DY`: a swipe's deltas as NSEvent gives them;
 /// - `copy TEXT`: TEXT copied on this Mac (onto the viewer's test pasteboard, MacBoard), then the window
 ///   becoming key, which a test window never does; `becomekey`: the window becoming key alone;
-/// - `menubar`: the menu bar the window installs as it becomes key (the other Mac's menus, the Viewer menu),
+/// - `cancelfiles`: the Settings popover's Cancel under a copy's files (ClipboardFiles, issue #5);
+///   `menubar`: the menu bar the window installs as it becomes key (the other Mac's menus, the Viewer menu),
 ///   the main menu's titles logged, then removed and logged again; then the Windows popover opened by the
 ///   Viewer menu's path and closed, and whether the input view would take keys (the window being key aside)
 ///   while it is open and once its close begins.
@@ -44,7 +45,7 @@ enum ViewerInputScript {
         case set(String, Double)
         case menu([String])
         case gesture(ViewerGestures.Item), swipe(CGPoint)
-        case copy(String), becomekey, sleepwake, menubar
+        case copy(String), becomekey, sleepwake, menubar, cancelFiles
         case chrome(Bool?)
     }
 
@@ -121,6 +122,7 @@ enum ViewerInputScript {
                 case "swipe": step = point().map(Step.swipe)
                 case "copy": step = rest.isEmpty ? nil : .copy(rest)
                 case "becomekey": step = .becomekey
+                case "cancelfiles": step = .cancelFiles
                 case "sleepwake": step = .sleepwake
                 case "menubar": step = .menubar
                 case "chrome": step = arg == "on" ? .chrome(true) : arg == "off" ? .chrome(false) : arg == "report" ? .chrome(nil) : nil
@@ -214,6 +216,10 @@ enum ViewerInputScript {
             client.viewerBecameKey()
         case .becomekey:
             client.viewerBecameKey()
+        case .cancelFiles:
+            // The Settings popover's Cancel under a copy's files (issue #5).
+            client.stopClipboardFiles(tell: true)
+            ClientHost.log("Viewer input script: the file copy cancelled.")
         case .menubar:
             // A test window is never key, so neither the install nor the popover's keyboard ever runs by itself.
             let titles = { (NSApp.mainMenu?.items ?? []).map(\.title).joined(separator: ", ") }
