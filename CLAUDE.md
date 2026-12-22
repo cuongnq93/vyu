@@ -7589,8 +7589,14 @@ good.
   wherever it runs from, or the bare binary, the one test host; pure but for its reader,
   `Tests/checks/test-host`),
   `HostSettings` (UserDefaults; the presets are StreamProtocol's
-  `QualityPreset`), `StatusItemController` (+ `MenuBuilder`), `StatusText`
-  (all status copy), `StatusCard`, `StatusGlyph`, `SettingsWindow` (its
+  `QualityPreset`), `MainWindow` (the app's main window: `MainWindowView`, its
+  sidebar for this Mac and its pane for the other Macs, `LiveMainWindowView` on
+  the model and `MainWindowController`) and `MainWindowContent` (what the
+  Devices group lists, this Mac's card, the foot's dot and the words both panes
+  use; pure, `Tests/checks/main-window`),
+  `StatusItemController` (+ `MenuBuilder`: the compact status menu, what needs
+  the user then Open Sill, Settings… and Quit Sill), `StatusText`
+  (all status copy), `StatusGlyph`, `SettingsWindow` (its
   height capped to the screen, issue #59) + `SettingsPanes`,
   `SettingsWindowFit` (how tall Settings may be on its screen and where it
   goes; pure, `Tests/checks/settings-window`), `Permissions`, `LoginItem`,
@@ -7609,9 +7615,8 @@ good.
   window's `NSWindow.SharingType` for each, `.none` or `.readOnly`; issue #108;
   pure, `Tests/checks/pairing-sharing`), `PairingWindowAddress` (the address that window gives to type:
   Tailscale's name and IPv4 first, another VPN's IP only under this network's
-  address; pure, checked with swiftc), `UpdatePolicy` (the update check's rules
-  and words; pure, checked with swiftc) and `UpdateChecker` (main actor; asks
-  GitHub's releases feed and times the checks; compiles on its own with swiftc).
+  address; pure, checked with swiftc). Sill.app checks for no update: it asks no
+  server whether a newer Sill exists and offers none.
 - `Packaging/` — Sill.app's `Info.plist` and the development entitlements
   (get-task-allow only), the release's (`SillRelease.entitlements`:
   `com.apple.application-identifier`, the team and the keychain group, signed
@@ -7808,11 +7813,7 @@ good.
   `sillclient.py --hello=VER[,PROTO]` (or `none`) sends a device's hello
   first (`--hello-delay=S` S seconds after the connection is up, for a change
   made while a host's device gate holds it), and kind 22's new fields are
-  printed. `Scripts/sillfeed.py PORT`
-  is a fake GitHub releases feed for the update check's tests (`--tag`,
-  `--status`, `--etag`, `--draft`, `--prerelease`, `--html-url`, `--body`,
-  `--big`, `--slow`, `--reset`, `--redirect`, `--set-cookie`,
-  `--all-headers`; `GET /__control?key=value` changes them while it runs).
+  printed.
   `sillclient.py --pair-password=P` and `--pair-one-time=P` pair with a password (they need a Python
   with TLS 1.3); `Scripts/mac-viewer/pwclient.swift` (TEST ONLY) does the same with StreamProtocol's own
   TLS, built by Scripts/mac-viewer/loopback.sh, where Apple's python3 (LibreSSL) has none.
@@ -7820,7 +7821,9 @@ good.
 - `Sources/SillClient/` — Sill.app as a client (docs/DEVELOPMENT.md, "Sill.app as a client"): `Mac/`
   its windows, among them `ConnectRows.swift` (the Connect window's two groups and each row; pure,
   `Tests/checks/connect-rows`) and `ConnectWindow.swift` (layout C: `ConnectListView`, `AddMacSheet`,
-  `ConnectView`), and the viewer window (`ViewerWindow.swift`, its toolbar `ViewerToolbar.swift`) with
+  `ConnectView`) and `ConnectPane.swift` (the same model and actions as cards, with an address box and the
+  Recent and Discovered tabs: the main window's right pane, which `MacViewer.macPane` hands over; the connect
+  window of its own is left for a test run, which shows no window on screen), and the viewer window (`ViewerWindow.swift`, its toolbar `ViewerToolbar.swift`) with
   `ViewerChrome.swift` (its two styles: the picture filling the window with the title bar and toolbar over
   its top only at the window's top edge, under a popover or with no session, as FaceTime's,
   `Sill.viewerFullWindow`, on unless turned off, or the toolbar and title bar above the picture; Settings ›
@@ -8234,7 +8237,8 @@ good.
   HID state table and of a Mac from before), `keychain`, `keyframe-recovery` (iOSClient's
   KeyframeRecovery, against a model of the event history), `ledger`, `link-judge`,
   `lock-policy` (the host's LockPolicy and StreamProtocol's LockedMac, with a copy of
-  the coordinator's glue), `mac-form` (the host's MacForm), `menu-state` (iOSClient's MacMenuState), `menus` (the host's MenuFormat and
+  the coordinator's glue), `mac-form` (the host's MacForm), `main-window` (Sill.app's MainWindowContent:
+  what the main window's Devices group lists), `menu-state` (iOSClient's MacMenuState), `menus` (the host's MenuFormat and
   MenuPolicy, and MacMenu.swift's JSON), `message-reader`, `origin`,
   `pairing-address`, `pairing-sharing` (Sill.app's `PairingWindowSharing`), `password-copy` (iOSClient's
   PasswordCopy), `password-gate` (the host's PasswordGate), `password-pairing` (StreamProtocol's
@@ -8246,12 +8250,12 @@ good.
   `remote-rules` (with its `home.swift`), `settings-window` (Sill.app's
   `SettingsWindowFit`), `stream-zoom` (iOSClient's StreamZoom), `test-host` (Sill.app's AppIdentity with
   IdentityStorePlan), `text-composition` (iOSClient's TextComposition with
-  StreamProtocol's Input.swift), `tour`, `update-policy`, `virtual-display-api`
+  StreamProtocol's Input.swift), `tour`, `virtual-display-api`
   `SettingsWindowFit`), `stream-zoom` (iOSClient's StreamZoom), `text-composition` (iOSClient's TextComposition with
-  StreamProtocol's Input.swift), `thumbnail-hold` (iOSClient's ThumbnailHold), `tour`, `update-policy`, `virtual-display-api`
+  StreamProtocol's Input.swift), `thumbnail-hold` (iOSClient's ThumbnailHold), `tour`, `virtual-display-api`
   (VirtualDisplay.swift whole, as VirtualDisplayProbe compiles it: its surface,
   `SettingsWindowFit`), `stream-zoom` (iOSClient's StreamZoom), `text-composition` (iOSClient's TextComposition with
-  StreamProtocol's Input.swift), `tour`, `update-policy`, `viewer-chrome` (Sill.app client's ViewerChrome:
+  StreamProtocol's Input.swift), `tour`, `viewer-chrome` (Sill.app client's ViewerChrome:
   the viewer window's style and when its title bar shows over the picture), `viewport-bounds`
   (StreamProtocol's ViewportBounds: what a host takes of a device's viewport; and
   ClientStats.lateSince),
@@ -8361,30 +8365,25 @@ whatever launched it), Sill.app's to Sill itself.
 Sill.app: the log is `~/Library/Logs/Sill/Sill.log` (`tail -F`, not `-f`: at
 10 MB it moves to Sill.1.log; Show Log… in the menu); settings are `defaults
 read me.saffer.sill.mac` (maxFPS, captureScale, bitrate, prioritizeSpeed,
-virtualDisplay, directWireless, sendAudio, shareClipboard, updateCheck,
-showPairingWindowToScreenSharing; the update check keeps
-updateLastCheck, updateETag, updateLatestTag and updateLatestURL), and a launch
-argument such as `-maxFPS 60` or `-updateCheck 0` overrides one for one run. A device's change from its Settings panel is saved there too, like a
+virtualDisplay, directWireless, sendAudio, shareClipboard,
+showPairingWindowToScreenSharing), and a launch
+argument such as `-maxFPS 60` overrides one for one run. A device's change from its Settings panel is saved there too, like a
 menu click; the CLI keeps a device's change until SillHost quits. Test arguments for the bare binary (`.build/release/SillMenuBar`,
 defaults domain `SillMenuBar`; delete it after): `--synthetic` (test pattern,
 off Bonjour; the port is in the "Status: Test Pattern Mode" line),
 `-SillLogFile <path>`, `-SillSetAfter '<s> key=value[,key=value][; <s> …]'`,
-`-SillQuitAfter <s>`, `-SillRenderPreviews <dir>` (panes, cards, glyphs,
-menu.txt; no permission needed), and for the Settings window's height
+`-SillQuitAfter <s>`, `-SillRenderPreviews <dir>` (panes, the main window, glyphs,
+menu.txt; no permission needed), `-SillMainWindowAfter '<s>[; <s> …]'` (the main
+window, as Open Sill opens it, then what it lists) with `-SillMainWindowShot <dir>`
+(it is drawn on this Mac's screen, so leave both out of a test that wants no
+window), and for the Settings window's height
 `-SillSettingsAfter '<s> <tab>|close|report|end|height=<points>[; …]'` (opens it,
 then prints its frame, the pane's whole height and how much shows),
 `-SillTestScreenHeight <points>` and `-SillSettingsShot <dir>`
-(docs/DEVELOPMENT.md, Test arguments for the bare app). The update check, in the bare binary (which
-has no version and never checks without these) and the app: `-SillUpdateFeed
-http://127.0.0.1:P/latest` (a feed on this Mac only: 127.0.0.1, ::1 or
-localhost; `Scripts/sillfeed.py P` serves one; test pattern mode checks only
-such a feed), `-SillUpdateVersion 0.3.0`, `-SillUpdateNow 1` (one check at
-start, as Check Now), `-SillUpdateInterval <s>` (24 h become s seconds, the
-retry s/24), `-SillPrintMenuAfter <s>` (the status menu as it would open, and
-Settings › General's update line, in the log), `-SillSetAfter '<s>
-updateCheck=0'`. Never run a test against GitHub. To make Sill.app check again at
-its next launch: `for k in updateLastCheck updateETag updateLatestTag
-updateLatestURL; do defaults delete me.saffer.sill.mac $k; done`. Render previews from
+(docs/DEVELOPMENT.md, Test arguments for the bare app), and `-SillPrintMenuAfter
+<s>` (the status menu as it would open, and Settings › General's firewall line,
+in the log). Sill checks for no update: nothing here asks a server whether a
+newer Sill exists. Render previews from
 `.build/Sill.app/Contents/MacOS/Sill` to see what Sill.app looks like: only the
 bundle's copy records the real SDK (make-app.sh sets it with vtool; see Current
 step), and the bare binary draws the pre-26 look. `--encoder-selftest` and

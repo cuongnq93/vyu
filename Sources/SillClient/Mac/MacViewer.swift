@@ -4,25 +4,44 @@ import SwiftUI
 import StreamProtocol
 
 /// Sill.app's client (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md §4.5): one
-/// StreamClient, made the first time the person opens the connect window and kept until Sill quits (before
-/// that nothing browses, dials or runs), and its windows. SillMenuBar's one handle on it: the status menu's
-/// item, Quit, the TEST ONLY launch hooks. While a window of it is open Sill is a regular app (a Dock icon,
+/// StreamClient, made the first time the main window draws its pane of Macs and kept until Sill quits
+/// (before that nothing browses, dials or runs), and its windows. SillMenuBar's one handle on it: the main
+/// window, Quit, the TEST ONLY launch hooks. While a window of it is open Sill is a regular app (a Dock icon,
 /// ⌘Tab, a menu bar); with all of them closed, the menu bar app again. Sill is made the active app only by the
-/// person's own choice in the status menu (`showConnectWindow(activate: true)`, `showViewer`), never by the
+/// person's own choice (the status menu's Open Sill, `showConnectWindow(activate: true)`, `showViewer`), never by the
 /// session's events: a reconnect or the end of trying can come minutes or hours after the person left, and an
 /// active viewer would take their keys (and with Capture System Shortcuts, ⌘Tab). Main thread.
 @MainActor
-package final class MacViewer: NSObject, NSWindowDelegate {
+package final class MacViewer: NSObject, NSWindowDelegate, ObservableObject {
     package static let shared = MacViewer()
 
-    /// What the status menu offers: Connect to Another Mac…, or the Mac being viewed.
+    /// What the main window's pane shows on a card: nothing of its own, or the Mac being viewed, with
+    /// Show and Disconnect.
     package enum State: Equatable {
         case idle
         case viewing(String)
     }
 
-    package private(set) var state = State.idle
-    /// The one client, from the first Connect to Another Mac… on.
+    @Published package private(set) var state = State.idle
+
+    /// Sill's main window (SillMenuBar's MainWindowController), which lists the Macs this client finds in
+    /// place of the connect window. While it is registered the viewer shows it instead of making a connect
+    /// window of its own, and counts it among the windows that keep Sill a regular app. A test run
+    /// (`quiet`) never uses it: its windows must stay off every display.
+    package struct MainWindow {
+        package var show: @MainActor (_ activate: Bool) -> Void
+        /// Open, minimized and hidden included (never `isVisible`, as for the viewer's own windows).
+        package var isOpen: @MainActor () -> Bool
+        package var window: @MainActor () -> NSWindow?
+
+        package init(show: @escaping @MainActor (Bool) -> Void, isOpen: @escaping @MainActor () -> Bool,
+                     window: @escaping @MainActor () -> NSWindow?) {
+            self.show = show; self.isOpen = isOpen; self.window = window
+        }
+    }
+
+    package var mainWindow: MainWindow?
+    /// The one client, from the first time the main window draws its pane on.
     private(set) var client: StreamClient?
     private var connectWindow: ViewerHostWindow?
     /// The connect window is open: from `showConnectWindow` until it closes or steps aside for the viewer. Not
@@ -40,12 +59,26 @@ package final class MacViewer: NSObject, NSWindowDelegate {
     /// visible to AppKit, so the picture decodes and the viewport is the window's size.
     var quiet = false
 
-    /// The connect window, the client made on its first opening. `activate`: the person chose Connect to
-    /// Another Mac… (or Show) in the status menu, and Sill comes in front; false when the session's end
-    /// shows it (`sessionGone`): forward among Sill's windows, Sill left where it is (and in a test run, which
-    /// never activates: `quiet`).
+    /// The Macs this Mac can connect to, on this viewer's one client, made here on the first call: the
+    /// main window's right pane (SillMenuBar's MainWindowView), ConnectView in its pane style, which
+    /// follows the Mac being viewed. Nil where the viewer is not offered (ClientHostFacts.viewerOffered),
+    /// and the pane then says so.
+    package func macPane() -> AnyView? {
+        guard let c = makeClientIfNeeded() else { return nil }
+        return AnyView(MacPane(client: c, viewer: self))
+    }
+
+    /// The list of Macs forward: the main window where there is one, else the connect window, with the
+    /// client made on its first opening. `activate`: the person asked for it (the status menu's Open Sill,
+    /// Show), and Sill comes in front; false when the session's end shows it (`sessionGone`): forward among
+    /// Sill's windows, Sill left where it is (and in a test run, which never activates: `quiet`).
     package func showConnectWindow(activate: Bool) {
         guard let c = makeClientIfNeeded() else { return }
+        if !quiet, let main = mainWindow {
+            windowNeedsDock(activate: activate)
+            main.show(activate)
+            return
+        }
         let window = connectWindow ?? makeConnectWindow(c)
         connectWindow = window
         connectWindowOpen = true
@@ -53,15 +86,15 @@ package final class MacViewer: NSObject, NSWindowDelegate {
         if quiet { window.orderInOffScreen() } else { window.makeKeyAndOrderFront(nil) }
     }
 
-    /// Show, from the status menu while a Mac is viewed: its window forward (the connect window when it has
-    /// none), Sill in front.
+    /// Show, from the viewed Mac's card: its window forward (the main window when it has none), Sill in
+    /// front.
     package func showViewer() {
         guard let viewer, viewer.isOpen || client?.connected == true else { showConnectWindow(activate: true); return }
         becomeRegular(activate: true)
         open(viewer)
     }
 
-    /// Disconnect, from the status menu: the person's, as the viewer's close button, the Viewer menu's and the
+    /// Disconnect, from the viewed Mac's card: the person's, as the viewer's close button, the Viewer menu's and the
     /// toolbar's are, one behaviour for all of them: the viewer closes, the session ends, and nothing else
     /// shows (the connect window comes up only for a session that ended by itself, to say why: `sessionGone`).
     /// With no viewer open (a reconnect or a dial from the connect window), it stops that.
@@ -70,7 +103,7 @@ package final class MacViewer: NSObject, NSWindowDelegate {
             v.closeAsDisconnect()     // onClosedByPerson ends the session
         } else {
             client?.disconnect()
-            ClientHost.log("Viewer: disconnected (the status menu).")
+            ClientHost.log("Viewer: disconnected (the main window).")
         }
     }
 
@@ -91,7 +124,8 @@ package final class MacViewer: NSObject, NSWindowDelegate {
     /// nothing while the connect window showed its code sheet). The pairing is cancelled, as the sheet's
     /// Cancel cancels it, and the sheet ends; then the quit goes on.
     package func endSheetsForQuit() {
-        guard let window = connectWindow, window.attachedSheet != nil else { return }
+        guard let window = [connectWindow, mainWindow?.window()].compactMap({ $0 }).first(where: { $0.attachedSheet != nil })
+        else { return }
         client?.cancelPairing()
         // AppKit's `attachedSheet` is the outermost only: walk down to the deepest and end them from the
         // innermost out, each on the window it is attached to.
@@ -104,7 +138,7 @@ package final class MacViewer: NSObject, NSWindowDelegate {
     // MARK: The client
 
     /// The client, made once; nil where the viewer is not offered (ClientHostFacts.viewerOffered: Sill.app run
-    /// with `--synthetic`, whose status menu has no item for it either), so its saved Macs are never cleared.
+    /// with `--synthetic`, whose main window shows no pane of Macs), so its saved Macs are never cleared.
     private func makeClientIfNeeded() -> StreamClient? {
         if let client { return client }
         guard ClientHost.facts.viewerOffered else {
@@ -268,8 +302,17 @@ package final class MacViewer: NSObject, NSWindowDelegate {
         return window
     }
 
-    /// A window of the viewer is open, minimized or hidden with Sill included.
-    private var anyWindowOpen: Bool { connectWindowOpen || viewer?.isOpen == true }
+    /// A window of the viewer is open, minimized or hidden with Sill included; the main window counts,
+    /// since it lists the Macs in place of the connect window.
+    private var anyWindowOpen: Bool { connectWindowOpen || viewer?.isOpen == true || mainWindow?.isOpen() == true }
+
+    /// A window of Sill's that is not the viewer's opened (the main window): a regular app, in front only
+    /// when the person asked for it. SillMenuBar calls it; the activation policy stays MacViewer's alone,
+    /// so no two owners fight over it.
+    package func windowNeedsDock(activate: Bool) { becomeRegular(activate: activate) }
+
+    /// …and closed: the menu bar app again once no window of Sill's needs the Dock.
+    package func windowDoneWithDock() { becomeAccessoryIfDone() }
 
     /// The viewer's window forward: `show`, or in a test run `showQuietly` (`quiet`).
     private func open(_ v: ViewerWindowController) {
@@ -277,7 +320,7 @@ package final class MacViewer: NSObject, NSWindowDelegate {
     }
 
     /// A window of the viewer opens: Sill becomes a regular app (the spec's §4.5), and comes in front only when
-    /// `activate`, the person's own choice in the status menu; a session's change opens a window without it
+    /// `activate`, the person's own choice (Open Sill, Show); a session's change opens a window without it
     /// (the class's note). Only from a menu item's action, a window's delegate or the session's change: never
     /// from a modal loop's Task (AppDelegate's modal-loop rule; activation runs none). A test run (`quiet`)
     /// stays the accessory app it started as.
@@ -364,6 +407,23 @@ extension StreamClient {
     /// A dial, or a reconnect, runs with no session: the connect window offers Stop (`disconnect`, which ends
     /// both). Not published: the window is drawn again at each of their status lines.
     var dialUnderWay: Bool { !connected && (reconnect != nil || connection != nil || remoteDial != nil) }
+}
+
+/// The main window's right pane: the connect list in its pane style, following the Mac being viewed, with
+/// Show and Disconnect on its card.
+private struct MacPane: View {
+    let client: StreamClient
+    @ObservedObject var viewer: MacViewer
+
+    var body: some View {
+        ConnectView(client: client, ownName: { ClientHost.facts.serviceName() }, style: .pane, viewing: viewing,
+                    showViewer: { viewer.showViewer() }, disconnectViewer: { viewer.disconnect() })
+    }
+
+    private var viewing: String? {
+        if case .viewing(let name) = viewer.state { return name }
+        return nil
+    }
 }
 
 /// The windows MacViewer shows (the connect window and the viewer's): NSWindow itself, but that a test run can

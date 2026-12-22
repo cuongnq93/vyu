@@ -79,20 +79,37 @@ every slice's signature. On the Intel Mac, `Sill.app/Contents/MacOS/Sill
 --virtual-display-selftest` checks the virtual display (moving the pointer onto
 it for a moment) and `--encoder-selftest` the video encoder.
 
-Sill lives in the menu bar: no Dock icon, no window at launch. The menu shows
-whether it is visible on the network, each connected device with its frame
-rate, frame age, round trip and how it is connected ("Wired", "Wi-Fi" or
-"Direct"; from away, "through Tailscale" or "over the internet"), and what is
-streaming; it holds the
-virtual display, frame rate, quality and resolution controls, Direct Wireless
-Connection, Remote Access… and Pair iPhone or iPad… (see Pairing at home and
-Remote access below), Launch at Login, Permissions, Show Log… and Settings…
-(⌘,). Settings › Devices lists the paired devices, with Require pairing,
-Show the pairing window to screen sharing and Connect with a Password (the
-unattended and the one-time password: Connecting with a password, below).
+Sill opens its **main window** at launch, and keeps a menu bar item. The window
+has two panes. The **sidebar** is this Mac: its name, how devices reach it (the
+name Bonjour lists it under, and the Remote Access line while that is on) with
+a Copy button; the one-time password, large and monospaced with Copy and New
+while it is on, else the switch that turns it on and Set a Password…
+(Connecting with a password, below); then Devices — what is streaming, each
+connected device with its frame rate, frame age, round trip and how it is
+connected ("Wired", "Wi-Fi" or "Direct"; from away, "through Tailscale" or
+"over the internet"), each guest a one-time password let in with a Disconnect
+under the pointer — and Pair iPhone or iPad… (Pairing at home, below); and at
+the foot a green dot with what Sill is doing, or an orange one with the first
+thing that needs the user, which a click takes you to, beside a gear for
+Settings. The **right pane** connects to another Mac: an address box with a
+Connect button, then Recent (the Macs this one saved) and Discovered (the ones
+it finds) as a card each, with Show and Disconnect on the one being viewed
+(Sill.app as a client, below). Sill.app run with `--synthetic` offers no
+client, so that pane says so. While the window is open Sill is a regular app
+with a Dock icon; with it and the viewer closed, the menu bar app again.
+
+The status menu holds what needs the user (a permission to allow, a device that
+wants to pair, the macOS firewall, a port in use…), then Open Sill, Settings…
+(⌘,) and Quit Sill. Every control lives in Settings: Streaming (frame rate,
+quality, resolution, the away quality, Prioritize encoding speed, Send audio),
+Virtual Display, General (Launch at login, Direct wireless connection, Share
+clipboard with devices, Show Log…, Quit Sill), Permissions, Devices (the paired
+devices, Require pairing, Show the pairing window to screen sharing and Connect
+with a Password: the unattended and the one-time password with Copy and New —
+Connecting with a password, below) and Remote Access.
 Changes apply at once; a change to a streaming setting restarts the current
-stream for a moment. Opening Sill.app while it runs (Finder,
-Spotlight) shows Settings, which is also where Quit Sill is when the menu bar
+stream for a moment. Opening Sill.app while it runs (the Dock icon, Finder,
+Spotlight) shows the main window, which is also the way back when the menu bar
 has no room for the icon. Settings is as tall as its tab needs, up to its
 screen's height between the menu bar and the Dock less 24 pt; a taller tab
 scrolls, and a window Sill's own resizing leaves partly off the screen is
@@ -124,26 +141,9 @@ The log: `tail -F ~/Library/Logs/Sill/Sill.log` (`-F`, not `-f`: at 10 MB the
 file moves to Sill.1.log and a new one starts), or Show Log… in the menu.
 Settings: `defaults read me.saffer.sill.mac`.
 
-Updates: once a day (and when you click Check Now in Settings › General),
-Sill asks GitHub (api.github.com) whether a newer Sill has been released, and
-when one has, the menu offers "Sill 0.6 Is Available…" and Settings › General
-says so; either opens the release's page on GitHub, where you download it.
-Sill never downloads or installs anything by itself, and a failed check is one
-line in the log and in Settings, never an alert. The request carries the Mac's
-IP address (like any visit to a website), Sill's version in its User-Agent
-("Sill/0.5.1"), a fixed `Accept-Language: en` (URLSession would otherwise send
-the Mac's languages) and, after a first answer, GitHub's own ETag back
-(If-None-Match); nothing else about the Mac or you: no identifier, no cookie,
-nothing about your devices. "Check for updates automatically" turns the daily
-check off (what an earlier check found stays in the menu); the check reads only
-the latest published release of Saffsanity/sill (`UpdatePolicy.feed`),
-whichever repository a build came from; should GitHub answer 404 there (no
-release, as before v0.3.0), it logs "Update check failed: GitHub has no
-release of Sill (HTTP 404)." once a day. It keeps `updateLastCheck`,
-`updateETag`, `updateLatestTag` and `updateLatestURL` in `me.saffer.sill.mac`;
-to make the next launch check again after 30 s: `for k in updateLastCheck
-updateETag updateLatestTag updateLatestURL; do defaults delete
-me.saffer.sill.mac $k; done` (`defaults delete` takes one key at a time).
+Updates: Sill checks for none. It asks no server whether a newer Sill exists,
+offers nothing in its menu or in Settings, and downloads and installs nothing
+by itself.
 
 ### The command-line host
 
@@ -505,8 +505,7 @@ me.saffer.sill.mac <key>` (`bitrate`, `maxFPS`, `captureScale`, `awayBitrate`,
 
 Send Audio is a beta (2026-10-20; docs/audio-plan.md's header says what ends
 it), on by default in Sill.app since 2026-10-27 (`HostConfig.app`; the CLI's
-`--audio` opts in): Sill.app's status menu ("Send Audio (Beta)") and
-Settings › Streaming ("Send audio (beta)"), the CLI's `--audio`, whose line
+`--audio` opts in): Sill.app's Settings › Streaming ("Send audio (beta)"), the CLI's `--audio`, whose line
 says "(beta)", or a device's Settings panel, whose Send Audio switch has a
 "Beta" tag: a device's change applies to every connected device and Sill.app
 saves it, as Quality's (Noah, 2026-10-27; the log says "Settings from
@@ -1325,7 +1324,7 @@ mock Mac locked, switched, or just unlocked.
 
 ## Direct Wireless Connection
 
-Direct Wireless Connection (Settings › General, and the status menu) lets an
+Direct Wireless Connection (Settings › General) lets an
 iPhone or iPad connect when it is near the Mac but shares no Wi-Fi network with
 it, the way AirDrop does: Sill then also advertises over, and accepts
 connections from, peer-to-peer Wi-Fi (AWDL). It is off by default, also after
@@ -1498,15 +1497,16 @@ come later.
   a password you use nowhere else: whoever sits between a device and a Mac at
   its first pairing to an address can try guesses offline.
 - **The one-time password:** off until you turn on Allow a one-time password.
-  It is eight characters with no 0, 1, I, L or O, shown in Settings and in the
-  status menu (One-Time Password, Copy One-Time Password, New One-Time
-  Password), and kept in memory alone: it changes when a guest uses it, after
+  It is eight characters with no 0, 1, I, L or O, shown in Settings › Devices
+  and in the main window's sidebar, each with Copy and New, and kept in memory
+  alone: it changes when a guest uses it, after
   five wrong tries, when Sill opens, with New, and when the switch comes on
   again. A device types it with or without its dash and in either case.
 - **A guest** gets one session and nothing more. Neither end saves it: the Mac
   forgets it 60 seconds after its last session ends (a session again within
-  them keeps it), and so does the device. The status menu lists each guest
-  ("‹name› · connected ‹n› min") with Disconnect ‹name›, which ends its
+  them keeps it), and so does the device. The main window's Devices group lists
+  each guest ("Guest · connected ‹n› min", or on its own connection's row) with
+  Disconnect, which ends its
   sessions at once with "‹Mac› ended your guest session." and no reconnect.
   A guest's kind 18 has no addresses and says Remote Access is off, so it
   learns no way in from afar, and the Mac refuses its Settings changes
@@ -1523,8 +1523,8 @@ come later.
   password's fifth wrong one in a row pauses password pairing for 1 minute,
   then 5, 15 and 60 minutes at each next pause; meanwhile every try, the right
   one too, gets "Too many wrong passwords. Try again in ‹duration›.", and the
-  status menu shows Password Pairing Paused, dimmed ("on This Network" or "for
-  Remote Access" when only one door is paused). A right password ends the
+  status menu and the main window's foot show Password Pairing Paused ("on This
+  Network" or "for Remote Access" when only one door is paused). A right password ends the
   streak, and 24 hours with no wrong one bring the pauses back to the first.
   The one-time password's fifth wrong one draws a new one instead ("Wrong
   one-time password. ‹Mac› shows a new one now."). All of it is in memory.
@@ -1681,16 +1681,17 @@ Mac's row has Forget in its menu (touch and hold).
 ## Sill.app as a client
 
 Sill.app also views and controls another Mac running Sill (Sill.app 0.4.0 or later, or `SillHost`), one at a
-time (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md). Nothing of it runs until the status
-menu's Connect to Another Mac… opens the connect window: no browsing, no socket, no CPU.
+time (docs/superpowers/specs/2026-11-04-mac-viewer-in-sill-app-design.md). Nothing of it runs until the main
+window first draws its Macs group: no browsing, no socket, no CPU before that.
 
-- **Connect.** The connect window (Connect to a Mac; layout C of
-  docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §6, the system's own
-  controls) is one list in two groups: My Macs (the saved ones, each with an icon for its kind of Mac, its
+- **Connect.** The main window's right pane (the rows of layout C of
+  docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md §6, as cards) is two tabs:
+  Recent (the Macs this one saved, each with an icon for its kind of Mac, its
   route and when it last connected; Away from home for a Remote row; dimmed, "Not on this network", when no
-  row lists it) and On This Network (the Macs not paired, Not Paired with a lock, an Update Sill row, and an
-  open door's, "Open to any device"). This Mac's own row is never listed. Select a row: a saved Mac's
-  Connect, a double-click or Return connects. A Mac not paired opens under its row instead, with two tabs:
+  row lists it) and Discovered (the Macs not paired, Not Paired with a lock, an Update Sill card, and an
+  open door's, "Open to any device"). This Mac's own row is never listed. A click on a card is its primary
+  action: a saved or open Mac connects; its ⋯ menu holds Connect and Forget. A Mac not paired opens a sheet
+  instead, with two tabs:
   Password (the unattended or the one-time password, one field for either: Connecting with a password,
   above) and Code on ‹Mac›, where Ask ‹Mac› for a Code asks it to show its 12-digit code (selecting a row,
   or moving through the list with the arrow keys, never does). For a Sill that takes no password, Code on
@@ -1700,7 +1701,9 @@ menu's Connect to Another Mac… opens the connect window: no browsing, no socke
   sent (Connect on a row over the cable) takes the code in a sheet. A guest's session says "Guest
   session" under the viewer's title, and its Mac is never saved. The toolbar's + is Add a Mac: an address
   and a password or a code, or a `sill://pair…` link pasted into the address. Right-click a saved Mac to
-  Forget it. While a dial or the automatic reconnect runs with no session, Stop ends it.
+  Forget it. While a dial or the automatic reconnect runs with no session, Stop ends it, under the pane. The
+  address box over the cards opens Add a Mac with what was typed in it. The same Macs are a list in a window
+  of its own in a test run (`-SillConnect`, which shows no window on this Mac's screen).
 - **The viewer window** shows the picture, letterboxed; it can be resized and go full screen (the toolbar
   hides with the menu bar). Its toolbar: Windows (thumbnails, the Desktop first; right-click a window for
   Close, Minimize, Full Screen), Apps (search, open an app or show the next window of an open one), Desktop,
@@ -1734,9 +1737,10 @@ menu's Connect to Another Mac… opens the connect window: no browsing, no socke
   clipboard then as already there and sends nothing, as the host does: neither what was there when the viewer
   opened nor what was copied while macOS asked goes.
 - **Sound** comes when the other Mac's Send Audio is on; Mute silences it on this Mac alone.
-- **Disconnect** (the status menu's, the Viewer menu's, the toolbar's, closing the window, Quit) closes the
-  viewer; a session that ends by itself brings the connect window back with the reason. Sill is a regular app
-  (Dock icon, ⌘Tab) while one of these windows is open, and a menu bar app again once both are closed.
+- **Disconnect** (the main window's, the Viewer menu's, the toolbar's, closing the window, Quit) closes the
+  viewer; a session that ends by itself brings the main window back with the reason in its Macs group. Sill is
+  a regular app (Dock icon, ⌘Tab) while the main window or the viewer is open, and a menu bar app again once
+  they are closed.
 
 Its settings are in Sill's domain, `me.saffer.sill.mac`: `Sill.savedMacs`, `Sill.shareClipboard`,
 `Sill.captureSystemShortcuts`, `Sill.viewerFullWindow`, `Sill.soundMuted`, `Sill.clipboardHandled`. Its device key is in the keychain
@@ -1792,11 +1796,11 @@ both Macs, at home and through Tailscale:
 1. Pairing: a "Not paired" row, the code sheet and its status line, Add a Mac… with an address and a code and
    with a pasted link, Forget. Quit with the code sheet open (⌘Q, the status menu's Quit, Settings' Quit Sill):
    Sill quits; log out with it open.
-2. The connect window: its size, the rows' words, this Mac's own row hidden, Stop during a dial and during a
-   reconnect. An Update Sill row ends the session: streaming from the other Mac, quit its Sill and open one too
-   old for this one (Sill for Mac 0.3.1 or earlier); the viewer closes, and the connect window shows the reason
+2. The main window's right pane: its size, the cards' words, this Mac's own card hidden, Stop during a dial
+   and during a reconnect. An Update Sill card ends the session: streaming from the other Mac, quit its Sill and open one too
+   old for this one (Sill for Mac 0.3.1 or earlier); the viewer closes, and the main window shows the reason
    ("‹Mac› runs an older Sill. Update Sill on the Mac to connect.").
-3. The viewer: the title follows what streams; "Viewing ‹Mac›" in the status menu has the Mac's own name, also
+3. The viewer: the title follows what streams; "Viewing ‹Mac›" on its card in the main window has the Mac's own name, also
    over a plain door; resize, full screen (the toolbar hides and comes back at the top edge), minimize, ⌘H;
    another display, Low Power Mode on a laptop (the stream's rate follows).
 4. The toolbar: Windows (thumbnails, a click streams, right-click Close, Minimize, Full Screen on a real
@@ -1907,7 +1911,7 @@ tests of Direct Wireless Connection and remote access.
 the session's path, the settings ledger, the wire format, pairing, who may use
 which door, how frames go into the video encoder and when a stream gets a new
 encoder session, the device floor, how a session ends, how the device reads the
-Mac's messages, the update check, the disk image's window, where everything goes
+Mac's messages, the disk image's window, where everything goes
 on a phone held upright, who moves the Mac's pointer, the Mac's menus on both
 ends, which three-finger strokes are gestures and what the Mac does with one,
 which modifiers a device's keys leave set on the Mac, what an input method or
@@ -2091,13 +2095,21 @@ settings in the defaults domain `SillMenuBar` (delete it after), and takes:
   Test Pattern Mode" line.
 - `-SillLogFile <path>`, `-SillSetAfter '<s> key=value[,key=value][; <s> …]'`
   and `-SillQuitAfter <s>`.
-- `-SillRenderPreviews <dir>`: the Settings panes, the menu's cards, the
+- `-SillRenderPreviews <dir>`: the Settings panes, the main window in each of
+  the host's states (`main-<state>-<light|dark>.png`), the connect list, the
   glyphs and `menu.txt`, with no permission needed. Render them from
   `.build/Sill.app/Contents/MacOS/Sill` to see what Sill.app looks like: only
   the bundle's copy records the real SDK, and the bare binary draws the pre-26
   look.
 - A setting as a launch argument, such as `-maxFPS 60`, for one run. Sill.app
   takes these too.
+- `-SillMainWindowAfter '<s>[; <s> …]'` opens the main window s seconds after
+  launch, as the status menu's Open Sill does, and 0.6 s later prints what it
+  lists: the header, what needs the user, each device and guest row, and
+  whether the Macs group shows. `-SillMainWindowShot <dir>` writes each step's
+  window (title bar, toolbar, both groups) to `<dir>/main-<s>s.png`. The window
+  is drawn on this Mac's screen, so a test that wants none should pass neither.
+  Sill.app opens the main window at launch; the bare binary never does.
 - The Settings window on a short screen (issue #59):
   `-SillSettingsAfter '<s> <tab>[; <s> <tab> …]'` opens Settings on that tab
   (its name or the start of one: `remote`, `general`, `virtual`) s seconds
@@ -2122,7 +2134,7 @@ settings in the defaults domain `SillMenuBar` (delete it after), and takes:
   ```
 
 Sill.app itself ignores every `-Sill…After` argument, `-SillTestScreenHeight`,
-`-SillSettingsShot` and `-requirePairing`, with one line each. Sill.app here is
+`-SillSettingsShot`, `-SillMainWindowShot` and `-requirePairing`, with one line each. Sill.app here is
 its code wherever it runs from, known by what it is, not by its folder's name
 (`AppIdentity`, `Tests/checks/test-host`): signed as `me.saffer.sill.mac` or
 with any certificate (or a signature it can't read), a bundle whose identifier
@@ -2584,10 +2596,8 @@ Distribution: a release is a commit tagged `v` + the version both apps carry,
 set together since 0.5.1 (Packaging/Info.plist's CFBundleShortVersionString
 and the iOS project's MARKETING_VERSION in both configurations; `v0.5.1` for
 0.5.1: bump both, commit, `git tag v0.5.1`, `git push origin v0.5.1`), and its
-GitHub release in Saffsanity/sill is published (not a draft, not a prerelease)
-with the notarized disk image and zip attached; every Sill.app's update check
-reads that repository's releases alone and compares the tag with the version
-it runs.
+GitHub release is published (not a draft, not a prerelease) with the notarized
+disk image and zip attached.
 `Scripts/release.sh` makes the downloads. It runs `make-app.sh --release`
 (which refuses a HEAD without that tag, and any signature but Developer ID),
 zips the app, sends it to Apple's notary service and waits, staples the
@@ -2702,8 +2712,7 @@ public beta group only while `SILL_NIGHTLY_PUBLIC_BETA` is `true`.
 merged since the last release tag. A nightly says the version main says, the
 version of main's next release (0.6.1 since App Review approved 0.6.0; 0.6.0
 from 2026-10-31 until then, 0.5.5 the pre-release number before), with the commit
-count as its build, as in "Sill nightly 0.6.1 (1280)"; the update check never offers a nightly, and offers
-one nothing until a release newer than its version exists. A nightly reads the
+count as its build, as in "Sill nightly 0.6.1 (1280)". A nightly reads the
 release's data-protection keychain items, so a device paired with one stays
 paired with the other. `swift Scripts/asc.swift groups --key-file … --key-id …
 --issuer …` lists the app's TestFlight groups (reads only).
@@ -2739,8 +2748,7 @@ paired with the other. `swift Scripts/asc.swift groups --key-file … --key-id �
   disk image, and the tool that lays out its window), `release-ios.sh` (the
   iOS app's build for App Store Connect and TestFlight), `sillclient.py` (a
   wire-format test client), `sillrelay.py` (a relay that slows or cuts the
-  link, for tests), `sillfeed.py` (a stand-in for GitHub's releases feed,
-  for the update check's tests), `pacing/` (the pacing harness, above),
+  link, for tests), `pacing/` (the pacing harness, above),
   `audio/` and `audiocheck.swift` (the sound harness and its device, above),
   `menufixture.swift` and `menu-check/` (the menus' test app, and the menu
   reader's checks and a window's Close against it), and `restore-probe/` (a window Sill sized goes

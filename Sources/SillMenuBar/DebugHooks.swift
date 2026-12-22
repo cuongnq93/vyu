@@ -18,7 +18,7 @@ import StreamProtocol
 ///                                              prioritizeSpeed, virtualDisplay, directWireless,
 ///                                              sendAudio, remoteAccess, remotePort, internetAccess,
 ///                                              shareClipboard, remoteAddressName=host[:port],
-///                                              updateCheck, showPairingWindowToScreenSharing=0|1,
+///                                              showPairingWindowToScreenSharing=0|1,
 ///                                              oneTimePassword=0|1,
 ///                                              requirePairing=0|1). Saved like any change
 ///                                              (requirePairing in the identity store: memory, or
@@ -47,21 +47,9 @@ import StreamProtocol
 ///                                              menu does when it opens, its answer shown by the
 ///                                              next print
 ///     -SillQuitAfter <s>                       Quit (NSApp.terminate) s seconds after launch
-///     -SillUpdateFeed <url>                    the update check asks this feed instead of GitHub:
-///                                              a feed on this Mac only (http or https to
-///                                              127.0.0.1, ::1 or localhost; anything else is
-///                                              ignored with one line). With it any http or https
-///                                              release page counts, and test pattern mode checks
-///     -SillUpdateNow 1                         one check right after the host starts, as Check Now
-///     -SillUpdateVersion <v>                   the version the check compares (the bare binary has
-///                                              none, so it never checks without this)
-///     -SillUpdateInterval <s>                  the check's 24 hours become s seconds (the hour's
-///                                              retry s/24, at least 1 s; the launch delay at most
-///                                              s; no jitter)
 ///     -SillPrintMenuAfter <s>                  print the status menu as it would open (as menu.txt
 ///                                              draws it, "menu: " before each line) and Settings ›
-///                                              General's update and firewall lines, s seconds after
-///                                              launch
+///                                              General's firewall line, s seconds after launch
 ///     -SillSettingsAfter '<s> <tab>[; <s> <tab> …]'
 ///                                              open Settings on that tab s seconds after launch,
 ///                                              as the menu does, and 0.6 s later print the window's
@@ -74,16 +62,22 @@ import StreamProtocol
 ///                                              -SillTestScreenHeight (0: the screen's own) and
 ///                                              posts the screens' change, as the Dock or a
 ///                                              display would
+///     -SillMainWindowAfter '<s>[; <s> …]'      open the main window (the status menu's Open Sill) s
+///                                              seconds after launch and print what it lists: the
+///                                              header, what needs the user, each device and guest
+///                                              row, and whether the Macs group shows
+///     -SillMainWindowShot <dir>                each -SillMainWindowAfter step also writes the window
+///                                              (title bar, toolbar, both groups) to
+///                                              <dir>/main-<s>s.png
 ///     -SillTestScreenHeight <points>           the Settings window fits the top <points> of its
 ///                                              screen's visible frame, as if the screen were that
 ///                                              short with the Dock at its bottom
 ///     -SillSettingsShot <dir>                  each -SillSettingsAfter step also writes the window
 ///                                              (title bar, toolbar, pane) to <dir>/settings-<s>s-<tab>.png
 ///     -SillRenderPreviews <dir>                write the Settings panes (the Devices and Remote
-///                                              Access panes in each of their states, General's
-///                                              update section in each of its, General with the
-///                                              macOS firewall's line and that line alone in each
-///                                              of its verdicts), the pairing
+///                                              Access panes in each of their states, General with
+///                                              the macOS firewall's line and that line alone in
+///                                              each of its verdicts), the pairing
 ///                                              window's states and the cable notice,
 ///                                              status cards, glyphs and menu.txt to <dir>, then
 ///                                              exit (no Screen Recording needed: views render
@@ -96,10 +90,8 @@ import StreamProtocol
 /// user can start Sill.app, or a copy of it, with arguments, which then runs with Sill's Screen
 /// Recording and Accessibility grants. `-SillTestScreenHeight` and
 /// `-SillSettingsShot` go with `-SillSettingsAfter` and are ignored the same way: Sill.app has no
-/// use for them. `--synthetic`, `-SillLogFile`,
-/// `-SillRenderPreviews` and the update check's `-SillUpdateFeed`, `-SillUpdateNow`,
-/// `-SillUpdateVersion` and `-SillUpdateInterval` stay: they bear on no door and no pairing (a feed
-/// on this Mac only).
+/// use for them. `--synthetic`, `-SillLogFile` and `-SillRenderPreviews` stay: they bear on no door
+/// and no pairing.
 ///
 /// The bare binary (and any --synthetic run) never touches the login keychain: its identity lives
 /// in SILL_TEST_REMOTE_DIR or in memory (AppModel.makeRemoteAccess).
@@ -120,9 +112,10 @@ enum DebugHooks {
 
     /// The timed hooks, which Sill.app itself ignores.
     static let timedHooks = ["SillSetAfter", "SillPairAfter", "SillCancelPairingAfter", "SillUnpairAfter",
-                             "SillCableNoticeAfter", "SillPasswordAfter", "SillMenuAfter", "SillPrintMenuAfter", "SillSettingsAfter", "SillQuitAfter"]
-    /// The Settings window's test arguments (issue #59), which Sill.app itself ignores too.
-    static let windowHooks = ["SillTestScreenHeight", "SillSettingsShot"]
+                             "SillCableNoticeAfter", "SillPasswordAfter", "SillMenuAfter", "SillPrintMenuAfter",
+                             "SillSettingsAfter", "SillMainWindowAfter", "SillQuitAfter"]
+    /// The Settings and main windows' test arguments (issue #59), which Sill.app itself ignores too.
+    static let windowHooks = ["SillTestScreenHeight", "SillSettingsShot", "SillMainWindowShot"]
 
     /// TEST ONLY (-SillTestScreenHeight <points>, and -SillSettingsAfter's height=): the Settings
     /// window fits the top <points> of its screen's visible frame (SettingsWindowFit.visible). Nil in
@@ -132,34 +125,6 @@ enum DebugHooks {
         let h = UserDefaults.standard.double(forKey: "SillTestScreenHeight")
         return h > 0 ? CGFloat(h) : nil
     }()
-
-    /// The update check's configuration: GitHub and the plan's schedule, with the running version
-    /// from the bundle, unless the test arguments above say otherwise. Read once, when the model is
-    /// made; nothing here makes a request.
-    static func updateConfiguration(testPattern: Bool) -> UpdateChecker.Configuration {
-        let defaults = UserDefaults.standard
-        var c = UpdateChecker.Configuration()
-        c.testPattern = testPattern
-        c.running = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        if let v = defaults.string(forKey: "SillUpdateVersion"), !v.isEmpty { c.running = v }
-        if let raw = defaults.string(forKey: "SillUpdateFeed"), !raw.isEmpty {
-            if let url = URL(string: raw), UpdatePolicy.isLocalFeed(url) {
-                c.feed = url
-                c.testFeed = true
-            } else {
-                print("SillUpdateFeed ignored: only a feed on this Mac (127.0.0.1, ::1 or localhost) is allowed.")
-            }
-        }
-        c.checkAtStart = defaults.bool(forKey: "SillUpdateNow")
-        let interval = defaults.double(forKey: "SillUpdateInterval")
-        if interval > 0 {
-            c.period = interval
-            c.retry = max(1, interval / 24)
-            c.launchDelay = min(UpdatePolicy.launchDelay, interval)
-            c.jitter = 0
-        }
-        return c
-    }
 
     /// The timed hooks, counted from now (launch). In Sill.app, one line for each that was given.
     static func schedule(model: AppModel) {
@@ -182,17 +147,15 @@ enum DebugHooks {
                     var config = model.settings.config
                     var addressName: String?
                     var requirePairing: Bool?
-                    var updateCheck: Bool?
                     var pairingSharing: Bool?
                     var oneTime: Bool?
                     for change in changes {
-                        apply(change, to: &config, addressName: &addressName, requirePairing: &requirePairing, updateCheck: &updateCheck,
+                        apply(change, to: &config, addressName: &addressName, requirePairing: &requirePairing,
                               pairingSharing: &pairingSharing, oneTime: &oneTime)
                     }
                     print("SillSetAfter \(parts[0]) s: \(changes.joined(separator: ", "))")
                     model.settings.config = config    // one assignment: several keys, one apply
                     if let addressName { model.settings.remoteAddressName = addressName }
-                    if let updateCheck { model.settings.updateCheck = updateCheck }
                     if let pairingSharing { model.settings.showPairingWindowToScreenSharing = pairingSharing }
                     if let oneTime { model.settings.oneTimePassword = oneTime }
                     // Through the identity store first, as the Devices pane's switch goes.
@@ -257,7 +220,7 @@ enum DebugHooks {
             after(delay) {
                 model.permissions.refresh()
                 model.coordinator?.checkFirewall()   // as the menu does when it opens; the answer shows at the next
-                for line in MenuBuilder.dump(MenuBuilder.entries(for: model), card: model.presentation).split(separator: "\n") {
+                for line in MenuBuilder.dump(MenuBuilder.entries(for: model)).split(separator: "\n") {
                     print("SillMenuAfter \(delay) s: \(line)")
                 }
             }
@@ -269,9 +232,8 @@ enum DebugHooks {
                 model.loginItem.refresh()
                 model.coordinator?.checkFirewall()   // as the menu does when it opens
                 print("SillPrintMenuAfter \(printAfter) s:")
-                let text = MenuBuilder.dump(MenuBuilder.entries(for: model), card: model.presentation)
+                let text = MenuBuilder.dump(MenuBuilder.entries(for: model))
                 for line in text.split(separator: "\n", omittingEmptySubsequences: false) where !line.isEmpty { print("menu: \(line)") }
-                print("Settings › General's update line: \(model.updates.pane.line)")
                 // The macOS firewall's line as the pane shows it (FirewallRule), with its command.
                 let firewall = model.coordinator?.status.snapshot.firewall
                 if let firewall, let line = FirewallRule.Copy.paneLine(firewall) {
@@ -315,6 +277,27 @@ enum DebugHooks {
                     print("SillSettingsAfter \(label) s: the test screen height is \(h > 0 ? "\(Int(h)) pt" : "the screen's own") now; posting the screens' change")
                     NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
                     report("height\(Int(h))")
+                }
+            }
+        }
+        // The main window (the status menu's Open Sill), and what it lists. It is drawn on this Mac's
+        // screen, so a test that wants none should not pass this.
+        let mainShots = defaults.string(forKey: "SillMainWindowShot").flatMap { $0.isEmpty ? nil : $0 }
+            .map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
+        if let mainShots { try? FileManager.default.createDirectory(at: mainShots, withIntermediateDirectories: true) }
+        for delay in times(defaults.string(forKey: "SillMainWindowAfter")) {
+            after(delay) {
+                model.showMainWindow?(true)
+                // Once the layout pass has sized the window and its list has made its rows.
+                after(0.6) {
+                    let controller = model.mainWindowForTests?()
+                    for line in (controller?.report() ?? "no main window").split(separator: "\n") {
+                        print("SillMainWindowAfter \(delay) s: \(line)")
+                    }
+                    if let mainShots, let controller {
+                        let url = mainShots.appendingPathComponent("main-\(delay)s.png")
+                        print("SillMainWindowAfter \(delay) s: \(controller.writeShot(to: url) ? "wrote" : "couldn’t write") \(url.path)")
+                    }
                 }
             }
         }
@@ -381,7 +364,7 @@ enum DebugHooks {
     }
 
     private static func apply(_ change: String, to config: inout HostConfig, addressName: inout String?, requirePairing: inout Bool?,
-                              updateCheck: inout Bool?, pairingSharing: inout Bool?, oneTime: inout Bool?) {
+                              pairingSharing: inout Bool?, oneTime: inout Bool?) {
         let kv = change.split(separator: "=", maxSplits: 1).map(String.init)
         guard kv.count == 2 else { print("SillSetAfter: can’t read “\(change)”"); return }
         let (key, value) = (kv[0], kv[1])
@@ -402,7 +385,6 @@ enum DebugHooks {
         case "shareClipboard": config.shareClipboard = flag
         case "remoteAddressName": addressName = value
         case "requirePairing": requirePairing = flag
-        case "updateCheck": updateCheck = flag
         case "showPairingWindowToScreenSharing": pairingSharing = flag
         case "oneTimePassword": oneTime = flag
         default: print("SillSetAfter: no setting called \(key)")
@@ -420,12 +402,9 @@ enum DebugHooks {
 
         // The Devices and Remote Access panes are drawn in each of their states below instead of
         // live (the model has no host here, so they would only ever show "off" and nothing paired).
-        // General's update section is fixed at "Not checked yet.", whatever an earlier run stored;
-        // its states are drawn alone below.
-        let neverChecked = updatePaneSamples()[0].pane
         for tab in SettingsTab.allCases where tab != .remoteAccess && tab != .devices {
             for (name, appearance) in appearances {
-                render(SettingsPane(tab: tab, model: model, previewUpdates: neverChecked, previewClipboardAccess: .allowed)
+                render(SettingsPane(tab: tab, model: model, previewClipboardAccess: .allowed)
                         .background(Color(nsColor: .windowBackgroundColor)),
                        appearance: appearance, to: out.appendingPathComponent("pane-\(tab.rawValue)-\(name).png"))
             }
@@ -445,7 +424,7 @@ enum DebugHooks {
         // General while the macOS firewall blocks Sill's executable (the report's Mac), and the line alone
         // in each verdict that shows one (FirewallRule).
         for (name, appearance) in appearances {
-            render(SettingsPane(tab: .general, model: model, previewUpdates: neverChecked, previewClipboardAccess: .allowed,
+            render(SettingsPane(tab: .general, model: model, previewClipboardAccess: .allowed,
                                 previewFirewall: firewallSamples[0].verdict)
                     .background(Color(nsColor: .windowBackgroundColor)),
                    appearance: appearance, to: out.appendingPathComponent("pane-general-firewall-\(name).png"))
@@ -472,15 +451,6 @@ enum DebugHooks {
                 .background(Color(nsColor: .windowBackgroundColor))
             for (name, appearance) in appearances {
                 render(section, appearance: appearance, to: out.appendingPathComponent("pane-clipboard-\(sampleName)-\(name).png"))
-            }
-        }
-        for sample in updatePaneSamples() {
-            let section = Form { UpdatesSection(pane: sample.pane, automatic: .constant(sample.automatic)) }
-                .formStyle(.grouped)
-                .frame(width: 520)
-                .background(Color(nsColor: .windowBackgroundColor))
-            for (name, appearance) in appearances {
-                render(section, appearance: appearance, to: out.appendingPathComponent("pane-updates-\(sample.name)-\(name).png"))
             }
         }
         for sample in remotePaneSamples() {
@@ -521,39 +491,41 @@ enum DebugHooks {
             render(notice, appearance: appearance, to: out.appendingPathComponent("pairing-cablenotice-\(name).png"))
         }
 
+        // The main window (MainWindowView) in every state the status card used to be drawn in, and the
+        // compact status menu for each. The Macs group is MacViewer's live list, which no preview has:
+        // `macs` stands in for it with the connect window's own list of made-up rows, so the window is
+        // drawn whole, and `main-nomacs-…` is the window without the group (Sill.app run with
+        // --synthetic, where the viewer is not offered).
+        let window = NSSize(width: 1_000, height: 660)
         var menuText = ""
-        let login = LoginState(available: true, on: false, needsApproval: false, error: nil)
-        for sample in samples() {
+        for sample in samples() + linkSamples() {
             let p = StatusText.present(snapshot: sample.snapshot, permissions: sample.permissions,
                                        startupError: sample.startupError, hasCoordinator: true, now: previewNow)
             for (name, appearance) in appearances {
-                render(StatusCard(presentation: p).padding(.vertical, 4).background(Color(nsColor: .windowBackgroundColor)),
-                       appearance: appearance, to: out.appendingPathComponent("card-\(sample.name)-\(name).png"))
+                renderInWindow(mainWindow(p, snapshot: sample.snapshot).frame(width: window.width, height: window.height),
+                               size: window, appearance: appearance,
+                               to: out.appendingPathComponent("main-\(sample.name)-\(name).png"))
             }
-            var config = model.settings.config
-            config.virtualDisplay = sample.snapshot.virtualDisplayOn     // the checkmarks match the sample
-            config.sendAudio = sample.snapshot.audio != nil
-            let entries = MenuBuilder.entries(presentation: p, config: config, login: login, permissions: sample.permissions,
-                                              password: sample.snapshot.remote?.password ?? PasswordStatus(), now: previewNow)
             menuText += "=== \(sample.name) (glyph: \(p.glyph), tooltip: \(p.tooltip))\n"
-            menuText += MenuBuilder.dump(entries, card: p) + "\n"
+            menuText += MenuBuilder.dump(MenuBuilder.entries(presentation: p)) + "\n"
         }
-        // A device's link that does not keep up (docs/remote-bundle-plan.md §6.6): cards only.
-        for sample in linkSamples() {
-            let p = StatusText.present(snapshot: sample.snapshot, permissions: sample.permissions,
-                                       startupError: sample.startupError, hasCoordinator: true)
+        // The window's own cases: a Mac being viewed, the Discovered tab, an address typed, no Mac
+        // listed yet, and a run with no pane at all (Sill.app with --synthetic).
+        let viewed = samples().first { $0.name == "streaming" }?.snapshot ?? HostStatusSnapshot()
+        let shown = StatusText.present(snapshot: viewed, permissions: PermissionState(screenRecording: true, accessibility: true),
+                                       startupError: nil, hasCoordinator: true, now: previewNow)
+        let paneCases: [(String, MainWindowView)] = [
+            ("viewing", mainWindow(shown, snapshot: viewed, viewing: "MacBook Pro")),
+            ("discovered", mainWindow(shown, snapshot: viewed, pane: connectPane(tab: .discovered))),
+            ("typed", mainWindow(shown, snapshot: viewed, pane: connectPane(address: "mac-mini.tail1234.ts.net"))),
+            ("nomac", mainWindow(shown, snapshot: viewed, pane: connectPane(empty: true))),
+            ("nomacs", mainWindow(shown, snapshot: viewed, macs: false)),
+        ]
+        for (caseName, view) in paneCases {
             for (name, appearance) in appearances {
-                render(StatusCard(presentation: p).padding(.vertical, 4).background(Color(nsColor: .windowBackgroundColor)),
-                       appearance: appearance, to: out.appendingPathComponent("card-\(sample.name)-\(name).png"))
+                renderInWindow(view.frame(width: window.width, height: window.height), size: window, appearance: appearance,
+                               to: out.appendingPathComponent("main-\(caseName)-\(name).png"))
             }
-        }
-        // A newer release found (0.4 against 0.3): the idle menu with its item; the glyph stays.
-        if let idle = samples().first(where: { $0.name == "idle" }) {
-            let p = StatusText.present(snapshot: idle.snapshot, permissions: idle.permissions, startupError: nil, hasCoordinator: true)
-            let entries = MenuBuilder.entries(presentation: p, config: model.settings.config, login: login, permissions: idle.permissions,
-                                              update: (offer: previewOffer, running: SillVersion("0.3.0")!))
-            menuText += "=== update-available (glyph: \(p.glyph), tooltip: \(p.tooltip))\n"
-            menuText += MenuBuilder.dump(entries, card: p) + "\n"
         }
         // The connect window in layout C (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md
         // §6.2): the same ConnectRows rule the check runs, drawn in each state without a client.
@@ -567,6 +539,55 @@ enum DebugHooks {
         renderGlyphSheet(to: out.appendingPathComponent("glyphs.png"))
         print("Previews written to \(out.path)")
         exit(0)
+    }
+
+    /// One main-window preview: the host's presentation, its password access and its guests through the
+    /// window's own rules, with a made-up list of Macs standing in for MacViewer's live pane (`macs`:
+    /// false draws the window without one, as Sill.app run with --synthetic has none).
+    private static func mainWindow(_ p: StatusPresentation, snapshot: HostStatusSnapshot, viewing: String? = nil,
+                                   macs: Bool = true, pane: ConnectPaneView? = nil) -> MainWindowView {
+        let password = snapshot.remote?.password ?? PasswordStatus()
+        return MainWindowView(presentation: p,
+                              thisMac: MainWindowContent.thisMac(name: "Noah’s MacBook Pro", advertisedName: p.advertisedName,
+                                                                 remoteAccess: p.remoteAccessNote, synthetic: snapshot.synthetic),
+                              devices: MainWindowGroup.of(p, guests: password.guests, now: previewNow),
+                              password: password,
+                              macs: macs ? AnyView(pane ?? connectPane(viewing: viewing)) : nil)
+    }
+
+    /// The main window's right pane with made-up Macs (ConnectRows' own rule), in each of its states.
+    private static func connectPane(viewing: String? = nil, tab: ConnectPaneView.Tab = .recent,
+                                    empty: Bool = false, address: String = "",
+                                    edit: (inout ConnectListModel) -> Void = { _ in }) -> ConnectPaneView {
+        let rows = connectRows()
+        var model = ConnectListModel(mine: empty ? [] : rows.mine, network: empty ? [] : rows.network,
+                                     status: viewing == nil ? "Not connected" : "Viewing \(viewing!)")
+        edit(&model)
+        return ConnectPaneView(model: model, actions: ConnectListView.Actions(), viewing: viewing, tab: tab,
+                               address: address)
+    }
+
+    /// The Macs the main window's pane and the connect window's list are drawn with: saved Macs and
+    /// rows made up, through ConnectRows' own rule.
+    static func connectRows() -> (mine: [ConnectRows.Row], network: [ConnectRows.Row]) {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let saved = [
+            ConnectRows.Saved(macID: "M1", name: "Mac mini (Office)", form: "mini", lastConnected: now.addingTimeInterval(-7200)),
+            ConnectRows.Saved(macID: "M2", name: "MacBook Pro", form: "laptop", lastConnected: nil),
+            ConnectRows.Saved(macID: "M3", name: "iMac (Home)", form: "imac", lastConnected: nil),
+        ]
+        func found(_ id: String, _ name: String, remote: Bool = false, macID: String? = nil, word: ConnectRows.Word = .method,
+                   route: String? = "Wi\u{2011}Fi", password: Bool = true) -> ConnectRows.Found {
+            ConnectRows.Found(id: id, name: name, remote: remote, macID: macID, savedByName: nil, word: word, route: route,
+                              takesPassword: password)
+        }
+        return ConnectRows.rows(found: [
+            found("network:mini", "Mac mini (Office)", macID: "M1"),
+            found("remote:M2", "MacBook Pro", remote: true, macID: "M2", route: nil),
+            found("network:studio", "Studio-M2", word: .notPaired),
+            found("network:old", "Old iMac", word: .updateSill, route: "Wired", password: false),
+            found("network:open", "Open Mac", word: .openDoor),
+        ], saved: saved, own: nil, now: now)
     }
 
     /// The connect window's previews: a clock, saved Macs and rows made up, ConnectRows' own rule.
@@ -615,9 +636,10 @@ enum DebugHooks {
 
     /// `render` for a view with a List: its rows are made lazily, only in a view that has a window, and
     /// only once the run loop has turned. The window is never ordered in, so nothing shows on screen.
-    private static func renderInWindow<V: View>(_ view: V, appearance: NSAppearance.Name, to url: URL) {
+    private static func renderInWindow<V: View>(_ view: V, size: NSSize = NSSize(width: 460, height: 520),
+                                                appearance: NSAppearance.Name, to url: URL) {
         let host = NSHostingView(rootView: view)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 520), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance)
         window.contentView = host
@@ -910,45 +932,6 @@ enum DebugHooks {
             Sample(name: "waiting", snapshot: waiting),
             Sample(name: "failed", snapshot: failed),
             Sample(name: "startup-error", snapshot: HostStatusSnapshot(), startupError: "POSIXErrorCode(rawValue: 22): Invalid argument"),
-        ]
-    }
-}
-
-// MARK: Update check previews
-
-extension DebugHooks {
-    /// Sill 0.4, found by a check, against a running 0.3.
-    static let previewOffer = UpdatePolicy.Offer(version: SillVersion("0.4.0")!, tag: "v0.4.0",
-                                                 url: URL(string: "https://github.com/Saffsanity/sill/releases/tag/v0.4.0")!)
-
-    struct UpdatePaneSample {
-        var name: String
-        var pane: UpdatePolicy.Pane
-        var automatic = true
-    }
-
-    /// pane-updates-{never,last,checking,uptodate,available,norelease,limited,offline,noversion,
-    /// testpattern}: the section in each state, at the previews' clock (`previewNow`).
-    static func updatePaneSamples() -> [UpdatePaneSample] {
-        func pane(checking: Bool = false, result: UpdatePolicy.Outcome? = nil, offer: UpdatePolicy.Offer? = nil,
-                  lastCheck: Date? = nil, hasVersion: Bool = true, testPatternOnly: Bool = false) -> UpdatePolicy.Pane {
-            UpdatePolicy.pane(checking: checking, result: result, resultID: result == nil ? 0 : 1, offer: offer, lastCheck: lastCheck,
-                              hasVersion: hasVersion, testPatternOnly: testPatternOnly,
-                              time: UpdateChecker.time, date: UpdateChecker.date)
-        }
-        let lastCheck = previewNow.addingTimeInterval(-3 * 3600)
-        return [
-            UpdatePaneSample(name: "never", pane: pane()),
-            UpdatePaneSample(name: "last", pane: pane(lastCheck: lastCheck)),
-            UpdatePaneSample(name: "checking", pane: pane(checking: true, lastCheck: lastCheck)),
-            UpdatePaneSample(name: "uptodate", pane: pane(result: .upToDate(tag: "v0.3.0"), lastCheck: previewNow)),
-            UpdatePaneSample(name: "available", pane: pane(offer: previewOffer, lastCheck: lastCheck)),
-            UpdatePaneSample(name: "norelease", pane: pane(result: .noRelease, lastCheck: previewNow)),
-            UpdatePaneSample(name: "limited", pane: pane(result: .limited(status: 403, reset: previewNow.addingTimeInterval(42 * 60)), lastCheck: previewNow)),
-            UpdatePaneSample(name: "offline", pane: pane(result: .noConnection(code: -1009, description: "The Internet connection appears to be offline."),
-                                                         lastCheck: lastCheck), automatic: false),
-            UpdatePaneSample(name: "noversion", pane: pane(hasVersion: false)),
-            UpdatePaneSample(name: "testpattern", pane: pane(testPatternOnly: true)),
         ]
     }
 }

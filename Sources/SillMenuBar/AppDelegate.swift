@@ -22,6 +22,7 @@ import SillHostCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     private var statusItem: StatusItemController?
+    private var mainWindow: MainWindowController?
     private var settingsWindow: SettingsWindowController?
     private var logWindow: LogWindowController?
     private var pairingWindow: PairDeviceWindowController?
@@ -36,8 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let item = StatusItemController(model: model)        // "Starting…" until the host is up
         statusItem = item
         model.onPresentation = { [weak item] p in item?.show(p) }
+        model.showMainWindow = { [weak self] activate in self?.showMainWindow(activate: activate) }
         model.showSettings = { [weak self] tab in self?.showSettings(tab: tab) }
         model.settingsWindowForTests = { [weak self] in self?.settingsWindow }
+        model.mainWindowForTests = { [weak self] in self?.mainWindow }
         model.showLog = { [weak self] in self?.showLog() }
         // An offer can come from a device's request (its ask at the home door, or kind 21), and the
         // cable notice from a device pairing over the cable, each on a main-actor hop: showing a
@@ -59,15 +62,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.settings.onPairingWindowSharingChange = { [weak self] in self?.pairingWindow?.applySharing() }
         // Always, not only with the virtual display on: Settings can turn it on at any time, and a
         // kill must then still put the streamed window back.
+        // The main window lists the Macs this Mac can connect to, which is the connect window's list:
+        // MacViewer shows it in place of its own window and counts it among the windows that keep Sill
+        // a regular app (a test run keeps its own, off every display).
+        MacViewer.shared.mainWindow = MacViewer.MainWindow(
+            show: { [weak self] activate in self?.showMainWindow(activate: activate) },
+            isOpen: { [weak self] in self?.mainWindow?.isOpen == true },
+            window: { [weak self] in self?.mainWindow?.window })
         HostShutdown.install { [model] in model.coordinator }
         model.start()
+        // Opening the app shows the main window. Sill.app's own launch opens it; the bare SillMenuBar
+        // binary is a test host, whose windows must never take this Mac's screen by themselves
+        // (-SillMainWindowAfter opens it there).
+        if AppModel.bundled { showMainWindow(activate: true) }
         DebugHooks.schedule(model: model)
     }
 
-    /// Opening Sill.app again (Finder, Spotlight, `open`) shows Settings: the way back when the
-    /// menu bar has no room for the status item.
+    /// Opening Sill.app again (the Dock icon, Finder, Spotlight, `open`) shows the main window: the way
+    /// back when the menu bar has no room for the status item.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        showSettings(tab: nil)
+        showMainWindow(activate: true)
         return false
     }
 
@@ -109,6 +123,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // MARK: Windows
+
+    /// The main window: the devices this Mac serves and the Macs it can connect to. Made once and
+    /// hidden on close, as Settings is; `activate` brings Sill in front with it.
+    func showMainWindow(activate: Bool) {
+        let controller = mainWindow ?? MainWindowController(model: model)
+        mainWindow = controller
+        // MacViewer owns the activation policy for every window of Sill's (the viewer's and this one).
+        MacViewer.shared.windowNeedsDock(activate: activate)
+        controller.show(activate: activate)
+    }
 
     /// Settings… (⌘,) from the main menu, which only exists for key equivalents (MainMenu).
     @objc func showSettings(_ sender: Any?) {
