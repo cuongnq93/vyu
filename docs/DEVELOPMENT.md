@@ -505,8 +505,7 @@ me.saffer.sill.mac <key>` (`bitrate`, `maxFPS`, `captureScale`, `awayBitrate`,
 
 Send Audio is a beta (2026-10-20; docs/audio-plan.md's header says what ends
 it), on by default in Sill.app since 2026-10-27 (`HostConfig.app`; the CLI's
-`--audio` opts in): Sill.app's status menu ("Send Audio (Beta)") and
-Settings › Streaming ("Send audio (beta)"), the CLI's `--audio`, whose line
+`--audio` opts in): Sill.app's Settings › Streaming ("Send audio (beta)"), the CLI's `--audio`, whose line
 says "(beta)", or a device's Settings panel, whose Send Audio switch has a
 "Beta" tag: a device's change applies to every connected device and Sill.app
 saves it, as Quality's (Noah, 2026-10-27; the log says "Settings from
@@ -1325,7 +1324,7 @@ mock Mac locked, switched, or just unlocked.
 
 ## Direct Wireless Connection
 
-Direct Wireless Connection (Settings › General, and the status menu) lets an
+Direct Wireless Connection (Settings › General) lets an
 iPhone or iPad connect when it is near the Mac but shares no Wi-Fi network with
 it, the way AirDrop does: Sill then also advertises over, and accepts
 connections from, peer-to-peer Wi-Fi (AWDL). It is off by default, also after
@@ -1498,15 +1497,16 @@ come later.
   a password you use nowhere else: whoever sits between a device and a Mac at
   its first pairing to an address can try guesses offline.
 - **The one-time password:** off until you turn on Allow a one-time password.
-  It is eight characters with no 0, 1, I, L or O, shown in Settings and in the
-  status menu (One-Time Password, Copy One-Time Password, New One-Time
-  Password), and kept in memory alone: it changes when a guest uses it, after
+  It is eight characters with no 0, 1, I, L or O, shown in Settings › Devices
+  and in the main window's sidebar, each with Copy and New, and kept in memory
+  alone: it changes when a guest uses it, after
   five wrong tries, when Sill opens, with New, and when the switch comes on
   again. A device types it with or without its dash and in either case.
 - **A guest** gets one session and nothing more. Neither end saves it: the Mac
   forgets it 60 seconds after its last session ends (a session again within
-  them keeps it), and so does the device. The status menu lists each guest
-  ("‹name› · connected ‹n› min") with Disconnect ‹name›, which ends its
+  them keeps it), and so does the device. The main window's Devices group lists
+  each guest ("Guest · connected ‹n› min", or on its own connection's row) with
+  Disconnect, which ends its
   sessions at once with "‹Mac› ended your guest session." and no reconnect.
   A guest's kind 18 has no addresses and says Remote Access is off, so it
   learns no way in from afar, and the Mac refuses its Settings changes
@@ -1523,8 +1523,8 @@ come later.
   password's fifth wrong one in a row pauses password pairing for 1 minute,
   then 5, 15 and 60 minutes at each next pause; meanwhile every try, the right
   one too, gets "Too many wrong passwords. Try again in ‹duration›.", and the
-  status menu shows Password Pairing Paused, dimmed ("on This Network" or "for
-  Remote Access" when only one door is paused). A right password ends the
+  status menu and the main window's foot show Password Pairing Paused ("on This
+  Network" or "for Remote Access" when only one door is paused). A right password ends the
   streak, and 24 hours with no wrong one bring the pauses back to the first.
   The one-time password's fifth wrong one draws a new one instead ("Wrong
   one-time password. ‹Mac› shows a new one now."). All of it is in memory.
@@ -1796,11 +1796,11 @@ both Macs, at home and through Tailscale:
 1. Pairing: a "Not paired" row, the code sheet and its status line, Add a Mac… with an address and a code and
    with a pasted link, Forget. Quit with the code sheet open (⌘Q, the status menu's Quit, Settings' Quit Sill):
    Sill quits; log out with it open.
-2. The connect window: its size, the rows' words, this Mac's own row hidden, Stop during a dial and during a
-   reconnect. An Update Sill row ends the session: streaming from the other Mac, quit its Sill and open one too
-   old for this one (Sill for Mac 0.3.1 or earlier); the viewer closes, and the connect window shows the reason
+2. The main window's right pane: its size, the cards' words, this Mac's own card hidden, Stop during a dial
+   and during a reconnect. An Update Sill card ends the session: streaming from the other Mac, quit its Sill and open one too
+   old for this one (Sill for Mac 0.3.1 or earlier); the viewer closes, and the main window shows the reason
    ("‹Mac› runs an older Sill. Update Sill on the Mac to connect.").
-3. The viewer: the title follows what streams; "Viewing ‹Mac›" in the status menu has the Mac's own name, also
+3. The viewer: the title follows what streams; "Viewing ‹Mac›" on its card in the main window has the Mac's own name, also
    over a plain door; resize, full screen (the toolbar hides and comes back at the top edge), minimize, ⌘H;
    another display, Low Power Mode on a laptop (the stream's rate follows).
 4. The toolbar: Windows (thumbnails, a click streams, right-click Close, Minimize, Full Screen on a real
