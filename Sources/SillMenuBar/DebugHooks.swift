@@ -62,6 +62,13 @@ import StreamProtocol
 ///                                              -SillTestScreenHeight (0: the screen's own) and
 ///                                              posts the screens' change, as the Dock or a
 ///                                              display would
+///     -SillMainWindowAfter '<s>[; <s> …]'      open the main window (the status menu's Open Sill) s
+///                                              seconds after launch and print what it lists: the
+///                                              header, what needs the user, each device and guest
+///                                              row, and whether the Macs group shows
+///     -SillMainWindowShot <dir>                each -SillMainWindowAfter step also writes the window
+///                                              (title bar, toolbar, both groups) to
+///                                              <dir>/main-<s>s.png
 ///     -SillTestScreenHeight <points>           the Settings window fits the top <points> of its
 ///                                              screen's visible frame, as if the screen were that
 ///                                              short with the Dock at its bottom
@@ -105,9 +112,10 @@ enum DebugHooks {
 
     /// The timed hooks, which Sill.app itself ignores.
     static let timedHooks = ["SillSetAfter", "SillPairAfter", "SillCancelPairingAfter", "SillUnpairAfter",
-                             "SillCableNoticeAfter", "SillPasswordAfter", "SillMenuAfter", "SillPrintMenuAfter", "SillSettingsAfter", "SillQuitAfter"]
-    /// The Settings window's test arguments (issue #59), which Sill.app itself ignores too.
-    static let windowHooks = ["SillTestScreenHeight", "SillSettingsShot"]
+                             "SillCableNoticeAfter", "SillPasswordAfter", "SillMenuAfter", "SillPrintMenuAfter",
+                             "SillSettingsAfter", "SillMainWindowAfter", "SillQuitAfter"]
+    /// The Settings and main windows' test arguments (issue #59), which Sill.app itself ignores too.
+    static let windowHooks = ["SillTestScreenHeight", "SillSettingsShot", "SillMainWindowShot"]
 
     /// TEST ONLY (-SillTestScreenHeight <points>, and -SillSettingsAfter's height=): the Settings
     /// window fits the top <points> of its screen's visible frame (SettingsWindowFit.visible). Nil in
@@ -212,7 +220,7 @@ enum DebugHooks {
             after(delay) {
                 model.permissions.refresh()
                 model.coordinator?.checkFirewall()   // as the menu does when it opens; the answer shows at the next
-                for line in MenuBuilder.dump(MenuBuilder.entries(for: model), card: model.presentation).split(separator: "\n") {
+                for line in MenuBuilder.dump(MenuBuilder.entries(for: model)).split(separator: "\n") {
                     print("SillMenuAfter \(delay) s: \(line)")
                 }
             }
@@ -224,7 +232,7 @@ enum DebugHooks {
                 model.loginItem.refresh()
                 model.coordinator?.checkFirewall()   // as the menu does when it opens
                 print("SillPrintMenuAfter \(printAfter) s:")
-                let text = MenuBuilder.dump(MenuBuilder.entries(for: model), card: model.presentation)
+                let text = MenuBuilder.dump(MenuBuilder.entries(for: model))
                 for line in text.split(separator: "\n", omittingEmptySubsequences: false) where !line.isEmpty { print("menu: \(line)") }
                 // The macOS firewall's line as the pane shows it (FirewallRule), with its command.
                 let firewall = model.coordinator?.status.snapshot.firewall
@@ -269,6 +277,27 @@ enum DebugHooks {
                     print("SillSettingsAfter \(label) s: the test screen height is \(h > 0 ? "\(Int(h)) pt" : "the screen's own") now; posting the screens' change")
                     NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
                     report("height\(Int(h))")
+                }
+            }
+        }
+        // The main window (the status menu's Open Sill), and what it lists. It is drawn on this Mac's
+        // screen, so a test that wants none should not pass this.
+        let mainShots = defaults.string(forKey: "SillMainWindowShot").flatMap { $0.isEmpty ? nil : $0 }
+            .map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
+        if let mainShots { try? FileManager.default.createDirectory(at: mainShots, withIntermediateDirectories: true) }
+        for delay in times(defaults.string(forKey: "SillMainWindowAfter")) {
+            after(delay) {
+                model.showMainWindow?(true)
+                // Once the layout pass has sized the window and its list has made its rows.
+                after(0.6) {
+                    let controller = model.mainWindowForTests?()
+                    for line in (controller?.report() ?? "no main window").split(separator: "\n") {
+                        print("SillMainWindowAfter \(delay) s: \(line)")
+                    }
+                    if let mainShots, let controller {
+                        let url = mainShots.appendingPathComponent("main-\(delay)s.png")
+                        print("SillMainWindowAfter \(delay) s: \(controller.writeShot(to: url) ? "wrote" : "couldn’t write") \(url.path)")
+                    }
                 }
             }
         }
@@ -462,30 +491,32 @@ enum DebugHooks {
             render(notice, appearance: appearance, to: out.appendingPathComponent("pairing-cablenotice-\(name).png"))
         }
 
+        // The main window (MainWindowView) in every state the status card used to be drawn in, and the
+        // compact status menu for each. The Macs group is MacViewer's live list, which no preview has:
+        // `macs` stands in for it with the connect window's own list of made-up rows, so the window is
+        // drawn whole, and `main-nomacs-…` is the window without the group (Sill.app run with
+        // --synthetic, where the viewer is not offered).
         var menuText = ""
-        let login = LoginState(available: true, on: false, needsApproval: false, error: nil)
-        for sample in samples() {
+        for sample in samples() + linkSamples() {
             let p = StatusText.present(snapshot: sample.snapshot, permissions: sample.permissions,
                                        startupError: sample.startupError, hasCoordinator: true, now: previewNow)
             for (name, appearance) in appearances {
-                render(StatusCard(presentation: p).padding(.vertical, 4).background(Color(nsColor: .windowBackgroundColor)),
-                       appearance: appearance, to: out.appendingPathComponent("card-\(sample.name)-\(name).png"))
+                renderInWindow(mainWindow(p, snapshot: sample.snapshot).frame(width: 520, height: 700),
+                               size: NSSize(width: 520, height: 700), appearance: appearance,
+                               to: out.appendingPathComponent("main-\(sample.name)-\(name).png"))
             }
-            var config = model.settings.config
-            config.virtualDisplay = sample.snapshot.virtualDisplayOn     // the checkmarks match the sample
-            config.sendAudio = sample.snapshot.audio != nil
-            let entries = MenuBuilder.entries(presentation: p, config: config, login: login, permissions: sample.permissions,
-                                              password: sample.snapshot.remote?.password ?? PasswordStatus(), now: previewNow)
             menuText += "=== \(sample.name) (glyph: \(p.glyph), tooltip: \(p.tooltip))\n"
-            menuText += MenuBuilder.dump(entries, card: p) + "\n"
+            menuText += MenuBuilder.dump(MenuBuilder.entries(presentation: p)) + "\n"
         }
-        // A device's link that does not keep up (docs/remote-bundle-plan.md §6.6): cards only.
-        for sample in linkSamples() {
-            let p = StatusText.present(snapshot: sample.snapshot, permissions: sample.permissions,
-                                       startupError: sample.startupError, hasCoordinator: true)
+        // The window's own cases: a Mac being viewed, and a run with no Macs group at all.
+        let viewed = samples().first { $0.name == "streaming" }?.snapshot ?? HostStatusSnapshot()
+        for (caseName, viewing, macs) in [("viewing", "MacBook Pro", true), ("nomacs", nil, false)] as [(String, String?, Bool)] {
+            let p = StatusText.present(snapshot: viewed, permissions: PermissionState(screenRecording: true, accessibility: true),
+                                       startupError: nil, hasCoordinator: true, now: previewNow)
             for (name, appearance) in appearances {
-                render(StatusCard(presentation: p).padding(.vertical, 4).background(Color(nsColor: .windowBackgroundColor)),
-                       appearance: appearance, to: out.appendingPathComponent("card-\(sample.name)-\(name).png"))
+                renderInWindow(mainWindow(p, snapshot: viewed, viewing: viewing, macs: macs).frame(width: 520, height: 700),
+                               size: NSSize(width: 520, height: 700), appearance: appearance,
+                               to: out.appendingPathComponent("main-\(caseName)-\(name).png"))
             }
         }
         // The connect window in layout C (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md
@@ -500,6 +531,17 @@ enum DebugHooks {
         renderGlyphSheet(to: out.appendingPathComponent("glyphs.png"))
         print("Previews written to \(out.path)")
         exit(0)
+    }
+
+    /// One main-window preview: the host's presentation and its guests through the window's own rule
+    /// (MainWindowGroup), with the connect window's list of made-up rows standing in for MacViewer's
+    /// live one (`macs`: false draws the window without the group).
+    private static func mainWindow(_ p: StatusPresentation, snapshot: HostStatusSnapshot, viewing: String? = nil,
+                                   macs: Bool = true) -> MainWindowView {
+        let list = connectSamples().first { $0.name == "connect-list" }?.view()
+        return MainWindowView(presentation: p,
+                              devices: MainWindowGroup.of(p, guests: snapshot.remote?.password.guests ?? [], now: previewNow),
+                              viewing: viewing, macs: macs ? list.map { AnyView($0) } : nil)
     }
 
     /// The connect window's previews: a clock, saved Macs and rows made up, ConnectRows' own rule.
@@ -548,9 +590,10 @@ enum DebugHooks {
 
     /// `render` for a view with a List: its rows are made lazily, only in a view that has a window, and
     /// only once the run loop has turned. The window is never ordered in, so nothing shows on screen.
-    private static func renderInWindow<V: View>(_ view: V, appearance: NSAppearance.Name, to url: URL) {
+    private static func renderInWindow<V: View>(_ view: V, size: NSSize = NSSize(width: 460, height: 520),
+                                                appearance: NSAppearance.Name, to url: URL) {
         let host = NSHostingView(rootView: view)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 520), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance)
         window.contentView = host
