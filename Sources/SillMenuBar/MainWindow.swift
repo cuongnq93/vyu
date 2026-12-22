@@ -352,6 +352,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     init(model: AppModel) {
         self.model = model
         let hosting = NSHostingController(rootView: LiveMainWindowView(model: model, macs: MacViewer.shared.macPane()))
+        // One surface to the very top edge: with fullSizeContentView the content view spans the title
+        // bar, and a hosting controller lays its view out below the title bar's safe area, which left
+        // the window's own background showing as a band above both panes (measured 2026-12-22: 28 pt,
+        // the title bar's height). Each pane's own top padding clears the traffic lights instead.
+        hosting.safeAreaRegions = []
         let window = NSWindow(contentViewController: hosting)
         window.title = MainWindowContent.windowTitle
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]

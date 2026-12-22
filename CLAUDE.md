@@ -8,6 +8,42 @@ Formerly winstream; the folder still carries the old name.
 
 ## Current step
 
+**The main window's top edge and where it looks for Macs (2026-12-22, branch `main-window-polish` from
+main at 3abf7beb; the owner's two notes on the new main window).** "The top still has a gap below the
+title bar", and "the Discover part has no toggle to allow discovery on the LAN (same Tailscale)."
+- **One surface to the top edge.** With `fullSizeContentView` a hosting controller lays its view out
+  below the title bar's safe area, so both panes began 28 pt down and the strip above them held neither
+  pane nor the divider between them: in light mode a grey band against the pane's white.
+  `hosting.safeAreaRegions = []` (MainWindowController) is the whole fix; each pane's own top padding
+  already cleared the traffic lights, which now sit on the sidebar's own material. Measured on real
+  window shots: the divider under the address box moved from y 182 to y 126 px, the same as the
+  previews, and the divider between the panes runs from y 0. `titlebarSeparatorStyle = .none` was tried
+  and dropped: with this style mask and no toolbar the shots are pixel-identical without it. The
+  window's minimum height is now 600 pt including the title bar, where it was 600 + 28.
+- **A switch for each source** in the Discovered tab (`DiscoverySources`, `Sill.discoverLocalNetwork`
+  and `Sill.discoverTailnet`, both on unless turned off, neither ever sent to a Mac). **Local network**
+  off stops both of StreamClient's browsers and empties the tab (`stopBrowsing`; the saved Macs stay,
+  and Recent lists each of them as not on this network). **Tailscale** lists the Macs on this Mac's own
+  tailnet: `tailscale status --json` through Tailscale's own tool, read-only (never `up`, `down`, `set`,
+  `login` or `logout`), then one TLS 1.3 handshake per online Mac to port 7455 that reads the
+  application protocol the Mac answered with and refuses, so nothing pairs, no Sill message is sent and
+  no certificate of this Mac's leaves. Four at a time, 3 s each, 15 s a scan; when the tab appears and
+  the last look is over 30 s old, when the switch turns on, and from Refresh, never on a timer. A card
+  is not a row of the client's: a click hands its address to Add a Mac. A Mac both sources find has one
+  card (names folded to letters and digits). `TailnetDiscovery` is pure (`Tests/checks/tailnet-discovery`,
+  62 checks, 59 of 59 mutants), `TailnetScan` the CLI, the probe and the clock; both quiet in every test
+  path. TEST ONLY `-SillTailnetStatus <path>` (loopback.sh's run 12).
+- Measured on this Mac (2026-12-22): the tailnet listed 11 peers, 4 of them Macs, 1 online; it answered
+  `sill/1`, confirmed independently with `openssl s_client -alpn sill/1,sill-pair/1` on 7455.
+- Verified: `swift build -c release` from a clean `git archive`, head and base with the identical two
+  warnings; `Tests/checks/run-all.sh`; `Scripts/mac-viewer/loopback.sh`; `Scripts/mac-viewer/ios-typecheck.sh`;
+  previews, only the Discovered cases differing and 10 new ones; real window shots of the top edge.
+- **Untested, for the owner:** the two switches, Refresh and a tailnet card under a pointer; pairing
+  with a real tailnet Mac from its card end to end; the real window in light mode (this Mac is in Dark;
+  the fix is geometry, not colour); Tailscale stopped or signed out (drawn, never seen from the real
+  CLI); VoiceOver on the switches, Refresh and a card; a saved Mac away from home keeping its Remote row
+  with the local-network switch off (read from the code, not run).
+
 **Security fixes (2026-11-08/12, branch `security-fixes` from main at 30c2130, the Swift half of the security
 review of 2026-11-08; personal repository, not pushed).** F1 Sill.app's password copies (the suggested unattended
 password, the one-time password) written as a device's text is, for this Mac only and marked with this launch's
@@ -7828,7 +7864,15 @@ good.
   its top only at the window's top edge, under a popover or with no session, as FaceTime's,
   `Sill.viewerFullWindow`, on unless turned off, or the toolbar and title bar above the picture; Settings ›
   This Mac's and the Viewer menu's Hide Toolbar and Title Bar; pure, `Tests/checks/viewer-chrome`; the TEST
-  ONLY input script's `chrome on|off|report`), and `Shared/`, symlinks to the iOS client's files it compiles.
+  ONLY input script's `chrome on|off|report`), `TailnetDiscovery.swift` (the Discovered tab's second source,
+  the Macs on this Mac's own Tailscale network: what `tailscale status --json` says, whether Tailscale is
+  ready, which peers are worth asking and where each is dialled, which answered peers get a card beside the
+  Bonjour ones, the tab's one line and its empty state, and `DiscoverySources`, the two switches' keys, both
+  on unless turned off; pure, `Tests/checks/tailnet-discovery`) and `TailnetScan.swift` (its impure half:
+  `tailscale status --json` read-only in a process with a scrubbed environment and a bound of its own, never
+  `up`, `down`, `set`, `login` or `logout`, and a TLS 1.3 handshake per peer that reads the application
+  protocol the Mac answered with and then refuses, so nothing pairs and nothing is sent; quiet in every test
+  path, with the TEST ONLY `-SillTailnetStatus`), and `Shared/`, symlinks to the iOS client's files it compiles.
 - `site/` — the website, for GitHub Pages at the domain in `site/CNAME`:
   `index.html`, `download.html` (links the newest GitHub Release's `Sill.dmg`
   and `Sill.dmg.sha256`; never edited per release), `privacy.html` (the policy
@@ -8254,7 +8298,10 @@ good.
   `SettingsWindowFit`), `stream-zoom` (iOSClient's StreamZoom), `text-composition` (iOSClient's TextComposition with
   StreamProtocol's Input.swift), `thumbnail-hold` (iOSClient's ThumbnailHold), `tour`, `virtual-display-api`
   (VirtualDisplay.swift whole, as VirtualDisplayProbe compiles it: its surface,
-  `SettingsWindowFit`), `stream-zoom` (iOSClient's StreamZoom), `text-composition` (iOSClient's TextComposition with
+  `SettingsWindowFit`), `stream-zoom` (iOSClient's StreamZoom), `tailnet-discovery` (Sill.app client's
+  TailnetDiscovery with ConnectRows and PasswordCopy: what `tailscale status --json` says, who is worth
+  probing and where, the Discovered tab's tailnet cards beside its Bonjour ones, its one line, and the
+  two switches), `text-composition` (iOSClient's TextComposition with
   StreamProtocol's Input.swift), `tour`, `viewer-chrome` (Sill.app client's ViewerChrome:
   the viewer window's style and when its title bar shows over the picture), `viewport-bounds`
   (StreamProtocol's ViewportBounds: what a host takes of a device's viewport; and
