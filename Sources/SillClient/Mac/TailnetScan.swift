@@ -65,26 +65,28 @@ package final class TailnetScan: ObservableObject {
 
     private func run() async {
         defer { scanning = false; lastScan = Date() }
-        switch await Self.readStatus() {
+        let read = await Self.readStatus()
+        // The switch can go off at any await here, and `set(on:)` has said so: nothing it left behind is
+        // taken back.
+        guard on else { return }
+        switch read {
         case .failure(let why):
-            state = .unready(why)
-            answered = []
-            ClientHost.log("Tailnet: \(TailnetDiscovery.line(.unready(why)))")
+            unready(why)
         case .success(let status):
-            if let why = TailnetDiscovery.unready(status) {
-                state = .unready(why)
-                answered = []
-                ClientHost.log("Tailnet: \(TailnetDiscovery.line(.unready(why)))")
-                return
-            }
+            if let why = TailnetDiscovery.unready(status) { unready(why); return }
             let peers = TailnetDiscovery.toProbe(status)
             let found = peers.isEmpty ? [] : await Self.probe(peers)
-            // The switch may have gone off while the probes ran.
             guard on else { return }
             answered = found
             state = .listed(macs: found.count, of: peers.count)
             ClientHost.log("Tailnet: \(TailnetDiscovery.line(state))")
         }
+    }
+
+    private func unready(_ why: TailnetDiscovery.Unready) {
+        state = .unready(why)
+        answered = []
+        ClientHost.log("Tailnet: \(TailnetDiscovery.line(.unready(why)))")
     }
 
     /// Whether this run may run the CLI and probe at all. Nothing of either happens in Sill.app run with
