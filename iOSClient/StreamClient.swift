@@ -1200,6 +1200,27 @@ final class StreamClient: ObservableObject {
         discoveryChanged()
     }
 
+    /// Stops looking on the local network: both browsers are cancelled and what they listed is forgotten,
+    /// so no row is left behind. The main window's Discovered tab turns it off and on again
+    /// (DiscoverySources.localNetworkKey); no caller on iOS, where `startBrowsing` runs at launch and
+    /// nothing stops it. The saved Macs are untouched, so Recent lists each of them as not on this network
+    /// (ConnectRows' `.absent`), and `startBrowsing` works again after it: the path monitor stays (the
+    /// remote dials need it), and a browser made then is a fresh one with its own results and records.
+    /// Main thread.
+    func stopBrowsing() {
+        guard browsing else { return }
+        browsing = false
+        stopNearbyBrowser()
+        networkBrowser?.cancel()
+        networkBrowser = nil
+        networkResults = []
+        networkLife.rebuildWork?.cancel()
+        networkLife.settleWork?.cancel()
+        networkLife = BrowserLife()
+        rowRecordMemory = [:]
+        discoveryChanged()
+    }
+
     /// Makes `kind`'s browser and starts it. The network one never peer-to-peer: includePeerToPeer stays
     /// at its default, false. A peer-to-peer browse makes the kernel bring AWDL up, which takes the radio
     /// off its Wi-Fi channel up to ~100 ms twice a second (CLAUDE.md, trackpad stutter), and on a shared
@@ -1596,20 +1617,24 @@ final class StreamClient: ObservableObject {
             now: now, connected: connected, onNetwork: Set(networkResults.map { Self.serviceName(of: $0.result) }),
             remembered: ClientPlatform.nearbyLookouts(directWirelessMacs), searchingSince: searchingSince, askedNearby: askedNearby,
             nearbyRunning: nearbyBrowser != nil, listed: macs.count, localNetworkDenied: localNetworkDenied))
-        if out.browseNearby, nearbyBrowser == nil {
+        // Looking on the local network can be turned off (`stopBrowsing`, the main window's Discovered
+        // tab), and then nothing browses, the nearby browser included. On iOS `browsing` is true from
+        // launch and nothing stops it, so this is the policy's own answer there.
+        let browseNearby = out.browseNearby && browsing
+        if browseNearby, nearbyBrowser == nil {
             nearbyLife = BrowserLife()
             makeBrowser(.nearby)
             #if DEBUG
             print("discovery: nearby search on")
             #endif
-        } else if !out.browseNearby, nearbyBrowser != nil {
+        } else if !browseNearby, nearbyBrowser != nil {
             stopNearbyBrowser()
             recomputeMacs()
             #if DEBUG
             print("discovery: nearby search off")
             #endif
         }
-        if searchingNearby != out.browseNearby { searchingNearby = out.browseNearby }
+        if searchingNearby != browseNearby { searchingNearby = browseNearby }
         if showsNearbyHint != out.showHint { showsNearbyHint = out.showHint }
         // "…and nearby" while the nearby search runs, but not under the hint: the line in Search
         // Nearby's place says it there (ConnectScreen), and the status would only repeat it.
