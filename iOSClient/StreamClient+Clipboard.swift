@@ -170,6 +170,14 @@ extension StreamClient {
         clipboardNote = nil
     }
 
+    // MARK: Files on the clipboard
+
+    /// A kind 46 from the Mac (ClipboardFiles, issue #5). Files on the clipboard are between two Macs
+    /// alone: this device's subscription says nothing of them (`ClipboardPolicy.subscription`, `{}`),
+    /// so a Mac never sends it one, and a file copied there arrives as its name in text, as it always
+    /// did. Nothing to do, and nothing to answer.
+    func receiveClipboardFiles(_ payload: Data) {}
+
     // MARK: The Mac's text
 
     /// A kind 32 from the Mac.

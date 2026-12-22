@@ -89,8 +89,11 @@ final class MacBoard {
         /// A count already handled or taken as seen: nothing read but the count.
         case handled(Int)
         /// ClipboardPolicy's decision with the text it read, and whether the pasteboard had no items yet (an app
-        /// that cleared it and has not written: the host's ClipboardPolicy.hostWaits).
-        case decided(count: Int, decision: ClipboardPolicy.HostDecision, text: String?, typesEmpty: Bool)
+        /// that cleared it and has not written: the host's ClipboardPolicy.hostWaits). `files` are the copy's
+        /// file URLs with their sizes when it has them (a Finder copy; ClipboardFiles, issue #5), empty
+        /// otherwise and for a copy this launch wrote or Universal Clipboard brought.
+        case decided(count: Int, decision: ClipboardPolicy.HostDecision, text: String?, typesEmpty: Bool,
+                     files: [(url: URL, candidate: ClipboardFiles.Candidate)])
     }
 
     /// One look on the queue, as the host's: macOS's answer (`access`, asked on the main thread) and the one
@@ -122,7 +125,13 @@ final class MacBoard {
                                                                launchID: launchID,
                                                                ownMarker: { self.board.string(forType: own) },
                                                                text: { text = self.board.string(forType: .string); return text })
-                    look = .decided(count: count, decision: decision, text: text, typesEmpty: types.isEmpty)
+                    // A copy this launch wrote, or one Universal Clipboard brought, is never read further.
+                    var files: [(url: URL, candidate: ClipboardFiles.Candidate)] = []
+                    switch decision {
+                    case .skip(.own), .skip(.remote): break
+                    default: files = self.readFiles()
+                    }
+                    look = .decided(count: count, decision: decision, text: text, typesEmpty: types.isEmpty, files: files)
                 }
             }
             DispatchQueue.main.async { then(look) }
@@ -146,6 +155,46 @@ final class MacBoard {
             self.board.writeObjects([item])
             let count = self.board.changeCount
             DispatchQueue.main.async { then(text, count) }
+        }
+    }
+
+    /// On the queue: the copy's file URLs and their sizes (ClipboardFiles, issue #5), as the host's Board
+    /// reads them. Empty for a copy with no file URLs; a URL whose size cannot be read empties it, so a copy
+    /// is never sent in part and its names go as text instead.
+    private func readFiles() -> [(url: URL, candidate: ClipboardFiles.Candidate)] {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        guard let urls = board.readObjects(forClasses: [NSURL.self], options: options) as? [URL],
+              !urls.isEmpty else { return [] }
+        var out: [(url: URL, candidate: ClipboardFiles.Candidate)] = []
+        for url in urls where url.isFileURL {
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey, .isPackageKey])
+            let directory = (values?.isDirectory ?? false) || (values?.isPackage ?? false)
+            guard directory || values?.fileSize != nil else { return [] }
+            out.append((url, ClipboardFiles.Candidate(name: url.lastPathComponent, size: values?.fileSize ?? 0,
+                                                      isDirectory: directory)))
+        }
+        return out
+    }
+
+    /// Files that arrived from the other Mac, for this Mac only (`.currentHostOnly`), marked with this
+    /// launch's marker so the viewer never sends them back, with their names as text beside them, as a Finder
+    /// copy carries them. `then` gets the change count after it on the main queue, to take as handled.
+    func writeFiles(_ urls: [URL], marker: String, then: @escaping (_ changeCount: Int) -> Void) {
+        Self.queue.async {
+            self.board.prepareForNewContents(with: .currentHostOnly)
+            var items: [NSPasteboardItem] = []
+            for (index, url) in urls.enumerated() {
+                let item = NSPasteboardItem()
+                item.setString(url.absoluteString, forType: .fileURL)
+                if index == 0 {
+                    item.setString(urls.map { $0.lastPathComponent }.joined(separator: "\n"), forType: .string)
+                    item.setString(marker, forType: NSPasteboard.PasteboardType(ClipboardPolicy.ownType))
+                }
+                items.append(item)
+            }
+            self.board.writeObjects(items)
+            let count = self.board.changeCount
+            DispatchQueue.main.async { then(count) }
         }
     }
 
@@ -214,6 +263,16 @@ extension StreamClient {
         updateClipboardSubscription()
     }
 
+    /// Files on the clipboard (kind 46, ClipboardFiles; issue #5): the most this Mac sends or takes of one
+    /// copy's files, 0 for Off. This Mac's own preference, never the other Mac's; the other Mac is told it
+    /// in the subscription, and a copy is held to the smaller of the two.
+    static let clipboardFileLimitKey = "Sill.clipboardFileLimit"
+    static var clipboardFileLimit: Int {
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: clipboardFileLimitKey) != nil else { return ClipboardFiles.defaultLimit }
+        return ClipboardFiles.limit(defaults.integer(forKey: clipboardFileLimitKey))
+    }
+
     /// Subscribes or stops as ClipboardPolicy says for the Mac's word, the switch and this connection.
     func updateClipboardSubscription() {
         let step = ClipboardPolicy.deviceSubscription(hostClipboard: clipboardHost, switchOn: Self.clipboardOn,
@@ -221,14 +280,31 @@ extension StreamClient {
         clipboardSubscribed = step.subscribed
         switch step.send {
         case .subscribe:
-            send(.clipboard, payload: ClipboardPolicy.subscription)
+            // Between two Macs the subscription also says what this Mac takes of a copy's files; to a Mac
+            // of the text generation it is `{}`, which says nothing of them, as a device's is.
+            clipboardToldLimit = ClipboardPolicy.hostTakesFiles(clipboardHost) ? Self.clipboardFileLimit : nil
+            send(.clipboard, payload: clipboardToldLimit.map { ClipboardPolicy.subscription(fileLimit: $0) }
+                 ?? ClipboardPolicy.subscription)
             ClientHost.log("Viewer: clipboard shared with \(macName.isEmpty ? hostName : macName).")
         case .stop:
+            clipboardToldLimit = nil
             send(.clipboard, payload: ClipboardPolicy.stopping)
             ClientHost.log("Viewer: clipboard no longer shared with \(macName.isEmpty ? hostName : macName).")
         case .none:
-            break
+            tellFileLimit()
         }
+    }
+
+    /// What this Mac takes of a copy's files, told again on a connection already subscribed: when this
+    /// Mac's limit changes, and when the other Mac starts taking files at all (its list going to
+    /// `clipboard` 2), which no new subscription would say. Nothing while it says the same as last time.
+    private func tellFileLimit() {
+        guard clipboardSubscribed, ClipboardPolicy.hostTakesFiles(clipboardHost) else { return }
+        let limit = Self.clipboardFileLimit
+        guard clipboardToldLimit != limit else { return }
+        clipboardToldLimit = limit
+        send(.clipboard, payload: ClipboardPolicy.subscription(fileLimit: limit))
+        if limit == 0 { stopClipboardFiles(tell: true) }
     }
 
     /// The Settings popover's Share Clipboard moved.
@@ -236,9 +312,17 @@ extension StreamClient {
         updateClipboardSubscription()
     }
 
-    /// A move handed the session to its new connection: the Mac keeps subscriptions per connection.
+    /// The Settings popover's Files on the clipboard moved: the other Mac is told the new limit, so a
+    /// copy is held to the smaller of the two from now on. The subscription carries it, and a second
+    /// one changes nothing else on a Mac already subscribed.
+    func clipboardFileLimitChanged() { tellFileLimit() }
+
+    /// A move handed the session to its new connection: the Mac keeps subscriptions per connection, and a
+    /// copy crossing when the connection went is gone with it (the next copy starts it again).
     func clipboardMoved() {
         clipboardSubscribed = false
+        clipboardToldLimit = nil
+        stopClipboardFiles(tell: false)
         updateClipboardSubscription()
     }
 
@@ -249,6 +333,9 @@ extension StreamClient {
         clipboardSent = nil
         clipboardReceipt = nil
         clipboardNote = nil
+        clipboardPeerFiles = nil
+        clipboardToldLimit = nil
+        stopClipboardFiles(tell: false)
     }
 
     // MARK: The other Mac's text
@@ -258,6 +345,13 @@ extension StreamClient {
     /// after the write is the one handled, whatever the session has become meanwhile: the board holds the other
     /// Mac's text either way, and it is never sent back.
     func receiveClipboard(_ payload: Data) {
+        // What the other Mac takes of a copy's files, from the kind 32 it answers a subscription with and
+        // sends again when its own limit changes (ClipboardPolicy.announcement). A kind 32 that says
+        // nothing of files (a text) leaves what it said standing.
+        if let peer = ClipboardPolicy.peerTakesFiles(payload) {
+            clipboardPeerFiles = peer
+            testLine("the other Mac takes up to \(ClipboardFiles.limitWord(peer.maxFileBytes)) of files")
+        }
         let switchOn = Self.clipboardOn, host = clipboardHost, lastSent = clipboardSent
         MacBoard.shared.write(taking: { count in
             ClipboardPolicy.deviceWrites(payload, switchOn: switchOn, hostClipboard: host, lastSent: lastSent, changeCount: count)
@@ -327,12 +421,15 @@ extension StreamClient {
             testLine("change \(count) taken as seen as macOS allows reads again; never sent")
         case .handled(let count):
             testLine("change \(count) already handled; nothing sent")
-        case .decided(let count, let decision, let text, let typesEmpty):
+        case .decided(let count, let decision, let text, let typesEmpty, let files):
             guard count != clipboardHandled else {
                 testLine("change \(count) already handled; nothing sent")
                 return
             }
             if !(decision == .skip(.noText) && typesEmpty) { clipboardHandled = count }
+            // A copy with files on it (a Finder copy) goes as files when both Macs take them and it is
+            // within both limits; otherwise its text, the file's name, goes as it always did.
+            if !files.isEmpty, sendClipboardFiles(files) { return }
             switch decision {
             case .send(let payload):
                 send(.clipboard, payload: payload)
@@ -344,6 +441,89 @@ extension StreamClient {
                 testLine("not sent (\(why.rawValue))")
             }
         }
+    }
+
+    // MARK: Files on the clipboard (kind 46, ClipboardFiles; issue #5)
+
+    /// This connection's file copies, both ways, made when the first copy needs one. Its messages go on the
+    /// session's own door (SessionLink), in order with everything else this Mac sends.
+    private func clipboardFiles() -> ClipboardFileSession {
+        if let session = clipboardFileSession { return session }
+        let session = ClipboardFileSession(launch: ClientHost.facts.launchID ?? "", side: "viewer",
+                                           log: { ClientHost.log("Viewer: " + $0) }) { [weak self] payload in
+            self?.send(.clipboardFile, payload: payload)
+        }
+        session.onFiles = { [weak self] urls in self?.writeClipboardFiles(urls) }
+        session.onProgress = { [weak self] progress in self?.clipboardTransfer = progress }
+        clipboardFileSession = session
+        return session
+    }
+
+    /// A copy with file URLs on this Mac's board: sent to the other Mac when both take files and it is
+    /// within both limits (ClipboardFiles.decide, the other Mac's announced limit beside this Mac's).
+    /// False when nothing was sent, and the copy's text goes instead, so the name still arrives; one line
+    /// says why for a copy too large, a folder or too many files.
+    private func sendClipboardFiles(_ files: [(url: URL, candidate: ClipboardFiles.Candidate)]) -> Bool {
+        guard connected, Self.clipboardOn, ClipboardPolicy.hostTakesFiles(clipboardHost) else { return false }
+        let mac = macName.isEmpty ? hostName : macName
+        let session = clipboardFiles()
+        let transfer = session.takeTransferNumber()
+        switch ClipboardFiles.decide(files.map(\.candidate), own: Self.clipboardFileLimit,
+                                     peer: clipboardPeerFiles, transfer: transfer) {
+        case .files(let offer):
+            session.startSending(files.map(\.url), offer: offer, peer: mac)
+            testLine("sent \(offer.sizes.count) file(s), \(ClipboardFiles.limitWord(offer.total))")
+            return true
+        case .text:
+            return false
+        case .tooLarge(let total, let limit):
+            ClientHost.log("Viewer: clipboard: " + ClipboardFiles.Copy.tooLarge(total: total, limit: limit, peer: mac))
+            return false
+        case .folder(let name):
+            ClientHost.log("Viewer: clipboard: " + ClipboardFiles.Copy.folder(name))
+            return false
+        case .tooMany(let n):
+            ClientHost.log("Viewer: clipboard: " + ClipboardFiles.Copy.tooMany(n))
+            return false
+        }
+    }
+
+    /// A kind 46 from the other Mac: its offer, a chunk, an ack of what this Mac is sending, or a cancel.
+    /// Nothing while the switch is off or the other Mac is not one that shares files.
+    func receiveClipboardFiles(_ payload: Data) {
+        guard Self.clipboardOn, ClipboardPolicy.hostTakesFiles(clipboardHost),
+              let message = ClipboardFileMessage.parse(payload) else { return }
+        let mac = macName.isEmpty ? hostName : macName
+        switch message {
+        case .offer(let offer):
+            clipboardFiles().receiveOffer(offer, ownLimit: Self.clipboardFileLimit, peer: mac)
+        case .chunk(let transfer, let file, let offset, let bytes):
+            clipboardFileSession?.receiveChunk(transfer: transfer, file: file, offset: offset, bytes: bytes)
+        case .ack(let transfer, let received):
+            clipboardFileSession?.acked(transfer: transfer, received: received)
+        case .cancel(let cancel):
+            clipboardFileSession?.cancelled(cancel)
+        }
+    }
+
+    /// A copy has arrived whole: its files go on this Mac's board as file URLs, so ⌘V in the Finder pastes
+    /// the files themselves, with their names as text beside them. Their change count is the one handled,
+    /// so the look never sends them back.
+    private func writeClipboardFiles(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        MacBoard.shared.writeFiles(urls, marker: ClientHost.facts.launchID ?? "") { [weak self] count in
+            guard let self else { return }
+            self.clipboardHandled = count
+            self.testLine("wrote \(urls.count) file(s) from the Mac (change \(count))")
+        }
+    }
+
+    /// The person's Cancel in the Settings popover, a move, or the session's end: both ways stop and a half
+    /// copy is deleted. `tell` while the connection can still carry the word.
+    func stopClipboardFiles(tell: Bool) {
+        clipboardFileSession?.stop(tell: tell)
+        if !tell { clipboardFileSession = nil }
+        clipboardTransfer = nil
     }
 
     /// TEST ONLY: a decision's line, in the bare binary alone, with sizes and never the text.

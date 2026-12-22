@@ -965,6 +965,19 @@ final class StreamClient: ObservableObject {
     /// A receipt's ⌘V (paste right away: ClipboardPolicy.pastesOnReceipt) during its `pasteDelay`;
     /// the session's end cancels it.
     var clipboardPasteWork: DispatchWorkItem?
+    /// Files on the clipboard between two Macs (kind 46, ClipboardFiles; issue #5): what the other Mac
+    /// said it takes of a copy's files, and the copy crossing now, which the viewer's Settings popover
+    /// shows with a Cancel. Mac only: an iPhone, an iPad and an Android device take none and keep
+    /// getting a file's name as text, as they always did.
+    var clipboardPeerFiles: ClipboardFiles.Peer?
+    /// The limit this Mac last told the other one on this connection, nil for a subscription that said
+    /// nothing of files (a Mac of the text generation, every iPhone and iPad).
+    var clipboardToldLimit: Int?
+    @Published var clipboardTransfer: ClipboardFiles.Progress?
+    #if os(macOS)
+    /// This connection's file copies, both ways; made at the subscription, dropped with the session.
+    var clipboardFileSession: ClipboardFileSession?
+    #endif
     /// This device's path (status, interfaces, cost), for "did it leave home since the loss".
     var pathSignature = ""
     var pathMonitor: NWPathMonitor?
@@ -4470,6 +4483,15 @@ final class StreamClient: ObservableObject {
             DispatchQueue.main.async {
                 guard self.connection === from else { return }
                 self.receiveClipboard(data)
+            }
+        case .clipboardFile:
+            // A copy's files from the other Mac (kind 46, issue #5): only between two Macs, and only
+            // from the current connection. On iOS this does nothing: no device sends files or takes
+            // them, so none ever arrives (StreamClient+Clipboard).
+            let from = connection
+            DispatchQueue.main.async {
+                guard self.connection === from else { return }
+                self.receiveClipboardFiles(data)
             }
         case .macMenu:
             // The Mac's menus: a top level, or the answer to one of this connection's kind 27s or 25s
