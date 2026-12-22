@@ -51,6 +51,11 @@ package struct ConnectPaneView: View {
                 PairSheet(row: row, model: model, actions: actions) { actions.cancelPairing(); pairing = nil }
             }
         }
+        // The Mac paired (its card is a saved one now, and a session may already be opening the viewer),
+        // or its row went: the sheet has nothing left to ask.
+        .onChange(of: pairingRow?.kind) { _, kind in
+            if kind != .needsPairing { pairing = nil }
+        }
     }
 
     // MARK: Connect to another Mac
