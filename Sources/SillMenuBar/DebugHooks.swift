@@ -595,12 +595,15 @@ enum DebugHooks {
 
     /// The Discovered tab's two switches and what the tailnet found, made up: a preview never runs
     /// Tailscale's own tool and never probes a Mac (TailnetScan.allowed refuses a preview run too).
+    /// Every name and address here is invented, as the pairing window's long-name preview learned to be
+    /// (CLAUDE.md, "Before going public"): this file is compiled into Sill.app, so no address of the
+    /// Mac it was written on belongs in it.
     private nonisolated static func tailnet(localNetwork: Bool = true, on: Bool = true,
                                             state: TailnetDiscovery.State = .listed(macs: 2, of: 3),
                                             cards: Bool = true) -> ConnectPaneView.Discovery {
         let made = [
-            TailnetDiscovery.Card(id: "tailnet:nA", name: "mac-pro-loft", address: "100.101.102.103",
-                                  subtitle: "Tailscale · 100.101.102.103"),
+            TailnetDiscovery.Card(id: "tailnet:nA", name: "mac-pro-loft", address: "100.72.19.4",
+                                  subtitle: "Tailscale · 100.72.19.4"),
             TailnetDiscovery.Card(id: "tailnet:nB", name: "mac-mini-shed", address: "mac-mini-shed.tail1234.ts.net",
                                   subtitle: "Tailscale · mac-mini-shed.tail1234.ts.net"),
         ]
