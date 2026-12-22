@@ -50,6 +50,9 @@ final class AppModel {
     /// Wired by the app delegate: the status item's glyph and tooltip, and the windows.
     @ObservationIgnored var onPresentation: ((StatusPresentation) -> Void)?
     @ObservationIgnored var showSettings: ((SettingsTab?) -> Void)?
+    /// The main window forward (the status menu's Open Sill, the Dock icon, opening Sill again): with
+    /// `true`, Sill comes in front too.
+    @ObservationIgnored var showMainWindow: ((Bool) -> Void)?
     @ObservationIgnored var showLog: (() -> Void)?
     /// Shows the pairing window with this offer (or brings it forward with the same code).
     @ObservationIgnored var showPairing: ((RemoteAccess.PairingOffer) -> Void)?
@@ -61,6 +64,8 @@ final class AppModel {
     @ObservationIgnored var showCableNotice: ((CableNotice) -> Void)?
     /// TEST ONLY (-SillSettingsAfter): the Settings window's controller, once it has been made.
     @ObservationIgnored var settingsWindowForTests: (() -> SettingsWindowController?)?
+    /// TEST ONLY (-SillMainWindowAfter): the main window's controller, once it has been made.
+    @ObservationIgnored var mainWindowForTests: (() -> MainWindowController?)?
 
     @ObservationIgnored private var loggedStatus: String?
     @ObservationIgnored private var napActivity: NSObjectProtocol?
@@ -192,14 +197,6 @@ final class AppModel {
     /// and its key are a test's.
     var viewerOffered: Bool { !(Self.bundled && synthetic) }
 
-    /// The status menu's viewer item, from MacViewer's state; none where the viewer is not offered.
-    var viewerMenuItem: ViewerMenuItem {
-        guard viewerOffered else { return .notOffered }
-        switch MacViewer.shared.state {
-        case .idle: return .connect
-        case .viewing(let name): return .viewing(name)
-        }
-    }
 
     #if DEBUG
     /// TEST ONLY (the bare binary): the viewer's launch arguments (MacViewer.startFromLaunchArguments), once
