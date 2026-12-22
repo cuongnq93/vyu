@@ -1225,6 +1225,44 @@ DEBUG `-SillPasteDelay <s>` moves it after the receipt (0: right behind it);
 `-SillSettings 1 -SillSettingsCloseAt <s>` holds the Settings panel over the
 chip until then; the console's "clipboard: …" lines say what happened.
 
+### Files between two Macs (issue #5)
+
+A file copied in the Finder on one Mac pastes as that file in the Finder on the
+other, between the Mac being viewed and the Mac running Sill.app's viewer, both
+ways (kind 46, `ClipboardFiles`; docs/clipboard-plan.md, "Files between two
+Macs"). An iPhone, an iPad and an Android device take none and keep getting a
+file's name as text. The bytes are pushed as the copy is made, not fetched when
+the other side pastes: a pasteboard promise would block the pasting app for the
+whole transfer (measured: the pasteboard server waits for a lazy data provider
+with no timeout, 40 s served in full).
+
+The limit is each Mac's own and the smaller of the two counts: Settings ›
+General's "Files on the clipboard" on the Mac being viewed (saved as
+`clipboardFileLimit`, 64 MB unless changed, Off to 1 GB; `-SillSetAfter '<s>
+clipboardFileLimit=8388608'` in the bare app) and the same row in the viewer's
+Settings popover (`Sill.clipboardFileLimit`, `-Sill.clipboardFileLimit N` for
+one run), with the CLI's `--clipboard-file-limit=BYTES`. A copy over it sends
+nothing, says why in the log of the Mac it was copied on, and its name still
+goes as text. A folder or a package is not copied yet, and says so; a copy is
+restartable, not resumable, so a move or a lost connection ends it.
+
+The files that arrive go to
+`$TMPDIR/me.saffer.sill.clipboard/<launch>/<transfer>/` and onto the clipboard
+as file URLs; every other launch's folder goes when a copy arrives, and the
+newest two of this launch stay. While a copy crosses, the viewer's Settings
+popover shows how far it has got with a Cancel, and both Macs log one line at
+its start and its end. The host's chunks go out on the sound's send path, never
+counted in `inflight`, and the copy's own window (2 MiB unacknowledged at most)
+keeps that queue short, so the picture keeps streaming.
+
+Testing it: `Scripts/mac-viewer/loopback.sh`'s runs 12 to 14 drive a viewer
+against a synthetic host, both on named test pasteboards, never this Mac's
+clipboard: files both ways byte for byte, a copy over the limit at each end,
+200 MB through `Scripts/sillrelay.py` (shaped, standing in for Tailscale) with
+the picture still streaming, and a cancel. `Scripts/mac-viewer/pasteboard.swift`
+gained `writefiles NAME PATH…` and `readfiles NAME`, and the viewer's input
+script a `cancelfiles` step.
+
 ## The Mac's menus on the device
 
 The app a device streams keeps its menu bar on the Mac, and the device shows

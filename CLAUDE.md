@@ -8,6 +8,43 @@ Formerly winstream; the folder still carries the old name.
 
 ## Current step
 
+**Files on the clipboard between two Macs (2026-12-22, branch `clipboard-files` from main at 3abf7beb; issue
+#5).** Copying a file in the Finder on one Mac pasted only its name on the other, because kind 32 carries
+text alone. Now a copy's files cross on **kind 46** (`ClipboardFiles`, after the keyframe request's 44 and
+the 45 upstream holds for the Pencil), both ways between the Mac being viewed and the Mac running Sill.app's
+viewer; an iPhone, an iPad and an Android device say nothing of files, are sent none, and keep getting the
+name as text. Additive: the generation is `WindowList.clipboard` 2, and each peer says what it takes in its
+kind 32 (`Clipboard.accepts` 2 with `maxFileBytes`, its own limit), so a peer from before is untouched.
+- The wire: type 1 an offer (JSON `FileOffer`, the names and sizes), type 2 a chunk (`transfer` UInt32,
+  `file` UInt16, `offset` UInt64, 256 KB of bytes at most, under `maxClientPayload` so the same message
+  goes either way), type 3 a cancel, type 4 an ack. The receiver acks each chunk it has written and the
+  sender sends while `sent - acked` is within `windowBytes` (2 MiB), so neither end queues the copy. The
+  host's chunks go out on the sound's send path (`StreamServer.sendClipboardFile`): never in `inflight`,
+  their bytes in `pendingBytes` and `takenThisSecond`, so the picture keeps streaming and the link judge
+  sees them. A locked Mac withholds kind 46 and takes none (LockPolicy).
+- Pushed as the copy is made, not fetched at the paste: a pasteboard promise must hand the pasting app a
+  `public.file-url` of a file already on disk, so a lazy fetch blocks it for the whole transfer (measured
+  here: the pasteboard server waits for a lazy `NSPasteboardItemDataProvider` with no timeout, 40 s served
+  in full, the reader blocked throughout) on the owner's main thread, which in Sill.app also carries the
+  host. Pushing keeps the wait in Sill, with a progress line and a Cancel, and the paste is instant.
+- The limit is each Mac's own, the smaller counting: Settings › General's "Files on the clipboard"
+  (`HostConfig.clipboardFileLimit`, 64 MB unless changed, Off to 1 GB), the viewer's Settings popover
+  (`Sill.clipboardFileLimit`), the CLI's `--clipboard-file-limit=BYTES`. Over it nothing crosses, one line
+  says why on the Mac the copy was made, and the name still goes as text. A folder or a package is not
+  copied yet and says so; a copy is restartable, not resumable (a move or a lost connection ends it), one
+  each way at a time.
+- Where: `ClipboardFileSession` and `ClipboardFileStore` in `Sources/SillHost`, compiled into Sill.app's
+  client through symlinks as the iOS session code is, so one copy of each serves both Macs. What arrives
+  goes to `$TMPDIR/me.saffer.sill.clipboard/<launch>/<transfer>/` under `ClipboardFiles.safeName` (a hostile
+  path cannot climb out), then onto the clipboard as file URLs with the names as text, marked as this
+  launch's own. Every other launch's folder goes when a copy arrives; the newest two of this launch stay.
+- Verified: `Tests/checks/clipboard-files` 6,254 checks and its mutants (in CI's matrix); `run-all.sh`;
+  `swift build -c release`, no new warning; the iOS app for the generic simulator; `loopback.sh`'s new runs
+  12 to 14 (files both ways byte for byte, a copy over the limit at each end, 200 MB through a shaped relay
+  with the picture still streaming, a cancel) beside the runs before them; the previews.
+- **Untested, for the owner:** the real thing, two Macs in the Finder (a file, several files, a file with a
+  space in its name, a large one), and through Tailscale.
+
 **Security fixes (2026-11-08/12, branch `security-fixes` from main at 30c2130, the Swift half of the security
 review of 2026-11-08; personal repository, not pushed).** F1 Sill.app's password copies (the suggested unattended
 password, the one-time password) written as a device's text is, for this Mac only and marked with this launch's
@@ -7248,7 +7285,12 @@ good.
   by name, and its fingers), sent only to a host whose `WindowList.gestures`
   is 1 or more. `Clipboard.swift` — `Clipboard` (kind 32, both ways: `text`,
   `image` reserved for a later generation, a device's `stop`) and its 256 KB
-  cap; `ClipboardPolicy.swift` — the clipboard's rules for both ends (what a
+  cap; `ClipboardFiles.swift` — files on the clipboard
+  between two Macs (kind 46, issue #5): the generation (`WindowList.clipboard` 2, `Clipboard.accepts`),
+  the limits at each end and the smaller counting, what a copy with file URLs becomes (`decide`), the
+  names written on the other Mac (`safeName`), the sender's window, the receiver's order, and
+  `ClipboardFileMessage`'s four types (an offer, a chunk, a cancel, an ack); pure,
+  `Tests/checks/clipboard-files`. `ClipboardPolicy.swift` — the clipboard's rules for both ends (what a
   device's message asks of the host and the rate, which a stop never meets;
   which change of the Mac's pasteboard the host sends and to whom, and only
   while macOS allows every read (`MacAccess`); the device's subscription,
@@ -7367,7 +7409,11 @@ good.
   the listener built with or without peer-to-peer and replaced live when Direct
   Wireless changes, and turned off, the devices on peer-to-peer Wi-Fi
   disconnected; the test-only SILL_TEST_SERVICE_TYPE, SILL_TEST_SWAP_FAIL,
-  SILL_TEST_PEER_TO_PEER_INTERFACE and SILL_TEST_LOOPBACK), `ClientLink`
+  SILL_TEST_PEER_TO_PEER_INTERFACE and SILL_TEST_LOOPBACK), `ClipboardFileSession` and `ClipboardFileStore` (files on the
+  clipboard, kind 46, issue #5: one connection's copies both ways on a queue of its own, and the disk
+  side, a copy read out and the one that arrives written into `$TMPDIR/me.saffer.sill.clipboard`;
+  Foundation only, compiled into Sill.app's client too through symlinks in `Sources/SillClient/Mac`),
+  `ClientLink`
   (which route a client came by, from its endpoint's scope, and the menu card's
   word for it: Wired, Wi-Fi, Direct or none; pure, checked on its own with
   `swiftc -package-name sill`, which its `package` access needs),
@@ -8337,6 +8383,9 @@ SILL_TEST_NO_SCREEN=1 SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TES
 SILL_TEST_FIREWALL=executable SILL_TEST_NO_SCREEN=1 SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 .build/release/SillHost --synthetic   # TEST ONLY: the macOS firewall's answers canned (executable|bundle|both|all|off|allowed|unreadable, or a file holding one, read at each check): "Firewall: the macOS firewall blocks Sill’s executable, …"
 /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate; …/socketfilterfw --listapps; …/socketfilterfw --getappblocked PATH   # the firewall, read-only as any user; never --unblockapp, --add, --remove or --set* (they change it, with sudo)
 python3 Scripts/sillclient.py PORT 6 none --clipboard --copy=hello@2 --expect=clipboard=none   # subscribe, send text as a device's Paste does; each kind 32 printed
+swift run -c release SillHost --clipboard-file-limit=8388608   # files on the clipboard (kind 46, issue #5) held to 8 MB this run; 0 is Off, 1 GB at most, and the other Mac's own limit counts too
+$T/pasteboard writefiles me.saffer.sill.test.NAME FILE…; $T/pasteboard readfiles me.saffer.sill.test.NAME   # TEST ONLY: a Finder-shaped file copy on a test pasteboard, and what landed (Scripts/mac-viewer/pasteboard.swift)
+Scripts/mac-viewer/loopback.sh                 # its runs 12 to 14: a copy's files both ways byte for byte, over the limit at each end, 200 MB through a shaped relay with the picture streaming, and a cancel
 SILL_TOUCHRIG_SIM='Sill touchrig' Tests/touchrig/run.sh new && Tests/touchrig/run.sh --rev origin/main base && Tests/touchrig/compare.py .build/touchrig/base.log .build/touchrig/new.log   # the surfaces under synthesized touches
 Tests/checks/run-all.sh                 # every pure check, as CI runs them (~5 min; --mutants adds the mutants, well over an hour)
 Scripts/pacing/run.sh                   # remote pacing and the link's judge, this tree against origin/main, no encoder, all on loopback (~25 min; --full ~45; --list)
@@ -8889,8 +8938,13 @@ device keeps working with Macs from the first public build on, or each says why
   32 subscribes, `{"stop":true}` ends it, `text` (at most 256 KB, the JSON at most 1 MiB) becomes
   the receiver's clipboard, `image` is reserved for that later generation; a subscription says what
   the device takes, `{}` being text alone, so a host sends `image` only to a connection whose
-  subscription carries a later field saying it takes images (`"accepts":2`, say), never to one that
-  sent `{}`; a hardware keyboard's characters (letters, digits, Space, Delete…) go to a host as keys
+  subscription carries a later field saying it takes it (`"accepts":2`), never to one that
+  sent `{}`; a copy's files (kind 46, `ClipboardFiles`, issue #5) go only between peers that both say
+  `accepts` 2 with their own `maxFileBytes`, and only from a host whose window list says `clipboard` 2,
+  with the four types as `ClipboardFileMessage` has them (an offer, a chunk of at most
+  `ClipboardFiles.chunkBytes` in order, a cancel, an ack), each within its cap (`maxOfferPayload`,
+  `maxChunkPayload`, `maxControlPayload`, every one under `maxClientPayload`, so the same message goes
+  either way); an iPhone, an iPad and an Android device send `{}` and are sent no file; a hardware keyboard's characters (letters, digits, Space, Delete…) go to a host as keys
   only when its window list says `keyRepeat` 1 or more (it repeats a key held between its down and its
   up, #162), to any other through iPadOS's text system as they always did; a locked Mac's window list
   (docs/locked-mac-plan.md): `locked` true with no windows and no `clipboard` while the Mac is locked or
