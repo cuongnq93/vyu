@@ -111,9 +111,12 @@ enum MainWindowContent {
         var left = guests
         for device in devices {
             var row = device
-            if let i = left.firstIndex(where: { $0.name == device.title }) {
+            if let i = left.firstIndex(where: { matches(device: device.title, guest: $0.name) }) {
                 let guest = left.remove(at: i)
                 row.guestID = guest.id
+                // The host marks a guest's connection "‹name› (guest)" (RemoteAccess): the row says
+                // Guest in its detail, so the mark would say it twice.
+                row.title = guest.name
                 row.detail = ["Guest", device.detail].compactMap { $0 }.joined(separator: " · ")
             }
             rows.append(row)
@@ -123,6 +126,15 @@ enum MainWindowContent {
                             detail: guestDetail(guest, now: now), guestID: guest.id))
         }
         return Group(rows: rows, empty: devices.isEmpty && guests.isEmpty ? emptyDevices : nil)
+    }
+
+    /// What the host adds to a guest's connection name (RemoteAccess: the trust snapshot names a guest's
+    /// key "‹name› (guest)"), so a guest is found by the row it is connected on.
+    static let guestMark = " (guest)"
+
+    /// Whether this connection is that guest's: its name, as the host gives it with or without its mark.
+    static func matches(device: String, guest: String) -> Bool {
+        device == guest || device == guest + guestMark
     }
 
     /// A guest with no connection of its own: "Guest · connected 7 min" (never under a minute: a guest

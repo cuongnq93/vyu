@@ -58,6 +58,21 @@ check("…the device's row disconnects it", row(merged, 1).guestID, "G1")
 check("…and says Guest before the numbers", row(merged, 1).detail,
       "Guest · 118 fps · frame age 9 ms · RTT 7 ms · Wi-Fi")
 check("…the stream's row is untouched", row(merged, 0), source)
+// The host marks a guest's connection "‹name› (guest)" (RemoteAccess's trust snapshot), which is how a
+// guest with a session is found; the row then says Guest once, in its detail.
+let marked = MainWindowContent.Row(id: "d4", symbol: "iphone", title: "Lan’s iPhone (iPhone16,1) (guest)",
+                                   detail: "60 fps · frame age 11 ms · RTT 8 ms · Wi-Fi")
+let liveGuest = MainWindowContent.devices(source: nil, devices: [marked],
+                                          guests: [guest("Lan’s iPhone (iPhone16,1)")], now: now)
+check("a guest's own connection: one row", liveGuest.rows.map(\.id), ["d4"])
+check("…its Disconnect", row(liveGuest, 0).guestID, "G1")
+check("…the mark dropped from the name", row(liveGuest, 0).title, "Lan’s iPhone (iPhone16,1)")
+check("…Guest said once, in the detail", row(liveGuest, 0).detail,
+      "Guest · 60 fps · frame age 11 ms · RTT 8 ms · Wi-Fi")
+check("the mark is the host's", MainWindowContent.guestMark, " (guest)")
+check("a name that only starts the same is another device",
+      MainWindowContent.matches(device: "iPad (iPad14,1) (guest) (2)", guest: "iPad (iPad14,1)"), false)
+
 let bare = MainWindowContent.Row(id: "d3", symbol: "ipad", title: "iPad (iPad14,1)")
 let mergedBare = MainWindowContent.devices(source: nil, devices: [bare], guests: [guest("iPad (iPad14,1)")], now: now)
 check("a guest on a device with no numbers yet: Guest alone", row(mergedBare, 0).detail, "Guest")

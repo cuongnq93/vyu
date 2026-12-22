@@ -5,7 +5,7 @@ import os, subprocess, sys, tempfile
 WT = sys.argv[1]; HERE = os.path.dirname(os.path.abspath(__file__))
 F = os.path.join(WT, "Sources/SillMenuBar/MainWindowContent.swift")
 SOURCE_FIRST = "        if let source { rows.append(source) }\n"
-MATCH = "            if let i = left.firstIndex(where: { $0.name == device.title }) {\n"
+MATCH = "            if let i = left.firstIndex(where: { matches(device: device.title, guest: $0.name) }) {\n"
 MERGED_DETAIL = '                row.detail = ["Guest", device.detail].compactMap { $0 }.joined(separator: " · ")\n'
 GUEST_ROW = ('            rows.append(Row(id: "guest:\\(guest.id)", symbol: guestSymbol, title: guest.name,\n'
              "                            detail: guestDetail(guest, now: now), guestID: guest.id))\n")
@@ -19,6 +19,11 @@ MUTANTS = [
     ("the devices reversed", "        for device in devices {\n", "        for device in devices.reversed() {\n"),
     # The merge of a guest into its device's row.
     ("no guest ever merged", MATCH, "            if let i: Int = nil {\n"),
+    ("a guest's own connection not found (the host's mark ignored)",
+     '        device == guest || device == guest + guestMark\n', "        device == guest\n"),
+    ("any name that starts the same taken for the guest's",
+     '        device == guest || device == guest + guestMark\n', "        device.hasPrefix(guest)\n"),
+    ("the merged row keeps the host's mark", "                row.title = guest.name\n", ""),
     ("every guest merged into the first device", MATCH, "            if let i = left.indices.first {\n"),
     ("a merged row keeps no Disconnect", "                row.guestID = guest.id\n", "                row.guestID = nil\n"),
     ("a merged row never says Guest", MERGED_DETAIL, "                row.detail = device.detail\n"),
