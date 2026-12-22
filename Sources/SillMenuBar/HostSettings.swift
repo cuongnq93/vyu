@@ -48,6 +48,7 @@ final class HostSettings {
         static let askedScreenRecording = "askedScreenRecording", askedAccessibility = "askedAccessibility"
         static let logShowsStats = "logShowsStats"
         static let shareClipboard = "shareClipboard"
+        static let clipboardFileLimit = "clipboardFileLimit"
         static let sendAudio = "sendAudio"
         static let showPairingWindowToScreenSharing = "showPairingWindowToScreenSharing"
         static let oneTimePassword = "oneTimePassword"
@@ -138,6 +139,9 @@ final class HostSettings {
             Key.remoteAddressName: "",
             // On, like the CLI: each device has its own switch.
             Key.shareClipboard: base.shareClipboard,
+            // 64 MB (ClipboardFiles.defaultLimit): modest over a remote link, enough for the documents
+            // and pictures a person copies between their own Macs; Settings › General changes it.
+            Key.clipboardFileLimit: base.clipboardFileLimit,
             // On, unlike the CLI (Noah, 2026-10-27: "Send Audio should be on by default"); a saved key
             // wins. The Mac keeps playing its own sound too.
             Key.sendAudio: base.sendAudio,
@@ -162,6 +166,7 @@ final class HostSettings {
                             // the host starts, and to which the Devices pane saves it.
                             requirePairing: base.requirePairing,
                             shareClipboard: defaults.bool(forKey: Key.shareClipboard),
+                            clipboardFileLimit: defaults.integer(forKey: Key.clipboardFileLimit),
                             sendAudio: defaults.bool(forKey: Key.sendAudio)).validated()
         remoteAddressName = defaults.string(forKey: Key.remoteAddressName) ?? ""
         showPairingWindowToScreenSharing = defaults.bool(forKey: Key.showPairingWindowToScreenSharing)
@@ -197,6 +202,7 @@ final class HostSettings {
         if config.remotePort != old.remotePort { defaults.set(config.remotePort, forKey: Key.remotePort) }
         if config.internetAccess != old.internetAccess { defaults.set(config.internetAccess, forKey: Key.internetAccess) }
         if config.shareClipboard != old.shareClipboard { defaults.set(config.shareClipboard, forKey: Key.shareClipboard) }
+        if config.clipboardFileLimit != old.clipboardFileLimit { defaults.set(config.clipboardFileLimit, forKey: Key.clipboardFileLimit) }
         if config.sendAudio != old.sendAudio { defaults.set(config.sendAudio, forKey: Key.sendAudio) }
     }
 

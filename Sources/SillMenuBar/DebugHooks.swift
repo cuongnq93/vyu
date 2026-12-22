@@ -440,12 +440,15 @@ enum DebugHooks {
         }
         // General's clipboard section in each of macOS's answers (ClipboardPolicy.MacAccess), and with
         // the switch off, when it says nothing of them.
-        let clipboardSamples: [(String, Bool, ClipboardPolicy.MacAccess)] = [
-            ("allowed", true, .allowed), ("notasked", true, .notAsked), ("asks", true, .asks), ("denied", true, .denied),
-            ("off-denied", false, .denied),
+        // The last of each is the files' limit (ClipboardFiles, issue #5): its steps, and Off.
+        let clipboardSamples: [(String, Bool, ClipboardPolicy.MacAccess, Int)] = [
+            ("allowed", true, .allowed, ClipboardFiles.defaultLimit), ("notasked", true, .notAsked, ClipboardFiles.defaultLimit),
+            ("asks", true, .asks, ClipboardFiles.defaultLimit), ("denied", true, .denied, ClipboardFiles.defaultLimit),
+            ("off-denied", false, .denied, ClipboardFiles.defaultLimit),
+            ("files-off", true, .allowed, 0), ("files-max", true, .allowed, ClipboardFiles.maxLimit),
         ]
-        for (sampleName, on, access) in clipboardSamples {
-            let section = Form { ClipboardSection(shareClipboard: .constant(on), access: access) }
+        for (sampleName, on, access, limit) in clipboardSamples {
+            let section = Form { ClipboardSection(shareClipboard: .constant(on), fileLimit: .constant(limit), access: access) }
                 .formStyle(.grouped)
                 .frame(width: 520)
                 .background(Color(nsColor: .windowBackgroundColor))

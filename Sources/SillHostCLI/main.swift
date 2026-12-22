@@ -58,6 +58,20 @@ config.directWireless = CommandLine.arguments.contains("--direct-wireless")
 // A --synthetic host shares a pasteboard of its own, never this Mac's clipboard.
 config.shareClipboard = !CommandLine.arguments.contains("--no-clipboard")
 
+// `SillHost --clipboard-file-limit BYTES`: the most a copy's files may be, this run (kind 46,
+// ClipboardFiles; issue #5). 64 MB by default, as in Sill.app, 0 for Off, 1 GB at most, and the other
+// Mac's own limit counts too (the smaller one wins). Only between two Macs: an iPhone, an iPad or an
+// Android device takes none and keeps getting a file's name as text.
+if let arg = CommandLine.arguments.first(where: { $0.hasPrefix("--clipboard-file-limit=") }) {
+    let raw = String(arg.dropFirst("--clipboard-file-limit=".count))
+    if let bytes = Int(raw) {
+        config.clipboardFileLimit = ClipboardFiles.limit(bytes)
+    } else {
+        FileHandle.standardError.write(Data("--clipboard-file-limit takes a number of bytes (0 turns it off).\n".utf8))
+        exit(2)
+    }
+}
+
 // `SillHost --audio`: Send Audio for this run, a beta (docs/audio-plan.md): every connected device that
 // plays the Mac's sound (its hello lists a codec) gets the streamed app's sound, or every app's for the
 // Desktop, or with --synthetic a test tone. Off by default, as in Sill.app: the Mac keeps playing its
