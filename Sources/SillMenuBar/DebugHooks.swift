@@ -69,6 +69,12 @@ import StreamProtocol
 ///     -SillMainWindowShot <dir>                each -SillMainWindowAfter step also writes the window
 ///                                              (title bar, toolbar, both groups) to
 ///                                              <dir>/main-<s>s.png
+///     -SillTailnetStatus <path>                the Discovered tab's Tailscale source reads that file in
+///                                              place of running `tailscale status --json`, and the pane
+///                                              opens on Discovered (whose appearing asks for a scan); the
+///                                              probe itself is the real one. It also lets a run with
+///                                              -SillViewerNoBrowse look on the tailnet (loopback.sh's
+///                                              tailnet run)
 ///     -SillTestScreenHeight <points>           the Settings window fits the top <points> of its
 ///                                              screen's visible frame, as if the screen were that
 ///                                              short with the Dock at its bottom
@@ -115,7 +121,8 @@ enum DebugHooks {
                              "SillCableNoticeAfter", "SillPasswordAfter", "SillMenuAfter", "SillPrintMenuAfter",
                              "SillSettingsAfter", "SillMainWindowAfter", "SillQuitAfter"]
     /// The Settings and main windows' test arguments (issue #59), which Sill.app itself ignores too.
-    static let windowHooks = ["SillTestScreenHeight", "SillSettingsShot", "SillMainWindowShot"]
+    static let windowHooks = ["SillTestScreenHeight", "SillSettingsShot", "SillMainWindowShot",
+                              "SillTailnetStatus"]
 
     /// TEST ONLY (-SillTestScreenHeight <points>, and -SillSettingsAfter's height=): the Settings
     /// window fits the top <points> of its screen's visible frame (SettingsWindowFit.visible). Nil in

@@ -1742,8 +1742,25 @@ window first draws its Macs group: no browsing, no socket, no CPU before that.
   a regular app (Dock icon, ⌘Tab) while the main window or the viewer is open, and a menu bar app again once
   they are closed.
 
+- **Where it looks for Macs** (the main window's Discovered tab, a switch each, both on unless turned off,
+  neither ever sent to a Mac): **Local network**, Bonjour on the networks this Mac is on, which off stops
+  both browsers and empties the tab (the saved Macs stay, and Recent lists each of them as not on this
+  network); and **Tailscale**, the Macs on this Mac's own Tailscale network. The Tailscale one reads
+  `tailscale status --json` through Tailscale's own tool, read-only (never `up`, `down`, `set`, `login` or
+  `logout`), and asks each online Mac of the tailnet whether its remote door answers Sill's own TLS
+  application protocol, four at a time, 3 s each and 15 s for the whole scan. The question is a handshake
+  that is always refused: nothing pairs, no Sill message is sent and no certificate of this Mac's leaves.
+  It looks when the tab appears and the last look is over 30 s old, when the switch turns on, and from
+  Refresh beside the switches; never on a timer. A card there is not paired with: a click hands its address
+  to Add a Mac, which asks for the Mac's password or the code it shows, as a typed address does. With no
+  Tailscale, none running or none signed in, the switch is dimmed and the line says which. A Mac that both
+  sources find has one card: the two names are read as one Mac's when they fold alike (lower case, letters
+  and digits only), so "Noah's MacBook Pro" and "noahs-macbook-pro" are one. Names that differ in more than
+  punctuation are two, and that Mac shows twice.
+
 Its settings are in Sill's domain, `me.saffer.sill.mac`: `Sill.savedMacs`, `Sill.shareClipboard`,
-`Sill.captureSystemShortcuts`, `Sill.viewerFullWindow`, `Sill.soundMuted`, `Sill.clipboardHandled`. Its device key is in the keychain
+`Sill.captureSystemShortcuts`, `Sill.viewerFullWindow`, `Sill.soundMuted`, `Sill.clipboardHandled`,
+`Sill.discoverLocalNetwork`, `Sill.discoverTailnet`. Its device key is in the keychain
 the host's identity uses (the data-protection keychain for a build with the entitlement, else the login
 keychain).
 
@@ -1764,7 +1781,12 @@ this Mac's loopback:
   password, or the one-time password in any case and with its dash (the password runs). It prints
   "harness: typing the password instead of asking", never the password, and a refusal "pairing: failed:
   ‹the words the person reads›".
-- `-SillViewerNoBrowse 1`: no Bonjour (no Local Network prompt, no real Mac listed).
+- `-SillViewerNoBrowse 1`: no Bonjour (no Local Network prompt, no real Mac listed), and no look on the
+  Tailscale network either, unless `-SillTailnetStatus` says otherwise.
+- `-SillTailnetStatus <path>`: the Discovered tab's Tailscale source reads that file in place of running
+  `tailscale status --json`, and the pane opens on Discovered, whose appearing is what asks for a scan
+  (loopback.sh's tailnet run: canned JSON naming a Mac at `127.0.0.1`, where a synthetic host's remote
+  door listens on 7455). The probe itself is the real one. Sill.app ignores it.
 - `SILL_TEST_DEVICE_DIR=<dir>`: the device key in that folder (0600 in a 0700 folder), never a keychain.
 - `-SillViewerPasteboard <name>`: the client's clipboard, a pasteboard under `me.saffer.sill.test.` (default
   `me.saffer.sill.test.viewer`); the bare binary never uses this Mac's clipboard.
@@ -1783,7 +1805,8 @@ this Mac's loopback:
 and `--one-time-password` (pwpair, pwpause, guest, guestsettings, and oldhost, against a host built from
 `git archive` of the commit before password access), and otp, against a third whose one-time password is not
 fixed, so it changes (a guest's use, five wrong tries, a paired device typing it, which stays paired), and
-checks every line the hosts and the clients print.
+tailnet, the Discovered tab's Tailscale source against a fifth host on 127.0.0.1:7455 (skipped while that
+port is busy), and checks every line the hosts and the clients print.
 Run it alone, with the screen unlocked; the shell needs Accessibility (the host reads the menus of
 `Scripts/menufixture.swift`). `Scripts/mac-viewer/pasteboard.swift` reads and writes its test pasteboards, and
 `Scripts/mac-viewer/pwclient.swift` is the password runs' test client (Connecting with a password, above).
