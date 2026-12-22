@@ -5,24 +5,25 @@ import os, shutil, subprocess, sys, tempfile
 WT = sys.argv[1]
 HERE = os.path.dirname(os.path.abspath(__file__))
 F = "ClipboardFiles.swift"
+W = "ClipboardFileWire.swift"      # the framing alone (ClipboardFileMessage)
 P = "ClipboardPolicy.swift"
 MUTANTS = [
     # The kind and the wire.
     ("kind 46 as 45", "StreamMessage.swift", "case clipboardFile = 46", "case clipboardFile = 45"),
-    ("a chunk's header 14 bytes", F, "public static let chunkHeaderBytes = 15", "public static let chunkHeaderBytes = 14"),
-    ("an empty chunk taken", F, "guard d.count <= maxChunkPayload, d.count > chunkHeaderBytes else { return nil }",
+    ("a chunk's header 14 bytes", W, "public static let chunkHeaderBytes = 15", "public static let chunkHeaderBytes = 14"),
+    ("an empty chunk taken", W, "guard d.count <= maxChunkPayload, d.count > chunkHeaderBytes else { return nil }",
      "guard d.count <= maxChunkPayload, d.count >= chunkHeaderBytes else { return nil }"),
-    ("a chunk over its cap taken", F, "guard d.count <= maxChunkPayload, d.count > chunkHeaderBytes else { return nil }",
+    ("a chunk over its cap taken", W, "guard d.count <= maxChunkPayload, d.count > chunkHeaderBytes else { return nil }",
      "guard d.count > chunkHeaderBytes else { return nil }"),
-    ("an offer over its cap taken", F, "guard d.count <= maxOfferPayload, let offer", "guard let offer"),
-    ("an ack of any length taken", F, "guard d.count == 13 else { return nil }", "guard d.count >= 13 else { return nil }"),
-    ("a type this build does not know taken as a chunk", F, "        default:\n            return nil\n        }\n    }\n}",
+    ("an offer over its cap taken", W, "guard d.count <= maxOfferPayload, let offer", "guard let offer"),
+    ("an ack of any length taken", W, "guard d.count == 13 else { return nil }", "guard d.count >= 13 else { return nil }"),
+    ("a type this build does not know taken as a chunk", W, "        default:\n            return nil\n        }\n    }\n}",
      "        default:\n            return .ack(transfer: 0, received: 0)\n        }\n    }\n}"),
-    ("a chunk's file read from the offset's place", F, "file: Int(d.readBigEndian(UInt16.self, at: 5)),",
+    ("a chunk's file read from the offset's place", W, "file: Int(d.readBigEndian(UInt16.self, at: 5)),",
      "file: Int(d.readBigEndian(UInt16.self, at: 7)),"),
-    ("an ack's count read as 32 bits", F, "received: Int(d.readBigEndian(UInt64.self, at: 5) & 0x7fff_ffff_ffff_ffff))",
+    ("an ack's count read as 32 bits", W, "received: Int(d.readBigEndian(UInt64.self, at: 5) & 0x7fff_ffff_ffff_ffff))",
      "received: Int(d.readBigEndian(UInt32.self, at: 5)))"),
-    ("a chunk's offset written as 32 bits", F, "d.appendBigEndian(UInt64(truncatingIfNeeded: offset))",
+    ("a chunk's offset written as 32 bits", W, "d.appendBigEndian(UInt64(truncatingIfNeeded: offset))",
      "d.appendBigEndian(UInt32(truncatingIfNeeded: offset))"),
     # The generation and what each peer says it takes.
     ("the files' generation 1", F, "public static let generation = 2", "public static let generation = 1"),

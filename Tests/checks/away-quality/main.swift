@@ -94,13 +94,26 @@ do {
     check(!off.validated().shareClipboard && standard.validated().shareClipboard, "validated keeps it either way")
     let made = HostConfig(maxFPS: 60, captureScale: 1, bitrate: 8_000_000, awayBitrate: 4_000_000, awayCaptureScale: 1, prioritizeSpeed: false,
                           virtualDisplay: false, directWireless: false, remoteAccess: false, remotePort: 7455, internetAccess: false,
-                          requirePairing: true, shareClipboard: false, sendAudio: false)
+                          requirePairing: true, shareClipboard: false,
+                          clipboardFileLimit: ClipboardFiles.defaultLimit, sendAudio: false)
     check(!made.shareClipboard, "a HostConfig made with it off has it off (as Sill.app's settings make one)")
     let all = HostSettingsChange(token: 1, maxFPS: 60, bitrate: 25_000_000, captureScale: 1, prioritizeSpeed: true, virtualDisplay: true,
                                  directWireless: true)
     check(!off.applying(all).shareClipboard && !off.applyingAway(all).shareClipboard
           && standard.applying(all).shareClipboard && standard.applyingAway(all).shareClipboard,
           "a device's change never moves it, at home or away")
+    // Files on the clipboard (issue #5): the Mac's own, like Share clipboard with devices, so no device
+    // moves it and nothing of it is in a device's state or change.
+    eq(standard.clipboardFileLimit, ClipboardFiles.defaultLimit, "64 MB in standard")
+    var huge = standard; huge.clipboardFileLimit = 1 << 40
+    eq(huge.validated().clipboardFileLimit, ClipboardFiles.maxLimit, "validated holds it to 1 GB")
+    var negative = standard; negative.clipboardFileLimit = -1
+    eq(negative.validated().clipboardFileLimit, 0, "and a negative limit to Off")
+    var smaller = standard; smaller.clipboardFileLimit = 8 << 20
+    eq(standard.changes(to: smaller), "clipboard files 64 MB → 8 MB", "changes: the limit in words")
+    check(standard.applying(all).clipboardFileLimit == standard.clipboardFileLimit
+          && standard.applyingAway(all).clipboardFileLimit == standard.clipboardFileLimit,
+          "a device's change never moves it")
 }
 
 // Sill.app's defaults (HostConfig.app, which its HostSettings registers): the CLI's with the virtual
