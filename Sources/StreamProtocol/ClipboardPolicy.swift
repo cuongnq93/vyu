@@ -43,6 +43,28 @@ public enum ClipboardPolicy {
 
     /// A device's subscription: `{}`.
     public static var subscription: Data { Wire.encode(Clipboard()) }
+    /// A Mac's subscription, which also says what it takes of a copy's files (issue #5), its limit at
+    /// Off (0) included: a Mac that takes none is then known to be a Mac, and says so again when its
+    /// limit changes, where a peer of the text generation (`{}`) never does.
+    public static func subscription(fileLimit: Int) -> Data {
+        Wire.encode(Clipboard(accepts: ClipboardFiles.generation, maxFileBytes: ClipboardFiles.limit(fileLimit)))
+    }
+    /// What a host answers a subscriber with, and sends again when its limit changes, so the peer
+    /// knows what this Mac takes of a copy's files before anything is copied. A device of the text
+    /// generation ignores it: it carries no text.
+    public static func announcement(fileLimit: Int) -> Data { subscription(fileLimit: fileLimit) }
+    /// What a peer's kind 32 says it takes of a copy's files; nil from one of the text generation
+    /// (no `accepts`, an older generation, or a payload that does not decode), which is never sent
+    /// a file. The limit it names is held to 0…`ClipboardFiles.maxLimit`.
+    public static func peerTakesFiles(_ payload: Data) -> ClipboardFiles.Peer? {
+        guard let clip = Wire.decode(Clipboard.self, from: payload),
+              let accepts = clip.accepts, accepts >= ClipboardFiles.generation else { return nil }
+        return ClipboardFiles.Peer(maxFileBytes: ClipboardFiles.limit(clip.maxFileBytes ?? 0))
+    }
+    /// Whether the Mac's list says it takes and sends a copy's files, not text alone.
+    public static func hostTakesFiles(_ hostClipboard: Int?) -> Bool {
+        (hostClipboard ?? 0) >= ClipboardFiles.generation
+    }
     /// A device's switch going off: `{"stop":true}`.
     public static var stopping: Data { Wire.encode(Clipboard(stop: true)) }
 
