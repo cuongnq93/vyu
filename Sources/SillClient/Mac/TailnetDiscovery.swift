@@ -248,4 +248,19 @@ package enum TailnetDiscovery {
     }
 
     private static func count(_ n: Int, _ thing: String) -> String { "\(n) \(thing)\(n == 1 ? "" : "s")" }
+
+    /// What the Discovered tab says with no card on it, which follows the two switches: the tab looks
+    /// nowhere at all when both are off, and never promises a source that is off.
+    package static func emptyDiscovered(localNetwork: Bool, tailnet: Bool) -> (title: String, text: String) {
+        switch (localNetwork, tailnet) {
+        case (false, false):
+            return ("Looking nowhere", "Turn on your local network or your Tailscale network above to look for Macs.")
+        case (false, true):
+            return ("Looking for Macs", "Macs running Sill on your Tailscale network show here.")
+        case (true, false):
+            return ("Looking for Macs", "Macs running Sill on this network show here. One away from home is reached by its address.")
+        case (true, true):
+            return ("Looking for Macs", "Macs running Sill on this network or your Tailscale network show here.")
+        }
+    }
 }

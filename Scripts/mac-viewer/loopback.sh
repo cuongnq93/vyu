@@ -32,6 +32,10 @@
 #   10. oldhost: a host built from before password access answers a password `closed`: "Update Sill on …";
 #   11. otp: a third host, its one-time password not fixed, so it changes: when a guest uses it, after five wrong
 #       tries (the first of them the old one), and when a device already paired types it, which stays paired.
+# The Discovered tab's second source (the main window):
+#   12. tailnet: canned Tailscale status (-SillTailnetStatus, never the CLI) naming two online Macs, one of them
+#       a fifth synthetic host on 127.0.0.1:7455; the client asks both and finds the one running Sill, and the
+#       host it asked logs no connection. Skipped while 127.0.0.1:7455 is busy.
 # The password runs' test client is Scripts/mac-viewer/pwclient.swift, built here with StreamProtocol's sources:
 # sillclient.py's --pair-password and --pair-one-time need a Python with TLS 1.3, which this Mac's python3
 # (3.9.6, LibreSSL 2.8.3) is not. Nothing prints the password: the runs check it is in no log.
@@ -100,12 +104,13 @@ run_client() {
     wait "$pid" 2>/dev/null
     return 0
 }
-host=""; host2=""; host3=""; host4=""; fixture=""
+host=""; host2=""; host3=""; host4=""; host5=""; fixture=""
 cleanup() {
     if [ -n "$host" ]; then kill -TERM "$host" 2>/dev/null; wait "$host" 2>/dev/null; fi
     if [ -n "$host2" ]; then kill -TERM "$host2" 2>/dev/null; wait "$host2" 2>/dev/null; fi
     if [ -n "$host3" ]; then kill -TERM "$host3" 2>/dev/null; wait "$host3" 2>/dev/null; fi
     if [ -n "$host4" ]; then kill -TERM "$host4" 2>/dev/null; wait "$host4" 2>/dev/null; fi
+    if [ -n "$host5" ]; then kill -TERM "$host5" 2>/dev/null; wait "$host5" 2>/dev/null; fi
     if [ -n "$fixture" ]; then kill -TERM "$fixture" 2>/dev/null; wait "$fixture" 2>/dev/null; fi
     "$T/pasteboard" release "$hostboard" 2>/dev/null; "$T/pasteboard" release "$viewerboard" 2>/dev/null
     # The board of the runs without -SillViewerPasteboard, whose viewer takes its change count as it opens.
@@ -486,6 +491,48 @@ else
 fi
 kill -TERM "$host4" 2>/dev/null; wait "$host4" 2>/dev/null; host4=""
 # RUN 11 END
+
+# RUN 12: tailnet. The main window's Discovered tab looks on this Mac's Tailscale network too: Tailscale's
+# own status is read, every online Mac of it is asked whether it runs Sill, and the ones that answer get a
+# card. Nothing of Tailscale runs here: -SillTailnetStatus hands the client canned JSON in place of the
+# CLI (TEST ONLY, the bare binary alone), and its one reachable peer is a fifth synthetic host on
+# 127.0.0.1:7455, the door every Mac listens on. The run is skipped when that port is busy, which it is
+# while Sill.app's own Remote Access listens here.
+if lsof -nP -iTCP:7455 -sTCP:LISTEN > /dev/null 2>&1; then
+    echo "skipped: run 12 (tailnet) needs 127.0.0.1:7455, which is busy"
+else
+    env "${test_env[@]}" SILL_TEST_REMOTE_DIR="$T/host5" \
+        "$bin/SillHost" --synthetic --pairing --remote=7455 > "$out/host5.log" 2>&1 &
+    host5=$!
+    for _ in $(seq 1 100); do grep -q 'Remote access: listening on port 7455' "$out/host5.log" && break; sleep 0.1; done
+    cat > "$T/tailnet.json" <<'JSON'
+{
+  "BackendState": "Running",
+  "Self": {"ID": "nSelf", "HostName": "this-mac", "DNSName": "this-mac.test.ts.net.", "OS": "macOS",
+           "Online": true, "TailscaleIPs": ["100.64.0.1"]},
+  "Peer": {
+    "nodekey:aaa": {"ID": "nDoor", "HostName": "loopback-mac", "DNSName": "loopback-mac.test.ts.net.",
+                    "OS": "macOS", "Online": true, "TailscaleIPs": ["127.0.0.1"]},
+    "nodekey:bbb": {"ID": "nQuiet", "HostName": "quiet-mac", "DNSName": "quiet-mac.test.ts.net.",
+                    "OS": "macOS", "Online": true, "TailscaleIPs": ["100.64.0.9"]},
+    "nodekey:ccc": {"ID": "nPhone", "HostName": "a-phone", "DNSName": "a-phone.test.ts.net.", "OS": "iOS",
+                    "Online": true, "TailscaleIPs": ["100.64.0.8"]},
+    "nodekey:ddd": {"ID": "nOff", "HostName": "asleep-mac", "DNSName": "asleep-mac.test.ts.net.",
+                    "OS": "macOS", "Online": false, "TailscaleIPs": ["100.64.0.7"]}
+  }
+}
+JSON
+    run_client tailnet 60 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic \
+        -SillLogFile "$out/tailnet.log" -SillViewerNoBrowse 1 -SillTailnetStatus "$T/tailnet.json" \
+        -SillMainWindowAfter 1 -SillQuitAfter 25
+    expect "$out/tailnet.log" 'Tailnet: 1 of 2 Macs on your Tailscale network runs? Sill\.' \
+        "the two online Macs asked, the one running Sill found"
+    expect "$out/host5.log" 'Remote access: listening on port 7455' "the fifth host's door"
+    absent "$out/host5.log" 'Client connected|Paired ' "the probe never connects, pairs or sends a thing"
+    absent "$out/tailnet.log" 'a-phone|asleep-mac|this-mac' "no phone, no Mac that is offline, and never this Mac"
+    kill -TERM "$host5" 2>/dev/null; wait "$host5" 2>/dev/null; host5=""
+fi
+# RUN 12 END
 
 if [ "$fail" = 0 ]; then echo "loopback: all passed"; else echo "loopback: FAILED"; fi
 exit "$fail"

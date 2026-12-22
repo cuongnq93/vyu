@@ -325,6 +325,14 @@ struct ConnectView: View {
     var viewing: String?
     var showViewer: () -> Void = {}
     var disconnectViewer: () -> Void = {}
+    /// The pane's Discovered tab: its two switches and the two things it asks of the scan. Its cards are
+    /// filled in here (`list`), never by the caller.
+    var discovery = ConnectPaneView.Discovery()
+    /// The Macs this Mac's Tailscale network answered Sill's door with (TailnetScan.answered). The cards
+    /// are made from these against the rows this view draws, so a Mac that Bonjour lists too has one card.
+    var tailnetAnswered: [TailnetDiscovery.Peer] = []
+    /// Which tab the pane opens on; Recent but in a loopback run of the Discovered tab (MacPane).
+    var paneTab = ConnectPaneView.Tab.recent
 
     @State private var adding = false
     /// The address the pane's Connect box was typed with, handed to Add a Mac.
@@ -383,8 +391,17 @@ struct ConnectView: View {
                 }
         case .pane:
             ConnectPaneView(model: model, actions: actions, viewing: viewing,
-                            showViewer: showViewer, disconnectViewer: disconnectViewer)
+                            showViewer: showViewer, disconnectViewer: disconnectViewer, discovery: paneDiscovery,
+                            tab: paneTab)
         }
+    }
+
+    /// The Discovered tab's own value, its cards made here against the rows drawn now.
+    private var paneDiscovery: ConnectPaneView.Discovery {
+        let g = groups
+        var d = discovery
+        d.found.cards = TailnetDiscovery.cards(answered: tailnetAnswered, rows: g.mine + g.network)
+        return d
     }
 
     private var groups: (mine: [ConnectRows.Row], network: [ConnectRows.Row]) {

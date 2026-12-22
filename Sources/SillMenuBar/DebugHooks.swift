@@ -520,6 +520,24 @@ enum DebugHooks {
             ("typed", mainWindow(shown, snapshot: viewed, pane: connectPane(address: "mac-mini.tail1234.ts.net"))),
             ("nomac", mainWindow(shown, snapshot: viewed, pane: connectPane(empty: true))),
             ("nomacs", mainWindow(shown, snapshot: viewed, macs: false)),
+            // The Discovered tab's two switches: looking on the local network off (the Bonjour rows go, the
+            // tailnet's cards stay), the tailnet off, both off, a scan under way, and a Mac with no
+            // Tailscale (its switch dimmed, the line saying why).
+            ("discovered-localoff", mainWindow(shown, snapshot: viewed,
+                                               pane: connectPane(tab: .discovered, empty: true,
+                                                                 discovery: tailnet(localNetwork: false)))),
+            ("discovered-tailnetoff", mainWindow(shown, snapshot: viewed,
+                                                 pane: connectPane(tab: .discovered, discovery: tailnet(on: false)))),
+            ("discovered-bothoff", mainWindow(shown, snapshot: viewed,
+                                              pane: connectPane(tab: .discovered, empty: true,
+                                                                discovery: tailnet(localNetwork: false, on: false)))),
+            ("discovered-looking", mainWindow(shown, snapshot: viewed,
+                                              pane: connectPane(tab: .discovered,
+                                                                discovery: tailnet(state: .looking, cards: false)))),
+            ("discovered-notailscale", mainWindow(shown, snapshot: viewed,
+                                                  pane: connectPane(tab: .discovered,
+                                                                    discovery: tailnet(state: .unready(.noTailscale),
+                                                                                       cards: false)))),
         ]
         for (caseName, view) in paneCases {
             for (name, appearance) in appearances {
@@ -558,13 +576,29 @@ enum DebugHooks {
     /// The main window's right pane with made-up Macs (ConnectRows' own rule), in each of its states.
     private static func connectPane(viewing: String? = nil, tab: ConnectPaneView.Tab = .recent,
                                     empty: Bool = false, address: String = "",
+                                    discovery: ConnectPaneView.Discovery = tailnet(),
                                     edit: (inout ConnectListModel) -> Void = { _ in }) -> ConnectPaneView {
         let rows = connectRows()
         var model = ConnectListModel(mine: empty ? [] : rows.mine, network: empty ? [] : rows.network,
                                      status: viewing == nil ? "Not connected" : "Viewing \(viewing!)")
         edit(&model)
-        return ConnectPaneView(model: model, actions: ConnectListView.Actions(), viewing: viewing, tab: tab,
-                               address: address)
+        return ConnectPaneView(model: model, actions: ConnectListView.Actions(), viewing: viewing,
+                               discovery: discovery, tab: tab, address: address)
+    }
+
+    /// The Discovered tab's two switches and what the tailnet found, made up: a preview never runs
+    /// Tailscale's own tool and never probes a Mac (TailnetScan.allowed refuses a preview run too).
+    private nonisolated static func tailnet(localNetwork: Bool = true, on: Bool = true,
+                                            state: TailnetDiscovery.State = .listed(macs: 2, of: 3),
+                                            cards: Bool = true) -> ConnectPaneView.Discovery {
+        let made = [
+            TailnetDiscovery.Card(id: "tailnet:nA", name: "mac-pro-loft", address: "100.101.102.103",
+                                  subtitle: "Tailscale · 100.101.102.103"),
+            TailnetDiscovery.Card(id: "tailnet:nB", name: "mac-mini-shed", address: "mac-mini-shed.tail1234.ts.net",
+                                  subtitle: "Tailscale · mac-mini-shed.tail1234.ts.net"),
+        ]
+        return ConnectPaneView.Discovery(localNetwork: .constant(localNetwork), tailnet: .constant(on),
+                                         found: TailnetDiscovery.Pane(state: state, cards: cards && on ? made : []))
     }
 
     /// The Macs the main window's pane and the connect window's list are drawn with: saved Macs and

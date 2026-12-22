@@ -176,6 +176,19 @@ check("every line ends in a full stop or an ellipsis", [T.State.off, .unready(.n
                                                         .listed(macs: 1, of: 2)]
       .allSatisfy { T.line($0).hasSuffix(".") || T.line($0).hasSuffix("\u{2026}") })
 
+check("the empty tab with both sources on",
+      T.emptyDiscovered(localNetwork: true, tailnet: true)
+      == (title: "Looking for Macs", text: "Macs running Sill on this network or your Tailscale network show here."))
+check("the empty tab promises no source that is off",
+      !T.emptyDiscovered(localNetwork: false, tailnet: true).text.contains("this network")
+      && !T.emptyDiscovered(localNetwork: true, tailnet: false).text.contains("Tailscale"))
+check("the empty tab with both off says it looks nowhere",
+      T.emptyDiscovered(localNetwork: false, tailnet: false).title == "Looking nowhere"
+      && T.emptyDiscovered(localNetwork: false, tailnet: false).text
+      == "Turn on your local network or your Tailscale network above to look for Macs.")
+check("only both off looks nowhere", [(true, true), (true, false), (false, true)].allSatisfy {
+    T.emptyDiscovered(localNetwork: $0.0, tailnet: $0.1).title == "Looking for Macs" })
+
 // MARK: The two switches
 
 check("both sources are on unless they are turned off", {

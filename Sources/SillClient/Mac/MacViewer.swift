@@ -43,6 +43,10 @@ package final class MacViewer: NSObject, NSWindowDelegate, ObservableObject {
     package var mainWindow: MainWindow?
     /// The one client, from the first time the main window draws its pane on.
     private(set) var client: StreamClient?
+    /// The Discovered tab's other source: the Macs on this Mac's own Tailscale network. It runs nothing
+    /// until the pane asks it to, and nothing at all in a test run (`quiet`) or where the viewer is not
+    /// offered (TailnetScan.allowed).
+    let tailnet = TailnetScan()
     private var connectWindow: ViewerHostWindow?
     /// The connect window is open: from `showConnectWindow` until it closes or steps aside for the viewer. Not
     /// `isVisible`, which is false while it is minimized or Sill is hidden (⌘H).
@@ -65,7 +69,7 @@ package final class MacViewer: NSObject, NSWindowDelegate, ObservableObject {
     /// and the pane then says so.
     package func macPane() -> AnyView? {
         guard let c = makeClientIfNeeded() else { return nil }
-        return AnyView(MacPane(client: c, viewer: self))
+        return AnyView(MacPane(client: c, viewer: self, tailnet: tailnet))
     }
 
     /// The list of Macs forward: the main window where there is one, else the connect window, with the
@@ -148,6 +152,9 @@ package final class MacViewer: NSObject, NSWindowDelegate, ObservableObject {
         // The connect window lists Macs, without tiles (ConnectionList.Style.list): no session's end keeps a
         // picture of the Mac (ConnectionList.takesPreview), and none is shown.
         UserDefaults.standard.register(defaults: [ConnectionList.styleKey: ConnectionList.Style.list.rawValue])
+        // The Discovered tab's two sources, both on unless the person turned one off.
+        DiscoverySources.register(UserDefaults.standard)
+        tailnet.quiet = { [weak self] in self?.quiet ?? false }
         let c = StreamClient()
         client = c
         ClientHost.log("Viewer: device key \(Self.keyPlace).")
@@ -158,7 +165,9 @@ package final class MacViewer: NSObject, NSWindowDelegate, ObservableObject {
         #else
         let browse = true
         #endif
-        if browse { c.startBrowsing() }
+        // Looking on the local network is the Discovered tab's first switch; the pane turns it on and off
+        // from here on (MacPane), and a Mac that left it off never browses at all.
+        if browse && UserDefaults.standard.bool(forKey: DiscoverySources.localNetworkKey) { c.startBrowsing() }
         c.startRemote()          // saved Macs without this Mac's key are cleared
         watch(c)
         return c
@@ -410,19 +419,45 @@ extension StreamClient {
 }
 
 /// The main window's right pane: the connect list in its pane style, following the Mac being viewed, with
-/// Show and Disconnect on its card.
+/// Show and Disconnect on its card. It owns the Discovered tab's two switches, kept in Sill's own defaults
+/// and never sent to a Mac: the local network one starts and stops the client's browsers, and the
+/// Tailscale one the scan.
 private struct MacPane: View {
     let client: StreamClient
     @ObservedObject var viewer: MacViewer
+    @ObservedObject var tailnet: TailnetScan
+    @AppStorage(DiscoverySources.localNetworkKey) private var onLocalNetwork = true
+    @AppStorage(DiscoverySources.tailnetKey) private var onTailnet = true
 
     var body: some View {
         ConnectView(client: client, ownName: { ClientHost.facts.serviceName() }, style: .pane, viewing: viewing,
-                    showViewer: { viewer.showViewer() }, disconnectViewer: { viewer.disconnect() })
+                    showViewer: { viewer.showViewer() }, disconnectViewer: { viewer.disconnect() },
+                    discovery: ConnectPaneView.Discovery(
+                        localNetwork: $onLocalNetwork, tailnet: $onTailnet,
+                        found: TailnetDiscovery.Pane(state: tailnet.state),
+                        appeared: { tailnet.look() }, refresh: { tailnet.refresh() }),
+                    tailnetAnswered: tailnet.answered, paneTab: firstTab)
+            // Off: both browsers stop and every row they listed goes, the saved Macs untouched (Recent
+            // then lists each of them as not on this network). On: they start again.
+            .onChange(of: onLocalNetwork) { _, on in
+                if on { client.startBrowsing() } else { client.stopBrowsing() }
+                ClientHost.log("Viewer: looking for Macs on the local network is \(on ? "on" : "off").")
+            }
+            .onChange(of: onTailnet, initial: true) { _, on in tailnet.set(on: on) }
     }
 
     private var viewing: String? {
         if case .viewing(let name) = viewer.state { return name }
         return nil
+    }
+
+    /// Recent, as the pane always opens. TEST ONLY: with `-SillTailnetStatus` it opens on Discovered,
+    /// whose appearing is what asks for a scan, so a loopback run covers the live path.
+    private var firstTab: ConnectPaneView.Tab {
+        #if DEBUG
+        if TailnetScan.cannedStatus { return .discovered }
+        #endif
+        return .recent
     }
 }
 
