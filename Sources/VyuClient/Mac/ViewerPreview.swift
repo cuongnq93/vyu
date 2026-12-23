@@ -30,7 +30,8 @@ package enum ViewerPreview {
         return window
     }
 
-    /// The toolbar is the window's delegate's delegate: nothing else holds it.
+    /// An NSToolbar holds its delegate weakly, and in Vyu it is the viewer's controller that keeps
+    /// the ViewerToolbar alive. Nothing would here, so each one stays until the process exits.
     @MainActor private static var keptAlive: [ViewerToolbar] = []
 }
 

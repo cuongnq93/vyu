@@ -20,6 +20,70 @@ instructions.
 
 ## Current step
 
+**Vyu's own icon, and a README that shows Vyu for Mac (2026-12-23, branch
+`icon-readme` from `bb57ec1a`, with `main` merged in after the update check).**
+The artwork and the README's pictures were still Sill's: a window pane on a
+sill in teal on graphite, and six App Store screenshots of the iPad app. Both
+are Vyu's own now, and so are the sample names in every preview and fixture.
+
+- **The mark is two windows**: a window behind, the window you are viewing in
+  front of it, and that Mac's pointer in it, on a coral gradient (#FF8A5C down
+  to #D92E62), the direction the owner chose from four. Nothing in it is drawn
+  by hand: `Scripts/make-icon-art.py` holds the geometry once (the 1024 grid:
+  the window behind at (150, 226), the one in front at (314, 368), both 560 ×
+  430 with a corner of 84, the pointer a four-point polygon stroked 34 with
+  round joins) and writes every file from it — `design/AppIcon.svg`, the Icon
+  Composer document's three layers, the pre-masked art for macOS 14–15 and for
+  16 and 32 px, the four menu bar states, the Android adaptive and notification
+  icons with their VectorDrawables, and the iOS icon. `--check` writes nothing
+  and exits 1 when a file, or `StatusGlyph.swift`, has drifted from it.
+- It renders PNGs with Quick Look, which needed two findings to use: Quick Look
+  lays an SVG out in a page of its own and never draws one larger than that, so
+  a 21-point glyph asked for at 42 px came back 6 px wide (the wrapper is 1024
+  points whatever the art's units), and it flattens every thumbnail onto white,
+  so each picture is rendered on white and on black and the alpha solved from
+  the pair (a = 1 − (white − black), the black pass the colour premultiplied).
+  Without that the legacy icon's corners and every menu bar template were
+  opaque white.
+- **The menu bar**: `StatusGlyph.swift` draws the same mark from the same
+  numbers, scaled to the 21 × 18 pt box, the window behind outlined (a template
+  image is one colour) and each state cut out of the one in front — nothing,
+  a dot of radius 1.9, a picture 7 × 4.6, or a badge of radius 3 with a 1 pt
+  gap notched around it. The icon's pointer is no mark there: at 18 pt it is
+  six pixels across and reads as noise, looked at pixel for pixel against a
+  window-shaped hole before it was dropped.
+- **The README's pictures** are Vyu for Mac, in light and dark behind a
+  `<picture>`, with the icon above the title: the main window, the viewer
+  showing another Mac, the pairing window and Settings. Vyu draws them itself
+  through `-VyuReadmeShots <dir>`, which lays out the real windows offscreen —
+  the real toolbar, the real title bars — and writes each at 2×;
+  `Scripts/make-readme-shots.sh` builds the binary, runs it and copies the
+  eight into `design/screenshots`. Everything in them is made up, the viewer's
+  desktop included (`ViewerPreview`: a wallpaper, a menu bar and one window
+  with grey lines in it): no window of this Mac's, no wallpaper of Apple's, no
+  tailnet, nothing recorded, no window ordered in.
+- **The sample names**: "Noah’s MacBook Pro", "Noah’s iPad" and
+  "noahs-macbook-pro" were preview, mock and fixture data in the app, the
+  checks and the Android golden vectors. They are Alex's now, the same length,
+  so every truncation and layout holds; three assertions moved with them
+  ("alexs-macbook-pro" sorts where "noahs-" did not). The comments that record
+  Noah's decisions, and NOTICE and the README's credit, are untouched.
+- Verified: `swift build -c release`; `Tests/checks/run-all.sh`, all 77;
+  `Scripts/make-icon.sh` (actool, iconutil) and the `.icns` unpacked and looked
+  at at 32 and 128 px; `Scripts/make-app.sh` without `--install`, with
+  Assets.car and AppIcon.icns in the bundle; `Scripts/make-dmg.sh` ad hoc; the
+  iOS app for the generic simulator; the Android debug APK and its `:protocol`
+  tests against the golden written again; the app's `glyphs.png` against the
+  generated SVGs, pixel for pixel (worst difference 2 of 255); the icon looked
+  at at 1024, 128, 32 and 16 px and under the three Android masks; each of the
+  eight README pictures looked at, light and dark.
+- **Untested, for the owner:** the icon on a real Dock, in the Finder and in
+  Launchpad on macOS 26 or later, where Icon Composer's own lighting and mask
+  apply (only `actool`'s output and the pre-masked art could be looked at
+  here); the menu bar glyph in a real menu bar, light and dark, and with the
+  menu open; the Android launcher icon on a device; the disk image's window in
+  the Finder with its new coral arrow.
+
 **The update check is back, reading Vyu's own releases (2026-12-23, branch
 `update-check` from `ec290166`).** Commit `f3e920ab` had removed it when the
 fork's source of releases was still upstream's; it is back before the first
