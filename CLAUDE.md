@@ -103,7 +103,7 @@ icon, which is still Sill's artwork.
   wire-format test client), `vyurelay.py` (a shaping relay), and the
   harnesses `pacing/`, `audio/`, `encoder-check/`, `menu-check/`,
   `lock-check/`, `restore-probe/`, `mac-viewer/`.
-- `Tests/checks/` — 77 pure checks, a folder each (`main.swift`, `run.sh`,
+- `Tests/checks/` — 76 pure checks, a folder each (`main.swift`, `run.sh`,
   usually `mutants.py`). `run-all.sh [--mutants] [name…]` runs them, as CI
   does on every pull request. A change to a checked file updates its check,
   and any stale mutant pattern, in the same commit.
