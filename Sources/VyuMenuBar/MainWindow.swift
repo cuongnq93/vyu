@@ -58,9 +58,7 @@ struct MainWindowView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: "rectangle.on.rectangle.angled")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
+                IconMark(side: 24)
                 Text(MainWindowContent.windowTitle).font(.title3).bold()
             }
             .padding(.horizontal, 18)
@@ -446,5 +444,33 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
               let rep = frameView.bitmapImageRepForCachingDisplay(in: frameView.bounds) else { return false }
         frameView.cacheDisplay(in: frameView.bounds, to: rep)
         return (try? rep.representation(using: .png, properties: [:])?.write(to: url)) != nil
+    }
+}
+
+/// The app icon drawn small beside its name, from the 1024 grid of design/AppIcon.svg. Drawn, not
+/// loaded: the bare binary the previews run in has no icon of its own.
+private struct IconMark: View {
+    let side: CGFloat
+
+    var body: some View {
+        Canvas { ctx, size in
+            ctx.scaleBy(x: size.width / 1024, y: size.height / 1024)
+            func window(_ x: CGFloat, _ y: CGFloat) -> Path {
+                Path(roundedRect: CGRect(x: x, y: y, width: 560, height: 430), cornerRadius: 84)
+            }
+            let coral = Color(red: 0xD9 / 255, green: 0x2E / 255, blue: 0x62 / 255)
+            let top = Color(red: 0xFF / 255, green: 0x8A / 255, blue: 0x5C / 255)
+            ctx.fill(Path(roundedRect: CGRect(x: 0, y: 0, width: 1024, height: 1024), cornerRadius: 229),
+                     with: .linearGradient(Gradient(colors: [top, coral]), startPoint: .zero, endPoint: CGPoint(x: 0, y: 1024)))
+            ctx.fill(window(150, 226), with: .color(.white.opacity(0.42)))
+            ctx.fill(window(314, 368), with: .color(.white))
+            var pointer = Path()
+            pointer.addLines([CGPoint(x: 500, y: 478), CGPoint(x: 590, y: 712), CGPoint(x: 634, y: 612), CGPoint(x: 734, y: 568)])
+            pointer.closeSubpath()
+            ctx.fill(pointer, with: .color(coral))
+            ctx.stroke(pointer, with: .color(coral), style: StrokeStyle(lineWidth: 34, lineJoin: .round))
+        }
+        .frame(width: side, height: side)
+        .accessibilityHidden(true)
     }
 }

@@ -4,16 +4,17 @@
 
 # Vyu
 
-Any window from your Mac, on your iPhone and iPad.
+See and control one Mac from another, or from an iPhone or iPad.
 
-Vyu shows a window from your Mac, or the whole desktop, on your iPhone or
-iPad. You use it there with touch, a trackpad, a keyboard or Apple Pencil.
-Vyu for Mac captures the window, encodes it as HEVC video and sends it to the
-Vyu app on your device. Your taps, clicks, scrolls and keys go back to your
-Mac. Your Mac and your device connect on the same network, over a USB cable,
-with Direct Wireless Connection when they share no network, or through your
-own VPN, such as Tailscale, with Remote Access. There is no account and no
-server in between.
+Vyu shows a Mac's desktop, or one of its windows, on another Mac and lets you
+use it there: your clicks, scrolls and keys go back, sound comes along, and
+text and files copy and paste both ways. The same app does both jobs, so
+install it on each Mac. An iPhone or iPad can connect too, with touch, a
+trackpad, a keyboard or Apple Pencil.
+
+The connection is encrypted and goes straight between your devices: on the
+same network, over a USB cable, or away from home through your own VPN, such
+as Tailscale. There is no account and no server in between.
 
 [![CI](https://github.com/cuongnq93/vyu/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cuongnq93/vyu/actions/workflows/ci.yml)
 
@@ -169,29 +170,19 @@ Vyu for Mac. Every Mac, device and window in these is made up.
 Good to know: Vyu shows one window, or the whole desktop, at a time, and it
 plays your Mac's sound on your device as a beta, on by default. While the
 virtual display is on, the window your device shows isn't on your Mac's screen
-until you stop. The clipboard carries text only, up to 256 KB at a time, and
-only between apps that both have it. Your Mac needs to be awake, with Vyu
-open. Vyu may not be able to wake it. After a restart Vyu opens only once
+until you stop. The clipboard carries text, up to 256 KB at a time, and
+between two Macs files too: up to 64 MB a copy, or as much as 1 GB if you raise
+the limit at both ends, in Settings › General on the Mac you control and in the
+viewer's settings on the other. Folders are not copied yet. Your Mac needs to
+be awake, with Vyu open. Vyu may not be able to wake it. After a restart Vyu opens only once
 someone logs in, with Launch at Login on.
 Only the iPhones and iPads you paired can connect, unless you turn off Require
 pairing in Settings › Devices; then any device on your network can, still
-encrypted. Pairing at home came with Vyu for Mac 0.4.0 and Vyu for iPhone and
-iPad 0.5 (2), and each needs the other: the iPhone and iPad app shows an older
-Vyu for Mac as "Update Vyu", and an older iPhone and iPad app can't connect
-to Vyu for Mac 0.4.0 or later at home. Since 0.5.1 the two apps share one
-version number for each release. With Vyu for Mac 0.3.1 or earlier,
-connections on your local network, over the cable and over Direct Wireless
-Connection are not encrypted, and anything that reaches your Mac there can
-connect without pairing: update it.
+encrypted.
 Once a day Vyu for Mac asks GitHub whether a newer version has been released,
 and tells you in its menu, in its window and with one notification; it sends
 only its own version, and opens the release's page for you to download. Turn
 it off in Settings › General.
-Nightly builds: every night main changes, a notarized Vyu for Mac built from it
-goes to the [nightly pre-release](https://github.com/cuongnq93/vyu/releases/tag/nightly).
-A nightly is tested less than a release and can break; Vyu's update check never
-offers one, and going back from a nightly Vyu for Mac to the release keeps its
-settings and paired devices.
 
 ## Building from source
 
