@@ -221,11 +221,11 @@ let parsed = try! AddressParser.parse("100.101.102.103:7460").get()
 check("a linked address gets its kind and Tailscale's name", R.address(for: parsed) == MacAddress(host: "100.101.102.103", port: 7460, kind: "vpn", via: "Tailscale"))
 
 // MARK: A Mac set up again: two records, each dial its own key (the security review of 2026-11-08, S2)
-// Noah's devices of 2026-09-28: "Noah's MacBook Pro" (the old key, last reached at 500) and "(2)" (the new key,
-// paired at 900). Until 2026-11-08 a dial of the old one took the new key at an address naming one machine and
-// retired the old record (`successors`, `superseding`). The name is the Mac's own claim, so a Mac once paired could
-// take another's sessions by renaming itself: now a dial takes its pin alone (RemoteDialPolicy.takesKey), and the old
-// record fails as another key until the person Forgets it.
+// The report of 2026-09-28, two records of one Mac: "Alex’s MacBook Pro" (the old key, last reached at 500) and
+// "(2)" (the new key, paired at 900). Until 2026-11-08 a dial of the old one took the new key at an address naming
+// one machine and retired the old record (`successors`, `superseding`). The name is the Mac's own claim, so a Mac
+// once paired could take another's sessions by renaming itself: now a dial takes its pin alone
+// (RemoteDialPolicy.takesKey), and the old record fails as another key until the person Forgets it.
 let oldRec = savedMac(20, name: "Alex’s MacBook Pro", paired: 100, last: 500)
 var newRec = savedMac(21, name: "Alex’s MacBook Pro", paired: 900); newRec.typedAddresses = nil
 let office = savedMac(22, name: "Studio", paired: 950)
