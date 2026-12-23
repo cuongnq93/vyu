@@ -39,7 +39,9 @@ steps=("$@"); (( ${#steps} )) || steps=(parity stream harness probe keyframe)
 
 # The builds each step compares: the VyuHost binary, the harness binary, the environment.
 typeset -A HOST HARNESS ENVV
-HOST[base]=$OUT/tree-$BASE/.build/release/VyuHost; HARNESS[base]=$OUT/harness-base; ENVV[base]=""
+# A base from before the Sill-to-Vyu rename still builds its own product name.
+BASE_PRODUCT=$(git cat-file -e "$BASE:Sources/VyuHost/HEVCEncoder.swift" 2> /dev/null && echo VyuHost || echo SillHost)
+HOST[base]=$OUT/tree-$BASE/.build/release/$BASE_PRODUCT; HARNESS[base]=$OUT/harness-base; ENVV[base]=""
 HOST[new]=$ROOT/.build/release/VyuHost;            HARNESS[new]=$OUT/harness-new;  ENVV[new]=""
 typeset -A VARIANTS
 VARIANTS[parity]="base new"
@@ -52,7 +54,7 @@ echo "building (never touches the encoder): this tree, $BASE from git archive, t
 {
   (cd $ROOT && swift build -c release --product VyuHost) &&
   $HERE/harness/build.sh &&
-  (cd $OUT/tree-$BASE && swift build -c release --product VyuHost)
+  (cd $OUT/tree-$BASE && swift build -c release --product "$BASE_PRODUCT")
 } > $HW/build.log 2>&1 || { echo "build failed: see $HW/build.log"; exit 1 }
 
 guard() {   # NAME: 0 when no device is connected to Vyu.app

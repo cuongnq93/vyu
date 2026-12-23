@@ -20,17 +20,20 @@ if [[ ! -d $base_tree/Sources ]]; then
 fi
 build() {   # NAME TREE
   local name=$1 tree=$2
+  # A tree from before the Sill-to-Vyu rename keeps the host's sources under Sources/SillHost.
+  local hostdir=$tree/Sources/VyuHost
+  [[ -d $hostdir ]] || hostdir=$tree/Sources/SillHost
   local d=$OUT/harness-src-$name; rm -rf $d; mkdir -p $d
   sed -e '/^import StreamProtocol$/d' \
       -e 's/^    private func handle(_ sb: CMSampleBuffer) {$/    private func handle(_ sb: CMSampleBuffer) {\n        harnessOutputPTS = CMSampleBufferGetPresentationTimeStamp(sb)/' \
-      $tree/Sources/VyuHost/HEVCEncoder.swift > $d/HEVCEncoder.swift
+      $hostdir/HEVCEncoder.swift > $d/HEVCEncoder.swift
   grep -q 'harnessOutputPTS = ' $d/HEVCEncoder.swift || { echo "patch failed for $name"; exit 1 }
   local extra=()
-  [[ -f $tree/Sources/VyuHost/EncoderMailbox.swift ]] && extra+=($tree/Sources/VyuHost/EncoderMailbox.swift)
-  [[ -f $tree/Sources/VyuHost/EncoderSlowState.swift ]] && extra+=($tree/Sources/VyuHost/EncoderSlowState.swift)
+  [[ -f $hostdir/EncoderMailbox.swift ]] && extra+=($hostdir/EncoderMailbox.swift)
+  [[ -f $hostdir/EncoderSlowState.swift ]] && extra+=($hostdir/EncoderSlowState.swift)
   swiftc -O -package-name vyu -module-name Harness -o $OUT/harness-$name \
-    $ROOT/Scripts/encoder-check/harness/main.swift $d/HEVCEncoder.swift $tree/Sources/VyuHost/EncoderProbe.swift \
-    $tree/Sources/VyuHost/Stats.swift $tree/Sources/StreamProtocol/*.swift $extra
+    $ROOT/Scripts/encoder-check/harness/main.swift $d/HEVCEncoder.swift $hostdir/EncoderProbe.swift \
+    $hostdir/Stats.swift $tree/Sources/StreamProtocol/*.swift $extra
   echo "built $OUT/harness-$name"
 }
 build base $base_tree

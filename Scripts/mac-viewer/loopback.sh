@@ -402,8 +402,11 @@ absent "$out/password-runs.txt" 'K7M2X9PQ|k7m2-x9pq' "nor the one-time password 
 # 10. oldhost: a Mac from before this plan answers a password `closed`: the client says to update it.
 oldsrc="$T/oldhost"; mkdir -p "$oldsrc"
 git archive 4796b20 | tar -x -C "$oldsrc"
-if ( cd "$oldsrc" && swift build --product VyuHost > "$out/oldbuild.log" 2>&1 ); then
-    env "${test_env[@]}" VYU_TEST_NO_SCREEN=1 VYU_TEST_REMOTE_DIR="$T/host3" "$oldsrc/.build/debug/VyuHost" --synthetic --pairing > "$out/host3.log" 2>&1 &
+# 4796b20 is Sill, before the rename: there the product is SillHost and the test hooks are SILL_TEST_*.
+# Its home door is the same TLS with the same ALPNs, which is what this run is about.
+old_env=(SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 SILL_TEST_LOCK_IGNORE_MAC=1 SILL_TEST_NO_SCREEN=1)
+if ( cd "$oldsrc" && swift build --product SillHost > "$out/oldbuild.log" 2>&1 ); then
+    env "${old_env[@]}" SILL_TEST_REMOTE_DIR="$T/host3" "$oldsrc/.build/debug/SillHost" --synthetic --pairing > "$out/host3.log" 2>&1 &
     host3=$!; port3=""
     for _ in $(seq 1 150); do
         port3="$(lsof -nP -a -p "$host3" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { sub(/.*:/, "", $9); print $9; exit }' || true)"

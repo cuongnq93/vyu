@@ -38,10 +38,15 @@ put() {
 # side NAME REF: the package for REF ("" = the working tree).
 side() {
     local name="$1" ref="$2" pkg="$out/$1" f keep=() sound=1
+    # A ref from before the Sill-to-Vyu rename keeps the host's sources under Sources/SillHost.
+    local hostdir="Sources/VyuHost"
+    if [ -n "$ref" ] && ! git cat-file -e "$ref:Sources/VyuHost/StreamServer.swift" 2> /dev/null; then
+        hostdir="Sources/SillHost"
+    fi
     mkdir -p "$pkg/Sources/StreamProtocol" "$pkg/Sources/Harness"
     for f in "${audio_files[@]}"; do
-        if [ -z "$ref" ]; then [ -f "Sources/VyuHost/$f.swift" ] || sound=0
-        else git cat-file -e "$ref:Sources/VyuHost/$f.swift" 2> /dev/null || sound=0; fi
+        if [ -z "$ref" ]; then [ -f "$hostdir/$f.swift" ] || sound=0
+        else git cat-file -e "$ref:$hostdir/$f.swift" 2> /dev/null || sound=0; fi
     done
     # StreamProtocol, whole.
     if [ -z "$ref" ]; then
@@ -54,7 +59,7 @@ side() {
     local files=("${host_files[@]}")
     [ "$sound" = 1 ] && files+=("${audio_files[@]}")
     for f in "${files[@]}"; do
-        local src="Sources/VyuHost/$f.swift" dest="$pkg/Sources/Harness/$f.swift"
+        local src="$hostdir/$f.swift" dest="$pkg/Sources/Harness/$f.swift"
         if [ -z "$ref" ]; then
             [ -f "$src" ] || continue
             put "$dest" < "$src"
