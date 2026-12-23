@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- design/icons/android/android_notification.svg: the status bar's icon, white on transparent:
-     the pane, the vyu, half a deck. Unused until the app posts its "connected to ‹Mac›" notification. -->
+<!-- design/icons/android/android_notification.svg: the status bar's icon, white on nothing:
+     the menu bar mark. Unused until the app posts its "connected to ‹Mac›" notification.
+     Written by Scripts/make-icon-art.py. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -8,11 +9,9 @@
     android:viewportHeight="24">
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M6.5,3.5h11a1.5,1.5 0,0 1,1.5 1.5v6a1.5,1.5 0,0 1,-1.5 1.5h-11a1.5,1.5 0,0 1,-1.5 -1.5v-6a1.5,1.5 0,0 1,1.5 -1.5z" />
+        android:fillType="evenOdd"
+        android:pathData="M3.6622,1.708h11.7569a2.5193,2.5193 0 0 1.1429 2.5193,2.5193v7.8579a2.5193,2.5193 0 0 1.1429 -2.5193,2.5193h-11.7569a2.5193,2.5193 0 0 1.1429 -2.5193,-2.5193v-7.8579a2.5193,2.5193 0 0 1.1429 2.5193,-2.5193zM3.6622,3.4223h11.7569a0.805,0.805 0 0 1.1429 0.805,0.805v7.8579a0.805,0.805 0 0 1.1429 -0.805,0.805h-11.7569a0.805,0.805 0 0 1.1429 -0.805,-0.805v-7.8579a0.805,0.805 0 0 1.1429 0.805,-0.805z" />
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M3.5,14.5h17a1.5,1.5 0,0 1,0 3h-17a1.5,1.5 0,0 1,0 -3z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M6,19h12a1,1 0,0 1,0 2h-12a1,1 0,0 1,0 -2z" />
+        android:pathData="M8.5809,5.9669h11.7569a2.5193,2.5193 0 0 1.1429 2.5193,2.5193v7.8579a2.5193,2.5193 0 0 1.1429 -2.5193,2.5193h-11.7569a2.5193,2.5193 0 0 1.1429 -2.5193,-2.5193v-7.8579a2.5193,2.5193 0 0 1.1429 2.5193,-2.5193z" />
 </vector>

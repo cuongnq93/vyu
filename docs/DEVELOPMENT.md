@@ -53,8 +53,8 @@ Scripts/make-app.sh --install --open
 ```
 
 That builds the `VyuMenuBar` executable with SwiftPM, wraps it into
-`Vyu.app` (bundle ID `io.github.cuongnq93.vyu.mac`, the icon compiled from
-`design/AppIcon.svg`), signs it with your Apple Development identity, quits a
+`Vyu.app` (bundle ID `io.github.cuongnq93.vyu.mac`, the icon compiled by
+`Scripts/make-icon.sh` from `Packaging/AppIcon.icon` and `design/icons/mac/`), signs it with your Apple Development identity, quits a
 running Vyu (its streamed window goes home first), replaces
 `/Applications/Vyu.app` and opens it. Run the same command after every change.
 Without `--install` it only builds `.build/Vyu.app`. It will not replace an
@@ -2817,5 +2817,7 @@ paired with the other. `swift Scripts/asc.swift groups --key-file â€¦ --key-id â
 - `docs/`: the brief, the plans, `app-store-metadata.md` (what App Store
   Connect asks for) and `release-checklist.md` (the order of work for a
   release).
-- `design/`: the app icon, the disk image's background, and the iPad App
-  Store screenshots the README shows (`screenshots/`).
+- `design/`: the app icon and every file made from it
+  (`Scripts/make-icon-art.py` writes them), the disk image's background, and
+  the screenshots the README shows (`screenshots/`,
+  `Scripts/make-readme-shots.sh`).

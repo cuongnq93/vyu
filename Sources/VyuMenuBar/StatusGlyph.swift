@@ -1,14 +1,20 @@
 import AppKit
 
-/// The status item's image: direction A's mark ("the vyu", design/icons/mac/menubar/) as a menu
-/// bar template. A window pane, outlined, rests above the vyu; the state shows in the pane: empty
-/// (idle), a dot (a device is connected), a small window (streaming), or a badge at the lower right,
-/// with the vyu ending short of it in an arc (Vyu needs attention).
+/// The status item's image: the app icon's mark ("two windows", design/icons/mac/menubar/) as a menu
+/// bar template. A window outlined behind, a solid window in front of it, and the state cut out of
+/// the one in front: nothing (idle), a dot (a device is connected), a picture (a window is going
+/// out), or, for attention, a badge at the lower right with the window notched to clear it.
 ///
-/// Drawn in code from the SVGs' own point coordinates (design/android/icons.md, "Glyph thanh
-/// menu"), so there is no asset to keep in sync, and marked as a template so the menu bar tints it
-/// for light and dark bars and highlights it when the menu is open. `symbolFallback` (SF Symbol
-/// macwindow) is the stand-in if this drawing is ever dropped; the previews render both side by side.
+/// Drawn in code from the icon's own geometry, scaled to the 21 x 18 pt box, so there is no asset to
+/// keep in sync: `Scripts/make-icon-art.py` writes design/icons/mac/menubar/ from the same numbers,
+/// and its `--check` holds this file to them. The image is marked as a template, so the menu bar
+/// tints it for light and dark bars and highlights it when the menu is open. `symbolFallback` (SF
+/// Symbol macwindow) is the stand-in if this drawing is ever dropped; the previews render both side
+/// by side, and `VyuMenuBar -VyuRenderPreviews <dir>` writes glyphs.png with every state on a light
+/// and a dark bar.
+///
+/// The icon's pointer is no mark here: at 18 pt it is six pixels across and reads as noise, which is
+/// why streaming is a picture in the window instead (looked at, pixel for pixel, on 2026-12-23).
 enum StatusGlyph {
     enum State: Equatable, CaseIterable { case idle, connected, streaming, attention }
 
@@ -34,81 +40,80 @@ enum StatusGlyph {
 
     // MARK: Geometry, in points, from the top left (the SVGs' viewBox 0 0 21 18)
 
-    /// The pane's outline: (4, 1) to (17, 12), corners 1.5, 1.5 pt thick; its inside (5.5, 2.5) to (15.5, 10.5).
-    private static let pane = CGRect(x: 4, y: 1, width: 13, height: 11)
-    private static let paneInside = CGRect(x: 5.5, y: 2.5, width: 10, height: 8)
-    /// The vyu: (1, 14) to (20, 17), its ends round.
-    private static let vyu = CGRect(x: 1, y: 14, width: 19, height: 3)
-    /// Connected: a dot of radius 2 at (10.5, 6.5).
-    private static let dot = CGRect(x: 8.5, y: 4.5, width: 4, height: 4)
-    /// Streaming: a window 6 × 4, corners 0.75, at (7.5, 4.5).
-    private static let window = CGRect(x: 7.5, y: 4.5, width: 6, height: 4)
-    /// Attention: a badge of radius 3.25 at (17.5, 14.5); the vyu is shortened to menubar_attention.svg's
-    /// own path, which ends in the arc "a4.6 4.6 0 0 0 -0.1 3" from (13.1, 14) to (13.0, 17).
-    private static let badgeCentre = CGPoint(x: 17.5, y: 14.5)
-    private static let badgeRadius: CGFloat = 3.25
-    private static let arcFrom = CGPoint(x: 13.1, y: 14)
-    private static let arcTo = CGPoint(x: 13.0, y: 17)
-    private static let arcRadius: CGFloat = 4.6
+    /// The icon's own grid (Scripts/make-icon-art.py): the window behind at (150, 226), the one in
+    /// front at (314, 368), both 560 x 430 with a corner of 84, so the mark spans 724 x 572.
+    private static let iconBack = CGRect(x: 150, y: 226, width: 560, height: 430)
+    private static let iconFront = CGRect(x: 314, y: 368, width: 560, height: 430)
+    private static let iconCorner: CGFloat = 84
+    private static let iconMark = iconBack.union(iconFront)
 
-    /// The SVG's elliptical arc (radius 4.6, small arc, sweep 0: angle decreasing on the y-down grid) in centre form:
-    /// the centre lies on the chord's perpendicular bisector, 4.348 pt from its midpoint, on the badge's side
-    /// (about (17.396, 15.645), from 201.0° to 162.9°).
-    private static let arcCentre: CGPoint = {
-        let mid = CGPoint(x: (arcFrom.x + arcTo.x) / 2, y: (arcFrom.y + arcTo.y) / 2)
-        let dx = arcTo.x - arcFrom.x, dy = arcTo.y - arcFrom.y
-        let chord = (dx * dx + dy * dy).squareRoot()
-        let h = (arcRadius * arcRadius - chord * chord / 4).squareRoot()
-        return CGPoint(x: mid.x + h * dy / chord, y: mid.y - h * dx / chord)
-    }()
+    /// 19 pt of the 21 wide, centred in the 18 tall: the icon's own proportions.
+    private static let scale = 19 / iconMark.width
+    private static let origin = CGPoint(x: 1, y: (size.height - iconMark.height * scale) / 2)
 
-    /// The vyu of the attention state: the rounded bar's left end as in the others, its right end the arc.
-    private static var shortVyu: CGPath {
-        let c = arcCentre
-        let start = atan2(arcFrom.y - c.y, arcFrom.x - c.x)
-        let end = atan2(arcTo.y - c.y, arcTo.x - c.x)
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: 2.5, y: 14))
-        path.addLine(to: arcFrom)
-        // Angles decrease from start to end; CGPath's clockwise flag is the user space's, so true.
-        path.addArc(center: c, radius: arcRadius, startAngle: start, endAngle: end, clockwise: true)
-        path.addLine(to: CGPoint(x: 2.5, y: 17))
-        path.addArc(center: CGPoint(x: 2.5, y: 15.5), radius: 1.5, startAngle: .pi / 2, endAngle: -.pi / 2, clockwise: false)
-        path.closeSubpath()
-        return path
+    private static func place(_ rect: CGRect) -> CGRect {
+        CGRect(x: origin.x + (rect.minX - iconMark.minX) * scale,
+               y: origin.y + (rect.minY - iconMark.minY) * scale,
+               width: rect.width * scale, height: rect.height * scale)
     }
+
+    /// The window behind is an outline 1.5 pt thick, where the icon has it translucent: a template
+    /// image is one colour, and an outline stays crisp at 18 pt.
+    private static let back = place(iconBack)
+    private static let front = place(iconFront)
+    private static let corner = iconCorner * scale
+    private static let ring: CGFloat = 1.5
+    private static let middle = CGPoint(x: front.midX, y: front.midY)
+    /// Connected: a dot of radius 1.9 cut out of the window in front.
+    private static let dotRadius: CGFloat = 1.9
+    /// Streaming: a picture 7 x 4.6, corners 1, cut out of it.
+    private static let picture = CGSize(width: 7, height: 4.6)
+    private static let pictureCorner: CGFloat = 1
+    /// Attention: a badge of radius 3 near the lower right, with a 1 pt gap notched around it.
+    private static let badgeCentre = CGPoint(x: front.maxX - 3, y: front.maxY - 2.3)
+    private static let badgeRadius: CGFloat = 3
+    private static let badgeGap: CGFloat = 1
 
     private static func circle(_ centre: CGPoint, _ radius: CGFloat) -> CGRect {
         CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2)
     }
 
+    /// What the state cuts out of the window in front; nil for idle, which cuts nothing.
+    private static func cut(_ state: State) -> CGPath? {
+        switch state {
+        case .idle:
+            return nil
+        case .connected:
+            return CGPath(ellipseIn: circle(middle, dotRadius), transform: nil)
+        case .streaming:
+            let rect = CGRect(x: middle.x - picture.width / 2, y: middle.y - picture.height / 2,
+                              width: picture.width, height: picture.height)
+            return CGPath(roundedRect: rect, cornerWidth: pictureCorner, cornerHeight: pictureCorner,
+                          transform: nil)
+        case .attention:
+            return CGPath(ellipseIn: circle(badgeCentre, badgeRadius + badgeGap), transform: nil)
+        }
+    }
+
     private static func draw(_ state: State, in ctx: CGContext) {
         ctx.setFillColor(NSColor.black.cgColor)
 
-        // The pane: its outline, the inside cut out (even-odd), as the SVG's path.
+        // The window behind: its outline, the inside cut out (even-odd).
         let outline = CGMutablePath()
-        outline.addRoundedRect(in: pane, cornerWidth: 1.5, cornerHeight: 1.5)
-        outline.addRect(paneInside)
+        outline.addRoundedRect(in: back, cornerWidth: corner, cornerHeight: corner)
+        outline.addRoundedRect(in: back.insetBy(dx: ring, dy: ring),
+                               cornerWidth: max(corner - ring, 0.2), cornerHeight: max(corner - ring, 0.2))
         ctx.addPath(outline)
         ctx.fillPath(using: .evenOdd)
 
-        // The vyu (the attention state draws its own, shortened).
-        if state != .attention {
-            ctx.addPath(CGPath(roundedRect: vyu, cornerWidth: vyu.height / 2, cornerHeight: vyu.height / 2, transform: nil))
-            ctx.fillPath()
-        }
+        // The window in front, with the state cut out of it.
+        let shape = CGMutablePath()
+        shape.addRoundedRect(in: front, cornerWidth: corner, cornerHeight: corner)
+        if let cut = cut(state) { shape.addPath(cut) }
+        ctx.addPath(shape)
+        ctx.fillPath(using: .evenOdd)
 
-        switch state {
-        case .idle:
-            break
-        case .connected:
-            ctx.fillEllipse(in: dot)
-        case .streaming:
-            ctx.addPath(CGPath(roundedRect: window, cornerWidth: 0.75, cornerHeight: 0.75, transform: nil))
-            ctx.fillPath()
-        case .attention:
-            ctx.addPath(shortVyu)
-            ctx.fillPath()
+        if state == .attention {
             ctx.fillEllipse(in: circle(badgeCentre, badgeRadius))
         }
     }

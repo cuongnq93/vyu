@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- design/icons/android/android_icon_background.svg: the adaptive icon's background, a teal
-     gradient from the brand's primary (#00756F) down to #00423F, on the 108 dp grid. -->
+<!-- design/icons/android/android_icon_background.svg: the adaptive icon's background, the
+     coral gradient of the app icon (#FF8A5C down to #D92E62), on the 108 dp grid.
+     Written by Scripts/make-icon-art.py. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -15,8 +16,8 @@
                 android:startY="0"
                 android:endX="0"
                 android:endY="108"
-                android:startColor="#FF00756F"
-                android:endColor="#FF00423F" />
+                android:startColor="#FFFF8A5C"
+                android:endColor="#FFD92E62" />
         </aapt:attr>
     </path>
 </vector>
