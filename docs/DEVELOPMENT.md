@@ -1,8 +1,8 @@
 # Developing Vyu
 
 How to build, run and test Vyu from this repository. For help with using
-Vyu, see the [Support](https://getsill.app/support) page on
-[getsill.app](https://getsill.app).
+Vyu, see the [README](https://github.com/cuongnq93/vyu#readme) and the
+repository's issues.
 
 Until 2026-09-25 this was the README, so where a plan in `docs/` mentions "the
 README", it means a section here. `CLAUDE.md` has the rest: the work in
@@ -2719,18 +2719,9 @@ data-protection keychain, as one from your Mac. Apple's answers and logs for
 both submissions are the run's artifact `notary-v<version>` for 30 days: when
 the job's log says a notary log lists issues, read them there.
 
-Homebrew: Vyu for Mac is also the cask `vyu` in Vyu's own tap,
-[Saffsanity/homebrew-sill](https://github.com/Saffsanity/homebrew-sill), so
-`brew install --cask saffsanity/sill/vyu` installs it (that command taps
-the repository and trusts the one cask, which Homebrew 6 and later need for a
-tap that isn't Homebrew's own). The cask names the release's `Vyu.dmg` by
-its version and SHA-256, so each release bumps it once it is published
-(docs/release-checklist.md, part 2), and the tap's `brew test-bot` workflow
-checks every pull request, downloading the image. It moves to Homebrew's main
-repository once it qualifies (docs/release-checklist.md, part 1 §6). On a Mac
-where Vyu.app runs from /Applications, try the cask only with `brew install
---cask --appdir=<a scratch folder>`, and never `brew uninstall --zap`, which
-trashes the running Vyu's settings and log.
+Homebrew: Vyu has no tap. Sill's cask, which the release checklist's part 1
+§6 and part 2 still describe, belongs to the upstream project. The download is
+the release's `Vyu.dmg` on the repository's Releases page.
 
 The iOS app goes to App Store Connect (TestFlight, then the App Store) from
 `Scripts/release-ios.sh`: a Release archive signed by Xcode's automatic

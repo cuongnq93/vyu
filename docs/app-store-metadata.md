@@ -1,5 +1,14 @@
 # Vyu on the App Store: metadata and review material
 
+**Read this first (2026-12-23).** This file is Sill's App Store material, kept
+as a template. Vyu has no App Store Connect record, no website and no support
+address of its own: wherever a field below wants a site, a support page, a
+privacy policy or an email, Vyu has only https://github.com/cuongnq93/vyu and
+its issues, and whoever submits Vyu must decide what to put there (App Review
+requires a support URL and a privacy policy URL). Every `getsill.app` address,
+the Apple ID 6816359860, the Homebrew cask and the copyright line belong to
+Sill. The bundle ID, team and release repository in this file are Vyu's.
+
 Everything App Store Connect asks for the iOS app, in the order it asks, ready
 to paste, and what App Review needs to try it: the review notes, the demo video
 and the screenshots. Only the iOS app (bundle ID `io.github.cuongnq93.vyu`) goes through
@@ -318,7 +327,7 @@ app: guideline 2.2 keeps betas and trials of an app off the App Store (TestFligh
 ```text
 Vyu puts your Mac on your iPhone and iPad. Pick any window, or the whole desktop, and use it with touch, a trackpad, a keyboard or Apple Pencil. Your apps keep running on your Mac. Vyu shows them and sends back what you do.
 
-Vyu needs the free Vyu for Mac on the Mac you want to use. Get it at getsill.app. It runs on a Mac with macOS 14 or later.
+Vyu needs the free Vyu for Mac on the Mac you want to use. Get it from the project's Releases page. It runs on a Mac with macOS 14 or later.
 
 Get started
 • Open Vyu for Mac and allow Screen Recording and Accessibility.
@@ -357,7 +366,7 @@ Private
 
 Good to know
 • Vyu shows one window, or the whole desktop, at a time.
-• Vyu for Mac comes from getsill.app, not the Mac App Store.
+• Vyu for Mac is a direct download, not a Mac App Store app.
 ```
 
 Local-only build: delete the bullet that starts "Away from home" (3,129 characters).
@@ -398,10 +407,10 @@ company's name.
 
 | Field | Value |
 |---|---|
-| Support URL | `https://getsill.app/support` |
-| Marketing URL (optional) | `https://getsill.app` |
+| Support URL | Vyu has none: `https://github.com/cuongnq93/vyu` until it does (App Review requires one) |
+| Marketing URL (optional) | Vyu has none |
 | Version | 0.6.1 for the next version, the same number as the next Vyu for Mac (main says it since App Review approved 0.6.0; docs/release-checklist.md, part 2's first item). 0.6.0 (1276) was the third, shipped, the same number as Vyu for Mac 0.6.0 (main said it from 2026-10-31; 0.5.5 was its pre-release number, carried by the TestFlight builds and the nightlies before the release), created in App Store Connect on 2026-11-02. 0.5.1 was the second, the same number as Vyu for Mac 0.5.1. The first was 0.5 (App Store Connect proposed 1.0 for a new app; the build said 0.5) |
-| Copyright | `2026 Noah Saffer` (App Store Connect adds the ©) |
+| Copyright | `2026 cuongnq93` (App Store Connect adds the ©); Sill's own line said `2026 Noah Saffer` |
 | App Previews | None for the first version. They are optional, and the sizzle reel can't be one: 2.3.4 allows only captures of the app itself, and previews run 15 to 30 seconds. |
 | Screenshots | Section 9 |
 | Version Release | Manually release this version, so an approval can't go live before the Mac download and the site are up |
@@ -534,7 +543,7 @@ both.
 | Field | Value |
 |---|---|
 | Sign-in required | Unchecked. There is no account. |
-| Contact | Noah Saffer, a phone number starting with + and the country code, and an email you read (`support@getsill.app` or your own; App Review only) |
+| Contact | Your own name, a phone number starting with + and the country code, and an email you read (App Review only) |
 | Notes | The block below |
 | Attachment | The screen recording (section 8) |
 
@@ -564,7 +573,7 @@ Vyu creates, configures and operates no VPN and uses no Network Extension (no NE
 WHAT YOU NEED
 - A Mac with Apple silicon or Intel and macOS 14 or later.
 - An iPhone or iPad on the same Wi-Fi network.
-- Vyu for Mac 0.6.0 or later, free: https://getsill.app/download (Developer ID, notarized).
+- Vyu for Mac 0.6.0 or later, free: https://github.com/cuongnq93/vyu/releases/latest (Developer ID, notarized).
 
 SET UP THE MAC (about 2 minutes)
 1. Download Vyu for Mac, move it to Applications and open it. It lives in the menu bar and opens its Settings on Permissions.
@@ -921,7 +930,7 @@ Safe:
   connect screen, the bars (Apps, Keyboard, Desktop, Settings), the panel, the
   Mac's Permissions pane and menu, and on remote-access "Add a Mac…",
   "Remote Access…", "Pair iPhone or iPad…" and "Enter Code Instead".
-- No em-dashes in this file; its only email address is support@getsill.app.
+- No em-dashes in this file.
 - Pairing at home (PR #37, 2026-09-27): the description, the review notes,
   the export compliance, the privacy answers, the demo video and the
   screenshot steps describe it, since every connection at home is TLS with

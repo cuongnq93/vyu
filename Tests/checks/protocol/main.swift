@@ -476,6 +476,9 @@ let q = DispatchQueue(label: "tls")
 let mac = RemoteIdentity(privateKey: RemoteKey.generate()!)!
 let dev = RemoteIdentity(privateKey: RemoteKey.generate()!)!
 let stranger = RemoteIdentity(privateKey: RemoteKey.generate()!)!
+// The bytes the client sends and the server echoes. Both receives count them, so a rename of
+// the text cannot leave a fixed length behind.
+let echoBytes = Data("vyu".utf8)
 final class Box: @unchecked Sendable { var lines: [String] = []; var serverALPNSeen: [String?] = [] }
 func handshake(_ client: RemoteIdentity, alpn: String, pin: Data, paired: Set<Data>, pairingOpen: Bool) -> (clientReady: Bool, echo: Bool, serverALPN: String?, serverPeer: Data?, clientPeer: Data?, box: Box) {
     let box = Box()
@@ -495,7 +498,7 @@ func handshake(_ client: RemoteIdentity, alpn: String, pin: Data, paired: Set<Da
         c.stateUpdateHandler = { st in
             if case .ready = st {
                 serverALPN = RemoteTLS.negotiatedALPN(c); serverPeer = RemoteTLS.peerFingerprint(c)
-                c.receive(minimumIncompleteLength: 4, maximumLength: 4) { d, _, _, _ in if let d { c.send(content: d, completion: .contentProcessed { _ in }) } }
+                c.receive(minimumIncompleteLength: echoBytes.count, maximumLength: echoBytes.count) { d, _, _, _ in if let d { c.send(content: d, completion: .contentProcessed { _ in }) } }
             }
         }
         c.start(queue: q)
@@ -510,9 +513,9 @@ func handshake(_ client: RemoteIdentity, alpn: String, pin: Data, paired: Set<Da
             switch st {
             case .ready:
                 ready = true; clientPeer = RemoteTLS.peerFingerprint(c)
-                c.send(content: Data("vyu".utf8), completion: .contentProcessed { _ in })
-                c.receive(minimumIncompleteLength: 4, maximumLength: 4) { d, _, _, e in
-                    echo = d == Data("vyu".utf8)
+                c.send(content: echoBytes, completion: .contentProcessed { _ in })
+                c.receive(minimumIncompleteLength: echoBytes.count, maximumLength: echoBytes.count) { d, _, _, e in
+                    echo = d == echoBytes
                     if let e { box.lines.append("client read: \(e)") }
                     finish()
                 }
