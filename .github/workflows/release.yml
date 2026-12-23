@@ -155,6 +155,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write # the GitHub Release, with this repository's own token
+      actions: read # whether CI passed on this commit
     env:
       # Universal (Apple silicon and Intel, #62, #88) from 0.6.0 on, as the nightlies are: make-app.sh
       # builds both slices with lipo, and release.sh's check_signature checks each one.
@@ -225,7 +226,27 @@ jobs:
           fi
           Scripts/release.sh --check-tag
 
+      # CI runs the pure checks on every push to main that touches code. When it passed on this very
+      # commit, running them again would add some 16 minutes and no answer. Only a run of ci.yml on
+      # main counts, and anything else (still running, failed, cancelled, none because the commit
+      # touched only documents, GitHub not answering) runs them here.
+      - name: Whether CI passed on this commit
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&status=success&per_page=20" \
+            --jq '[.workflow_runs[] | select(.head_sha == env.GITHUB_SHA and .head_branch == "main" and .conclusion == "success" and (.event == "push" or .event == "workflow_dispatch"))][0].html_url // ""')" || passed=""
+          if [ -n "$passed" ]; then
+            echo "CI passed on $GITHUB_SHA: $passed" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No CI run on main has passed on $GITHUB_SHA: running the pure checks here."
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Pure checks (Tests/checks/run-all.sh)
+        if: steps.ci.outputs.passed != 'true'
         run: Tests/checks/run-all.sh
 
       - name: Put the Developer ID certificate in a temporary keychain
