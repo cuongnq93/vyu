@@ -16,7 +16,7 @@ package struct HostStatusSnapshot: Equatable {
         case starting
         /// Listening; Bonjour has not confirmed a name yet.
         case registering
-        /// The name devices see. Bonjour renames on a clash ("Noah’s MacBook Pro (2)").
+        /// The name devices see. Bonjour renames on a clash ("Alex’s MacBook Pro (2)").
         case advertising(String)
         /// --synthetic: listening but deliberately off Bonjour; test clients use this port.
         case notAdvertised(port: Int)

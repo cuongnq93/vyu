@@ -179,6 +179,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
     }
 
+    /// TEST ONLY (-VyuReadmeShots): the tab selected and the window laid out, with nothing shown.
+    /// `show(tab:)` brings the window forward, which a picture for the README must not do.
+    func selectForTests(_ tab: SettingsTab) {
+        tabs.select(tab)
+        window?.layoutIfNeeded()
+        refit()
+    }
+
     // MARK: TEST ONLY (-VyuSettingsAfter, -VyuSettingsShot)
 
     /// The window as it stands, on one line: its frame, content and chrome, the pane's whole height

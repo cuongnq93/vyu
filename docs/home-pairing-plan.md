@@ -2989,11 +2989,11 @@ stand-in, checked with `lsof` by PID), and the simulator gates' app picked nothi
 - Live, a private simulator against the rig built from this tree, the app before (85bb126 with
   the same harness) and after: the cable (12), `-VyuConnect fe80::1%lo0:P -VyuHomeDoor paired
   -VyuCableTest 1`: paired over the cable and connected pinned both times, the status lines
-  before "Paired with Noah’s MacBook Pro over the cable." then "Connecting to…" in one turn, after
+  before "Paired with Alex’s MacBook Pro over the cable." then "Connecting to…" in one turn, after
   "Connecting to…" then "Paired with…" until "Connected to…"; Pair This ‹iPad›… (10) over an open
   door's session, the rig answering the ask from this Mac `openOnMac`: before the overlay said
-  "Noah’s MacBook Pro is showing a code now." (photographed) while the rig logged "not shown (it
-  asked from this Mac)", after "Noah’s MacBook Pro didn’t show a code by itself. On the Mac,
+  "Alex’s MacBook Pro is showing a code now." (photographed) while the rig logged "not shown (it
+  asked from this Mac)", after "Alex’s MacBook Pro didn’t show a code by itself. On the Mac,
   choose Pair iPhone or iPad… in the Vyu menu." (photographed); with the ask admitted
   (`VYU_TEST_ASK_FROM_THIS_MAC=1`) the rig opened a window for it ("offer byDevice=true") and the
   line read "…is showing a code now."; and `-VyuOverlayCode` over the open session with the Mac's

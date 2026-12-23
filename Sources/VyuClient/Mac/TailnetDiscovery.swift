@@ -210,7 +210,7 @@ package enum TailnetDiscovery {
     package static let tailscale = "Tailscale"
 
     /// Two names are one Mac's when they fold alike: lower case, and only letters and digits kept, so
-    /// "Noah’s MacBook Pro" on Bonjour and "noahs-macbook-pro" on the tailnet are one Mac.
+    /// "Alex’s MacBook Pro" on Bonjour and "alexs-macbook-pro" on the tailnet are one Mac.
     package static func fold(_ name: String) -> String {
         name.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }
             .reduce(into: "") { $0.unicodeScalars.append($1) }

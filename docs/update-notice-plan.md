@@ -1395,7 +1395,7 @@ stacked on #13; 0–30 minutes of jitter; older development builds loop against 
   usual order, no refusal; the stats line names the device.
 - **H6 on the real CLI** (`VYU_TEST_MIN_DEVICE_VERSION=1.2`), passed on the final build: (a) one
   message, kind 22 `{"minimumVersion":"1.2","reason":"update","message":"Update Vyu on your iPad to
-  keep using Noah’s MacBook Pro. It needs version 1.2 or later.","reconnect":false}`, EOF 2 ms later,
+  keep using Alex’s MacBook Pro. It needs version 1.2 or later.","reconnect":false}`, EOF 2 ms later,
   one Refused line, no Client connected/Catalog/left for it, and vyuclient (which sends on) reads
   the goodbye and a clean EOF; (b) 1.2 and 1.10 served; (c) cb0ec55's vyuclient refused as "an older
   Vyu"; (d) silence refused at 2.075 s; (e) 20 in 5 s: five at once, fifteen at 2.03–2.10 s, one
@@ -1420,7 +1420,7 @@ stacked on #13; 0–30 minutes of jitter; older development builds loop against 
   check failed: GitHub has no release of Vyu (HTTP 404)." line, no item, the pane "Last checked …",
   the stored release cleared.
 - **The simulator against real hosts** (the normal app, `-VyuConnect`): S2 (floor 99, the final
-  build): "status: Update Vyu on your iPad to keep using Noah’s MacBook Pro. It needs version 99.0
+  build): "status: Update Vyu on your iPad to keep using Alex’s MacBook Pro. It needs version 99.0
   or later.", the host's one line "Refused iPad update-notice (iPad17,4 simulator) (Vyu 0.1): needs
   99.0 or later.", no Client connected, no second connection in 60 s, "not reconnecting" (photo
   `s2-live-refusal`); S3 (on 6390d4f; floor 0.1, and 1.2 with `-VyuHelloVersion 1.2`): admitted with one
@@ -1434,7 +1434,7 @@ stacked on #13; 0–30 minutes of jitter; older development builds loop against 
   session connection in 60 s, never "isn’t accepting remote connections"; with true, redialled
   automatically ("Reconnecting to … remotely…", then the words again), 12 session connections in the
   minute (the host's count line: 11 more; about 5 s apart, the redial's 3 s and, from the sixth, the
-  gate's 2 s); S5 (floor 99): "Update Vyu on your iPad to keep using Noah’s MacBook Pro. It needs
+  gate's 2 s); S5 (floor 99): "Update Vyu on your iPad to keep using Alex’s MacBook Pro. It needs
   version 99.0 or later." with the saved Mac's Remote row kept, no dial failure, one session
   connection in 120 s, never "Remote client connected" (photo `s5-remote-refusal`).
 
@@ -1772,7 +1772,7 @@ and Packaging/ are this branch's byte for byte, and the CLI's stdout is the firs
 - The simulator: a Debug build of this head's iOS sources on a simulator of this stage's own ("iPad
   publish-merge", deleted after), against this head's `VyuHost --synthetic` by `-VyuConnect`, one
   host at a time, each start and every 10 s under the encoder rule (Noah's Vyu.app idle
-  throughout). Floor 99: "Update Vyu on your iPad to keep using Noah’s MacBook Pro. It needs
+  throughout). Floor 99: "Update Vyu on your iPad to keep using Alex’s MacBook Pro. It needs
   version 99.0 or later." as the status line, one Refused line with the simulator's name and "Vyu
   0.1", no "Client connected", "not reconnecting", no second connection in 60 s (photo). Floor 0.1:
   one "Client connected" and one "Client hello" line, the catalog, streaming, "host: no version,

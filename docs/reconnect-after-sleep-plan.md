@@ -217,7 +217,7 @@ stamped as it came) and the host's log; the loss is the device's "connection sil
 - **main (985a733), the repro**: streaming, then `kill -STOP` on the host for 20 s. The loss 6.2 s
   after the stop; dials at +0 and +6.3 s, each "not ready in 5.0 s (preparing); letting it go and
   looking again"; then nothing for the 62.8 s after the host was continued, under "Reconnecting to
-  Noah’s MacBook Pro…", and the host saw no connection. As the triage read it.
+  Alex’s MacBook Pro…", and the host saw no connection. As the triage read it.
 - **This branch, the same run**: the loss 6.0 s after the stop; dials at +0, +5.3, +15.3 and
   +35.3 s; the fourth connected at +35.3 s, without a tap. The third began 0.14 s before the host
   was continued, which then refused it over its pre-auth cap of two pending connections from one

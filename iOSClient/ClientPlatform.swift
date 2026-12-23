@@ -51,7 +51,7 @@ enum ClientPlatform {
 
     // MARK: This device
 
-    /// The name its owner gave it: "Noah's iPad", or this Mac's computer name.
+    /// The name its owner gave it: "Alex's iPad", or this Mac's computer name.
     static var deviceName: String {
         #if canImport(UIKit)
         return UIDevice.current.name

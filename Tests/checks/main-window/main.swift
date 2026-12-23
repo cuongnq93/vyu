@@ -122,11 +122,11 @@ check("the text of a group", MainWindowContent.dump(alone),
 check("the text of an empty group", MainWindowContent.dump(empty), MainWindowContent.emptyDevices + "\n")
 
 // The sidebar's card for this Mac: its name, how devices reach it, and what Copy takes.
-let listed = MainWindowContent.thisMac(name: "Noah’s MacBook Pro", advertisedName: "Noah’s MacBook Pro", remoteAccess: "Off")
-check("the Mac's name", listed.name, "Noah’s MacBook Pro")
-check("…how devices reach it", listed.network, "“Noah’s MacBook Pro” on this network")
+let listed = MainWindowContent.thisMac(name: "Alex’s MacBook Pro", advertisedName: "Alex’s MacBook Pro", remoteAccess: "Off")
+check("the Mac's name", listed.name, "Alex’s MacBook Pro")
+check("…how devices reach it", listed.network, "“Alex’s MacBook Pro” on this network")
 check("…Remote Access off: no line", listed.remote, nil)
-check("…Copy takes the name devices see", listed.copy, "Noah’s MacBook Pro")
+check("…Copy takes the name devices see", listed.copy, "Alex’s MacBook Pro")
 let renamed = MainWindowContent.thisMac(name: "Mac mini", advertisedName: "Mac mini (2)", remoteAccess: "On · Tailscale")
 check("the Mac's own name wins over Bonjour's", renamed.name, "Mac mini")
 check("…Bonjour's is the line under it", renamed.network, "“Mac mini (2)” on this network")

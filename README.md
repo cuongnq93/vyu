@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="design/icons/mac/mac_icon_legacy_1024.png" width="128" alt="Vyu’s icon: a window behind, the window you are viewing in front of it, and that Mac’s pointer in it, on a coral gradient.">
+</p>
+
 # Vyu
 
 Any window from your Mac, on your iPhone and iPad.
@@ -22,11 +26,27 @@ Apache-2.0; its files have been modified. See NOTICE.
 
 ## Screenshots
 
-On iPhone and iPhone Duo, Vyu has layouts of its own.
+Vyu for Mac. Every Mac, device and window in these is made up.
 
-| [!["Your Mac, on your iPad." The Mac's Weather app on an iPad held sideways, under Vyu's bar of window thumbnails and buttons.](design/screenshots/ipad-1.jpg)](design/screenshots/ipad-1.jpg) | [!["Laptop mode." An iPad held upright, with the Mac's Clock app on top and Vyu's bar, a row of keys and a trackpad below it.](design/screenshots/ipad-2.jpg)](design/screenshots/ipad-2.jpg) | [!["Sharp and smooth." Vyu's Settings panel on an iPad held upright, with the Mac's Quality, Resolution and Frame Rate settings.](design/screenshots/ipad-3.jpg)](design/screenshots/ipad-3.jpg) |
-| :---: | :---: | :---: |
-| [!["Pair once. Private always." Vyu's Connect to a Mac screen on an iPad, with a Mac listed as Wired and Add a Mac below it.](design/screenshots/ipad-4.jpg)](design/screenshots/ipad-4.jpg) | [!["Launch any Mac app." Vyu's Apps list on an iPad held sideways, with a search field, the apps open now and every app installed on the Mac.](design/screenshots/ipad-5.jpg)](design/screenshots/ipad-5.jpg) | [!["Every window, one tap away." On an iPad held sideways, a window's thumbnail held in Vyu's bar shows Close, Minimize and Full Screen.](design/screenshots/ipad-6.jpg)](design/screenshots/ipad-6.jpg) |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="design/screenshots/vyu-main-window-dark.jpg">
+  <img src="design/screenshots/vyu-main-window-light.jpg" width="820" alt="Vyu for Mac’s window. On the left, this Mac: its name, a one-time password that is off, and the devices it serves, a streamed Safari window and an iPad at 118 fps. On the right, Connect to another Mac, with three Macs as tiles: iMac (Home), not on this network; Mac mini (Office) on Wi-Fi; MacBook Pro, away from home.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="design/screenshots/vyu-viewer-dark.jpg">
+  <img src="design/screenshots/vyu-viewer-light.jpg" width="820" alt="Vyu for Mac viewing another Mac, called Studio Mac. Its desktop fills the window, with the pointer in a window on it, and the viewer’s toolbar above: Windows, Apps, Desktop, Text Size, Settings and Disconnect.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="design/screenshots/vyu-pairing-dark.jpg">
+  <img src="design/screenshots/vyu-pairing-light.jpg" width="440" alt="Vyu’s pairing window on the Mac: a QR code to scan from the iPhone or iPad, the Mac’s address, the twelve-digit code to type instead, and how long the code lasts.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="design/screenshots/vyu-settings-dark.jpg">
+  <img src="design/screenshots/vyu-settings-light.jpg" width="520" alt="Vyu’s Settings on the Mac, the Streaming tab: a frame rate limit of 120 fps, Balanced quality at Retina resolution, a separate quality for away from home, Prioritize encoding speed off and Send audio on.">
+</picture>
 
 ## Requirements
 

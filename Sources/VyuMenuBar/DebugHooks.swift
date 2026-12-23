@@ -101,6 +101,10 @@ import StreamProtocol
 ///                                              status cards, glyphs and menu.txt to <dir>, then
 ///                                              exit (no Screen Recording needed: views render
 ///                                              offscreen; no identity is loaded, no listener)
+///     -VyuReadmeShots <dir>                   write the four pictures the README shows, light and
+///                                              dark, each window with its title bar, then exit;
+///                                              made-up Macs, devices and desktop, nothing of this
+///                                              Mac's (Scripts/make-readme-shots.sh runs it)
 ///
 /// These are the bare VyuMenuBar binary's (defaults domain "VyuMenuBar"; delete it after). Vyu.app
 /// itself (`AppModel.bundled`: Vyu's own code wherever it runs from, AppIdentity) ignores every
@@ -447,6 +451,101 @@ enum DebugHooks {
         }
     }
 
+    // MARK: The README's pictures
+
+    /// -VyuReadmeShots <dir>: writes the four pictures the README shows, light and dark, and exits.
+    /// Called before anything else starts, beside the previews.
+    ///
+    /// They are the real windows, each laid out and drawn with its title bar, with made-up Macs,
+    /// devices and a made-up desktop: `Scripts/make-readme-shots.sh` runs this and copies what it
+    /// writes into design/screenshots. Nothing here reads this Mac's screen, its windows, its name
+    /// or its tailnet, and no window is ever ordered in.
+    static func renderReadmeShotsIfAsked(model: AppModel) {
+        guard let dir = UserDefaults.standard.string(forKey: "VyuReadmeShots"), !dir.isEmpty else { return }
+        let out = URL(fileURLWithPath: (dir as NSString).expandingTildeInPath, isDirectory: true)
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+
+        // The main window as a Mac that is streaming to one device and has three Macs of its own.
+        let streaming = samples().first { $0.name == "streaming" }?.snapshot ?? HostStatusSnapshot()
+        let presentation = StatusText.present(snapshot: streaming,
+                                              permissions: PermissionState(screenRecording: true, accessibility: true),
+                                              startupError: nil, hasCoordinator: true, now: previewNow)
+        let samples = pairingSamples()
+        let pairing = samples.first { $0.name == "waiting" } ?? samples[0]
+
+        for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let main = hostingWindow(mainWindow(presentation, snapshot: streaming),
+                                     size: NSSize(width: 1_000, height: 660), fullSize: true,
+                                     title: MainWindowContent.windowTitle)
+            shoot(main, appearance: appearance, to: out.appendingPathComponent("vyu-main-window-\(name).jpg"))
+
+            let viewer = ViewerPreview.window(mac: "Studio Mac", showing: "Desktop",
+                                              size: NSSize(width: 960, height: 600))
+            shoot(viewer, appearance: appearance, to: out.appendingPathComponent("vyu-viewer-\(name).jpg"))
+
+            let code = hostingWindow(PairDeviceView(offer: pairing.offer, status: pairing.status,
+                                                    remoteAccess: pairing.remoteAccess,
+                                                    actions: PairDeviceView.Actions(), now: previewNow)
+                                        .environment(\.displayScale, 2),
+                                     size: nil, fullSize: false, title: "Pair iPhone or iPad")
+            shoot(code, appearance: appearance, to: out.appendingPathComponent("vyu-pairing-\(name).jpg"))
+
+            let settings = SettingsWindowController(model: model)
+            settings.selectForTests(.streaming)
+            if let window = settings.window {
+                shoot(window, appearance: appearance, to: out.appendingPathComponent("vyu-settings-\(name).jpg"))
+            }
+        }
+        print("README pictures written to \(out.path)")
+        exit(0)
+    }
+
+    /// A window around a SwiftUI view, shaped like the one Vyu opens for it.
+    private static func hostingWindow<V: View>(_ view: V, size: NSSize?, fullSize: Bool, title: String) -> NSWindow {
+        let hosting = NSHostingController(rootView: view)
+        if fullSize { hosting.safeAreaRegions = [] }
+        let window = NSWindow(contentViewController: hosting)
+        window.styleMask = fullSize ? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+                                    : [.titled, .closable]
+        if fullSize {
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+        }
+        window.title = title
+        window.isReleasedWhenClosed = false
+        if let size { window.setContentSize(size) }
+        return window
+    }
+
+    /// One window's picture, its title bar and toolbar included, as `cacheDisplay` draws them. The
+    /// window is never ordered in: AppKit lays out and draws a window that was never shown, and
+    /// nothing of this appears on anyone's screen.
+    private static func shoot(_ window: NSWindow, appearance: NSAppearance.Name, to url: URL) {
+        window.appearance = NSAppearance(named: appearance)
+        window.contentView?.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        // Always at 2×, whatever this Mac's screens are, so every picture is the same Retina size.
+        guard let frame = window.contentView?.superview, frame.bounds.width > 0,
+              let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(frame.bounds.width * 2),
+                                         pixelsHigh: Int(frame.bounds.height * 2), bitsPerSample: 8,
+                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else {
+            print("README picture \(url.lastPathComponent): nothing to draw")
+            return
+        }
+        rep.size = frame.bounds.size
+        frame.cacheDisplay(in: frame.bounds, to: rep)
+        // JPEG: the viewer's made-up desktop is a gradient, which PNG keeps at a megabyte a picture
+        // and JPEG at a tenth of that with nothing to see between them, looked at side by side.
+        let jpeg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.9])
+        if (try? jpeg?.write(to: url)) == nil {
+            print("README picture \(url.lastPathComponent): could not write it")
+        }
+        window.orderOut(nil)
+    }
+
     // MARK: Previews
 
     /// -VyuRenderPreviews <dir>: renders and exits. Called before anything else starts.
@@ -652,7 +751,7 @@ enum DebugHooks {
                                    update: UpdatePolicy.Offer? = nil) -> MainWindowView {
         let password = snapshot.remote?.password ?? PasswordStatus()
         return MainWindowView(presentation: p,
-                              thisMac: MainWindowContent.thisMac(name: "Noah’s MacBook Pro", advertisedName: p.advertisedName,
+                              thisMac: MainWindowContent.thisMac(name: "Alex’s MacBook Pro", advertisedName: p.advertisedName,
                                                                  remoteAccess: p.remoteAccessNote, synthetic: snapshot.synthetic),
                               devices: MainWindowGroup.of(p, guests: password.guests, now: previewNow),
                               password: password,
@@ -989,7 +1088,7 @@ enum DebugHooks {
                                                width: 3024, height: 1898, fps: 120, mbps: 30,
                                                onVirtualDisplay: true, softwareEncoder: false)
         var idle = HostStatusSnapshot()
-        idle.network = .advertising("Noah’s MacBook Pro")
+        idle.network = .advertising("Alex’s MacBook Pro")
         var registering = HostStatusSnapshot()
         registering.network = .registering
         var connected = idle

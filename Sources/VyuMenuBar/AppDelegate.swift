@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         DebugHooks.renderPreviewsIfAsked(model: model)      // exits when asked
+        DebugHooks.renderReadmeShotsIfAsked(model: model)  // exits when asked
         // A menu bar app with no windows open is exactly what automatic termination would end.
         ProcessInfo.processInfo.disableAutomaticTermination("Vyu serves devices from the menu bar")
         ProcessInfo.processInfo.disableSuddenTermination()

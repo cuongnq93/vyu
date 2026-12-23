@@ -40,8 +40,8 @@ check(DeviceGate.deviceWord(h("1.0", nil)) == "device" && DeviceGate.deviceWord(
 let ipadRefusal = DeviceGate.refusal(h("1.1", "iPad (iPad14,1)"), floor: f12, macName: "Mac mini")
 check(ipadRefusal == Goodbye(reason: "update", message: "Update Vyu on your iPad to keep using Mac mini. It needs version 1.2 or later.",
                              minimumVersion: "1.2", reconnect: false), "the iPad's refusal: \(ipadRefusal)")
-check(DeviceGate.message(h("1.1", "iPhone (iPhone17,1)"), floor: VyuVersion("2")!, macName: "Noah’s MacBook Pro")
-      == "Update Vyu on your iPhone to keep using Noah’s MacBook Pro. It needs version 2.0 or later.", "an iPhone's message, floor 2 shows 2.0")
+check(DeviceGate.message(h("1.1", "iPhone (iPhone17,1)"), floor: VyuVersion("2")!, macName: "Alex’s MacBook Pro")
+      == "Update Vyu on your iPhone to keep using Alex’s MacBook Pro. It needs version 2.0 or later.", "an iPhone's message, floor 2 shows 2.0")
 check(DeviceGate.message(nil, floor: VyuVersion("99")!, macName: "Mac")
       == "Update Vyu on your device to keep using Mac. It needs version 99.0 or later.", "no hello: 'your device'")
 check(DeviceGate.refusal(nil, floor: VyuVersion("1.2.0")!, macName: "M").minimumVersion == "1.2", "minimumVersion as VyuVersion shows it")

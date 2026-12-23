@@ -587,7 +587,7 @@ TESTS FOR NOAH
   - Note whether a Local Network prompt appears.
   - Both Privacy lists show Vyu with its icon, and the deep links open the right panes.
 - N2, menu:
-  - It reads 'Waiting for a Device … “Noah’s MacBook Pro”'.
+  - It reads 'Waiting for a Device … “Alex’s MacBook Pro”'.
   - When the iPad connects, its row appears within about 1 s.
   - When a window is picked: 'Streaming to iPad', the source row with fps, and the glyph fills.
 - N3, controls while streaming, with Show Log… open. Each change gives one 'Settings:' line and one 'Streaming …' line.
@@ -686,7 +686,7 @@ FOUND ALONG THE WAY:
 1. MainActor.assumeIsolated traps under the CLI's dispatchMain(), because the main queue is then drained off the main thread. The prototype crashed on the first stats tick until the hook used Task { @MainActor }.
 2. SceneBuilder rejects `if #available`, so `.defaultLaunchBehavior(.suppressed)` cannot guard a SwiftUI Window scene while the floor is macOS 14. That is why the Log window is AppKit.
 3. Cross-process UserDefaults KVO fires only when a main run loop is running. The app has one; a process under dispatchMain does not.
-4. NWListener.serviceRegistrationUpdateHandler reports the registered name ("Noah’s MacBook Pro"). A second host started at the same time got no registration callback within 3 s.
+4. NWListener.serviceRegistrationUpdateHandler reports the registered name ("Alex’s MacBook Pro"). A second host started at the same time got no registration callback within 3 s.
 
 DISCLOSURE: before the tree's advertise-off-in-synthetic change landed, my prototype CLI hosts advertised on Bonjour, and Noah's iPad (iPad14,1) connected to them around 02:47–03:00. Some of the "moving wall" he saw may have been mine. Clean-up status:
 - No process of mine is running.
@@ -928,7 +928,7 @@ The prototype reproduced all of this.
 5. Use Quit & Reopen. The log shows "Shutting down…" and the app comes back with both permissions allowed.
 6. Answer the Local Network prompt if it appears, and note whether it did.
 - FOR NOAH, the menu:
-1. It shows "Advertising as “Noah’s MacBook Pro”".
+1. It shows "Advertising as “Alex’s MacBook Pro”".
 2. Connect the iPad: "iPad (iPad14,1) · 60 fps · N ms" appears within 1 s.
 3. Pick a window: "Streaming <app — title>" and "W×H · ~60 of 60 fps · 15 Mbps" appear.
 4. Quit the iPad app: the line goes and the stream stops.

@@ -335,7 +335,7 @@ write("addresses.json", addressCases)
 // MARK: safetext.json
 
 let safeInputs = ["  iPad\n\tPro  ", "a\u{202E}b", "x\u{200B}y", "A\u{00A0}B\u{3000}C", String(repeating: "a", count: 70),
-                  String(repeating: "é", count: 70), "\u{1}\u{7F}", "Noah’s iPad", "e\u{301}" + String(repeating: "x", count: 63),
+                  String(repeating: "é", count: 70), "\u{1}\u{7F}", "Alex’s iPad", "e\u{301}" + String(repeating: "x", count: 63),
                   String(repeating: "ab ", count: 30), "line\u{2028}sep\u{85}x", "\u{E000}private", ""]
 write("safetext.json", safeInputs.map { ["input": $0, "label": SafeText.label($0), "label300": SafeText.label($0, limit: 300),
                                           "label9": SafeText.label($0, limit: 9)] })

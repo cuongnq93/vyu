@@ -266,7 +266,7 @@ check("SafeText: whitespace runs collapse, ends trimmed", SafeText.label("  iPad
 let long = String(repeating: "x", count: 500)
 check("SafeText: 500 characters → 64", SafeText.label(long).count == 64)
 check("SafeText: emoji and accents survive, cut at 64 characters", SafeText.label(String(repeating: "é", count: 70)).count == 64
-      && SafeText.label("Noah’s iPad 🍎") == "Noah’s iPad 🍎")
+      && SafeText.label("Alex’s iPad 🍎") == "Alex’s iPad 🍎")
 check("SafeText: nothing printable → empty", SafeText.label("\u{202E}\u{0000}\n ") == "")
 check("SafeText: private use removed", SafeText.label("i\u{E000}Pad") == "iPad")
 

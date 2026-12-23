@@ -45,14 +45,14 @@ for a in readings { for b in readings {
 // MARK: - The witnesses' readers
 
 let me: UInt32 = 501
-check(P.console(name: "noah", uid: me, ownUID: me, readable: true) == .thisUser, "the console's user is this one: this user")
+check(P.console(name: "alex", uid: me, ownUID: me, readable: true) == .thisUser, "the console's user is this one: this user")
 check(P.console(name: "loginwindow", uid: 0, ownUID: me, readable: true) == .otherUser,
       "loginwindow on the console (a fast user switch, uid 0): another user")
 check(P.console(name: "loginwindow", uid: me, ownUID: me, readable: true) == .otherUser, "loginwindow is never this user, whatever its uid")
 check(P.console(name: "alex", uid: 502, ownUID: me, readable: true) == .otherUser, "another user's session: another user")
 check(P.console(name: nil, uid: 0, ownUID: me, readable: true) == .nobody && P.console(name: "", uid: me, ownUID: me, readable: true) == .nobody,
       "no console user: nobody")
-check(P.console(name: "noah", uid: me, ownUID: me, readable: false) == .unreadable, "the dynamic store not asked: unreadable")
+check(P.console(name: "alex", uid: me, ownUID: me, readable: false) == .unreadable, "the dynamic store not asked: unreadable")
 
 check(P.screen(registered: 0, got: 0, state: 0) == .unlocked, "notify state 0: the screen unlocked")
 check(P.screen(registered: 0, got: 0, state: 1) == .locked && P.screen(registered: 0, got: 0, state: 7) == .locked, "notify state not 0: locked")
@@ -413,7 +413,7 @@ for arrived in readings { for now in readings {
 
 let windows = [WindowInfo(id: 11, title: "Budget.numbers", appName: "Numbers", bundleID: "com.apple.iWork.Numbers", width: 1200, height: 800),
                WindowInfo(id: 12, title: "Inbox", appName: "Mail", bundleID: "com.apple.mail", width: 1000, height: 700)]
-var full = WindowList(macName: "Noah’s MacBook Pro", windows: windows, active: .window(11), launchID: "L1", hostVersion: "0.6.0",
+var full = WindowList(macName: "Alex’s MacBook Pro", windows: windows, active: .window(11), launchID: "L1", hostVersion: "0.6.0",
                       protocol: 1, gestures: 1, clipboard: 1)
 full.keyRepeat = 1
 let unlockedList = P.list(full, reading: .unlocked)
@@ -574,8 +574,8 @@ check(LockedMac.why(WindowList(macName: "M", windows: [], active: .desktop)) == 
 check(LockedMac.why(locked1) == .screenLocked && LockedMac.why(locked2) == .otherUser, "`locked`: the screen; with `offConsole`: another user")
 var odd = WindowList(macName: "M", windows: [], active: .desktop); odd.offConsole = true
 check(LockedMac.why(odd) == nil, "`offConsole` without `locked`: not locked")
-check(LockedMac.line(mac: "Noah’s MacBook Pro", why: .screenLocked) == "Noah’s MacBook Pro is locked. Unlock it to see its windows.", "the line, locked")
-check(LockedMac.line(mac: "Noah’s MacBook Pro", why: .otherUser) == "Another user started controlling this Mac. Log in to your account to reactivate screen sharing with Vyu.",
+check(LockedMac.line(mac: "Alex’s MacBook Pro", why: .screenLocked) == "Alex’s MacBook Pro is locked. Unlock it to see its windows.", "the line, locked")
+check(LockedMac.line(mac: "Alex’s MacBook Pro", why: .otherUser) == "Another user started controlling this Mac. Log in to your account to reactivate screen sharing with Vyu.",
       "the line, another user: the cover's two sentences, Noah's words, no Mac's name")
 check(LockedMac.line(mac: "", why: .screenLocked) == "The Mac is locked. Unlock it to see its windows.", "the line without the Mac's name")
 check(LockedMac.title(mac: "Mac mini", shade: .locked(.screenLocked)) == "Mac mini is locked"

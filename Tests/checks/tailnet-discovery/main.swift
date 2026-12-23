@@ -18,7 +18,7 @@ let real = """
   "Peer": {
     "nodekey:bbb": {"ID": "nB", "HostName": "mac-mini", "DNSName": "mac-mini.tail1234.ts.net.", "OS": "macOS",
                     "Online": true, "TailscaleIPs": ["100.64.0.3", "fd7a:115c:a1e0::3"]},
-    "nodekey:aaa": {"ID": "nA", "HostName": "noahs-macbook-pro", "DNSName": "noahs-macbook-pro.tail1234.ts.net.",
+    "nodekey:aaa": {"ID": "nA", "HostName": "alexs-macbook-pro", "DNSName": "alexs-macbook-pro.tail1234.ts.net.",
                     "OS": "macOS", "Online": true, "TailscaleIPs": ["100.64.0.2"]},
     "nodekey:ccc": {"ID": "nC", "HostName": "phone", "DNSName": "phone.tail1234.ts.net.", "OS": "iOS",
                     "Online": true, "TailscaleIPs": ["100.64.0.4"]},
@@ -77,10 +77,10 @@ if case .success(let s) = T.status(json: Data(#"{"BackendState": "Running", "Pee
 
 let probe = T.toProbe(status)
 check("only online Macs with an address, by name",
-      probe.map(\.name) == ["byname", "mac-mini", "noahs-macbook-pro", "twins", "twins", "v6only"])
+      probe.map(\.name) == ["alexs-macbook-pro", "byname", "mac-mini", "twins", "twins", "v6only"])
 check("this Mac itself is never probed, listed among the peers or not", !probe.contains { $0.id == "nSelf" })
 check("two peers of one name go by their ids", probe.filter { $0.name == "twins" }.map(\.id) == ["nTieA", "nTieB"])
-check("the limit holds", T.toProbe(status, limit: 2).map(\.name) == ["byname", "mac-mini"])
+check("the limit holds", T.toProbe(status, limit: 2).map(\.name) == ["alexs-macbook-pro", "byname"])
 check("a limit of 0 asks nobody", T.toProbe(status, limit: 0).isEmpty)
 check("a limit below 0 asks nobody", T.toProbe(status, limit: -3).isEmpty)
 check("IPv4 first", T.address(mini) == "100.64.0.3")
@@ -100,7 +100,7 @@ check("the CLI is looked for in the app first", T.cliPaths.first == "/Applicatio
 let now = Date(timeIntervalSince1970: 1_800_000_000)
 let saved = [
     ConnectRows.Saved(macID: "M1", name: "Mac Mini", form: "mini", lastConnected: now.addingTimeInterval(-7200)),
-    ConnectRows.Saved(macID: "M2", name: "Noah’s MacBook Pro", form: "laptop", lastConnected: nil),
+    ConnectRows.Saved(macID: "M2", name: "Alex’s MacBook Pro", form: "laptop", lastConnected: nil),
 ]
 let groups = ConnectRows.rows(found: [
     ConnectRows.Found(id: "network:mini", name: "Mac Mini", remote: false, macID: "M1", savedByName: nil,
@@ -108,7 +108,7 @@ let groups = ConnectRows.rows(found: [
 ], saved: saved, own: nil, now: now)
 let rows = groups.mine + groups.network
 check("the rows are the listed Mac and the absent one", rows.count == 2
-      && rows.contains { $0.name == "Noah’s MacBook Pro" && $0.kind == .absent })
+      && rows.contains { $0.name == "Alex’s MacBook Pro" && $0.kind == .absent })
 
 // Answered in an order that is neither by name nor by id, so the cards' own order is the rule's.
 let answered = [
@@ -116,13 +116,13 @@ let answered = [
     status.peers.first { $0.id == "nTieB" }!,   // twins, the later id
     status.peers.first { $0.id == "nB" }!,      // mac-mini: listed on Bonjour as "Mac Mini"
     status.peers.first { $0.id == "nTieA" }!,   // twins, the earlier id
-    status.peers.first { $0.id == "nA" }!,      // noahs-macbook-pro: saved, listed nowhere
+    status.peers.first { $0.id == "nA" }!,      // alexs-macbook-pro: saved, listed nowhere
 ]
 let cards = T.cards(answered: answered, rows: rows)
-check("a Mac listed nowhere keeps its tailnet card", cards.contains { $0.name == "noahs-macbook-pro" })
+check("a Mac listed nowhere keeps its tailnet card", cards.contains { $0.name == "alexs-macbook-pro" })
 check("a Mac the pane already shows has no second card", !cards.contains { $0.name == "mac-mini" })
 check("a Mac on neither list gets a card", cards.contains { $0.name == "Studio-M2" })
-check("by name", cards.map(\.name) == ["noahs-macbook-pro", "Studio-M2", "twins", "twins"])
+check("by name", cards.map(\.name) == ["alexs-macbook-pro", "Studio-M2", "twins", "twins"])
 check("ties by id", cards.filter { $0.name == "twins" }.map(\.id) == ["tailnet:nTieA", "tailnet:nTieB"])
 // Known: two names that differ in more than punctuation are two Macs here, so a Mac called "Mac mini
 // (Office)" on Bonjour and "mac-mini" on the tailnet shows twice. Nothing in either name says otherwise.
@@ -145,16 +145,16 @@ check("a nameless peer with no MagicDNS name is named by its address",
               rows: []).first?.name == "100.64.0.9")
 // A Mac whose Bonjour name and Tailscale HostName differ only in punctuation and case is one Mac.
 let bonjour = ConnectRows.rows(found: [
-    ConnectRows.Found(id: "network:mbp", name: "Noah’s MacBook Pro", remote: false, macID: nil, savedByName: nil,
+    ConnectRows.Found(id: "network:mbp", name: "Alex’s MacBook Pro", remote: false, macID: nil, savedByName: nil,
                       word: .notPaired, route: "Wi\u{2011}Fi", takesPassword: true),
 ], saved: [], own: nil, now: now)
 check("the folded name finds the same Mac",
       T.cards(answered: [status.peers.first { $0.id == "nA" }!], rows: bonjour.mine + bonjour.network).isEmpty)
 check("the MagicDNS label finds it too",
-      T.cards(answered: [T.Peer(id: "nK", name: "a-name-nobody-knows", dnsName: "noahs-macbook-pro.tail1234.ts.net",
+      T.cards(answered: [T.Peer(id: "nK", name: "a-name-nobody-knows", dnsName: "alexs-macbook-pro.tail1234.ts.net",
                                 addresses: ["100.64.0.10"])],
               rows: bonjour.mine + bonjour.network).isEmpty)
-check("fold", T.fold("Noah’s MacBook Pro") == "noahsmacbookpro" && T.fold("noahs-macbook-pro") == "noahsmacbookpro"
+check("fold", T.fold("Alex’s MacBook Pro") == "alexsmacbookpro" && T.fold("alexs-macbook-pro") == "alexsmacbookpro"
       && T.fold("Mac mini (Office)") == "macminioffice")
 
 // MARK: The words

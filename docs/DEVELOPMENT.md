@@ -1816,7 +1816,7 @@ window first draws its Macs group: no browsing, no socket, no CPU before that.
   to Add a Mac, which asks for the Mac's password or the code it shows, as a typed address does. With no
   Tailscale, none running or none signed in, the switch is dimmed and the line says which. A Mac that both
   sources find has one card: the two names are read as one Mac's when they fold alike (lower case, letters
-  and digits only), so "Noah's MacBook Pro" and "noahs-macbook-pro" are one. Names that differ in more than
+  and digits only), so "Noah's MacBook Pro" and "alexs-macbook-pro" are one. Names that differ in more than
   punctuation are two, and that Mac shows twice.
 
 Its settings are in Vyu's domain, `io.github.cuongnq93.vyu.mac`: `Vyu.savedMacs`, `Vyu.shareClipboard`,
@@ -2185,6 +2185,11 @@ settings in the defaults domain `VyuMenuBar` (delete it after), and takes:
   `.build/Vyu.app/Contents/MacOS/Vyu` to see what Vyu.app looks like: only
   the bundle's copy records the real SDK, and the bare binary draws the pre-26
   look.
+- `-VyuReadmeShots <dir>`: the four pictures the README shows, light and dark,
+  each window with its title bar, drawn offscreen with made-up Macs, devices
+  and a made-up desktop in the viewer. `Scripts/make-readme-shots.sh` builds
+  the binary, runs this and copies what it writes into `design/screenshots`;
+  rerun it whenever those windows change.
 - A setting as a launch argument, such as `-maxFPS 60`, for one run. Vyu.app
   takes these too.
 - The update check, which Vyu.app takes too (the bare binary has no version,

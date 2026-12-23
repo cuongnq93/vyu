@@ -633,39 +633,39 @@ check("removed revokes at home exactly when the session is pinned to the saved M
 // key and recognition key; its row read the saved Mac's "Wi-Fi" by its name and a tap dialed the old
 // key for ever)
 
-let names: [(macID: String, bonjourName: String?)] = [("OLD", "Noah’s MacBook Pro")]
-let noah = "Noah’s MacBook Pro"
+let names: [(macID: String, bonjourName: String?)] = [("OLD", "Alex’s MacBook Pro")]
+let savedName = "Alex’s MacBook Pro"
 check("rowMac: a row whose tag names no saved Mac is none, under a saved Mac's name too",
-      P.rowMac(tagged: nil, carriesTag: true, name: noah, saved: names) == nil)
+      P.rowMac(tagged: nil, carriesTag: true, name: savedName, saved: names) == nil)
 check("rowMac: a tagless row under that name is still the saved Mac, by name alone; a tag naming it is it",
-      P.rowMac(tagged: nil, carriesTag: false, name: noah, saved: names)! == ("OLD", false)
+      P.rowMac(tagged: nil, carriesTag: false, name: savedName, saved: names)! == ("OLD", false)
       && P.rowMac(tagged: "OLD", carriesTag: true, name: "Other", saved: names)! == ("OLD", true))
-check("otherTagUnderSavedName: a tag naming no saved Mac, under a saved Mac's name", P.otherTagUnderSavedName(tagged: nil, carriesTag: true, name: noah, saved: names))
+check("otherTagUnderSavedName: a tag naming no saved Mac, under a saved Mac's name", P.otherTagUnderSavedName(tagged: nil, carriesTag: true, name: savedName, saved: names))
 check("otherTagUnderSavedName: not for a tagless row, a saved Mac's tag, or another name",
-      !P.otherTagUnderSavedName(tagged: nil, carriesTag: false, name: noah, saved: names)
-      && !P.otherTagUnderSavedName(tagged: "OLD", carriesTag: true, name: noah, saved: names)
+      !P.otherTagUnderSavedName(tagged: nil, carriesTag: false, name: savedName, saved: names)
+      && !P.otherTagUnderSavedName(tagged: "OLD", carriesTag: true, name: savedName, saved: names)
       && !P.otherTagUnderSavedName(tagged: nil, carriesTag: true, name: "Office", saved: names))
 check("rowDoor: such a row on an open door asks (never any key); p=1 and plain as they are; other rows as they are",
       P.rowDoor(.open, otherTagUnderSavedName: true) == .pairingRequired && P.rowDoor(.pairingRequired, otherTagUnderSavedName: true) == .pairingRequired
       && P.rowDoor(.plain, otherTagUnderSavedName: true) == .plain && doors.allSatisfy { P.rowDoor($0, otherTagUnderSavedName: false) == $0 })
 // The re-keyed Mac's row, as recomputeMacs and homeDecision take it: not saved, its door by rowDoor.
 for (d, label) in [(P.HomeDoor.pairingRequired, "p=1"), (.open, "p=0")] {
-    let door = P.rowDoor(d, otherTagUnderSavedName: P.otherTagUnderSavedName(tagged: nil, carriesTag: true, name: noah, saved: names))
-    let saved = P.rowMac(tagged: nil, carriesTag: true, name: noah, saved: names) != nil
+    let door = P.rowDoor(d, otherTagUnderSavedName: P.otherTagUnderSavedName(tagged: nil, carriesTag: true, name: savedName, saved: names))
+    let saved = P.rowMac(tagged: nil, carriesTag: true, name: savedName, saved: names) != nil
     check("a re-keyed Mac's row (\(label)): Not paired, a tap asks with any key, the reconnect waits for a tap",
           P.rowWord(door: door, saved: saved, revoked: false, homeTLS: false, debug: false, method: .wifi, cable: false) == .notPaired
           && P.homeDial(door: door, saved: saved, revoked: false, homeTLS: false, debug: false, tap: true) == .ask(pinned: false)
           && P.homeDial(door: door, saved: saved, revoked: false, homeTLS: false, debug: true, tap: false) == .waitForTap)
 }
-check("reconnectMatches: by the row's tag when both have one", P.reconnectMatches(savedID: "OLD", bonjourName: noah, rowMacID: "OLD", rowName: "x", rowCarriesTag: true)
-      && !P.reconnectMatches(savedID: "OLD", bonjourName: noah, rowMacID: "NEW", rowName: noah, rowCarriesTag: true))
+check("reconnectMatches: by the row's tag when both have one", P.reconnectMatches(savedID: "OLD", bonjourName: savedName, rowMacID: "OLD", rowName: "x", rowCarriesTag: true)
+      && !P.reconnectMatches(savedID: "OLD", bonjourName: savedName, rowMacID: "NEW", rowName: savedName, rowCarriesTag: true))
 check("reconnectMatches: a saved Mac by name only from a tagless row, never one whose tag names no saved Mac",
-      P.reconnectMatches(savedID: "OLD", bonjourName: noah, rowMacID: nil, rowName: noah, rowCarriesTag: false)
-      && !P.reconnectMatches(savedID: "OLD", bonjourName: noah, rowMacID: nil, rowName: noah, rowCarriesTag: true))
+      P.reconnectMatches(savedID: "OLD", bonjourName: savedName, rowMacID: nil, rowName: savedName, rowCarriesTag: false)
+      && !P.reconnectMatches(savedID: "OLD", bonjourName: savedName, rowMacID: nil, rowName: savedName, rowCarriesTag: true))
 check("reconnectMatches: an unsaved Mac's reconnect by name, tag or none (as before)",
-      P.reconnectMatches(savedID: nil, bonjourName: noah, rowMacID: nil, rowName: noah, rowCarriesTag: true)
-      && P.reconnectMatches(savedID: nil, bonjourName: noah, rowMacID: nil, rowName: noah, rowCarriesTag: false)
-      && !P.reconnectMatches(savedID: nil, bonjourName: noah, rowMacID: nil, rowName: "Office", rowCarriesTag: false))
+      P.reconnectMatches(savedID: nil, bonjourName: savedName, rowMacID: nil, rowName: savedName, rowCarriesTag: true)
+      && P.reconnectMatches(savedID: nil, bonjourName: savedName, rowMacID: nil, rowName: savedName, rowCarriesTag: false)
+      && !P.reconnectMatches(savedID: nil, bonjourName: savedName, rowMacID: nil, rowName: "Office", rowCarriesTag: false))
 // The pin refused (-9808) with no other row: paired again.
 let rowsOfOld: [(id: String, macID: String?)] = [("network:A", "OLD"), ("network:B", "OLD"), ("network:C", nil)]
 check("afterPinRefused: the other rows its tag names first", P.afterPinRefused(macID: "OLD", tried: ["network:A"], rows: rowsOfOld, tagNamed: true, tapped: true) == .nextRow("network:B"))
@@ -686,7 +686,7 @@ check("a Mac marked newKey without p, seen over TLS: nothing dialed (Update Vyu)
       P.homeDial(door: .plain, saved: true, revoked: false, homeTLS: true, debug: true, tap: true, newKey: true) == .updateVyu)
 check("reconnectEnd: a Mac marked newKey ends the reconnect with its words",
       P.reconnectEnd(P.homeDial(door: .pairingRequired, saved: true, revoked: false, homeTLS: true, debug: false, tap: false, newKey: true), saved: true, newKey: true) == .newKey
-      && C.newKey(mac: noah, device: "iPad") == "Noah’s MacBook Pro has a new key since this iPad paired. Tap it to pair again.")
+      && C.newKey(mac: savedName, device: "iPad") == "Alex’s MacBook Pro has a new key since this iPad paired. Tap it to pair again.")
 check("a dial not the reconnect's ends after 10 s, the reconnect's own 5 s left as it is", P.tapDialDeadline == 10)
 
 // MARK: A row keeps its TXT record while its result stays listed (Noah's iPad, 2026-10-27: with the USB
@@ -795,15 +795,15 @@ check("rowRecords: a saved Mac seen over TLS is never dialed plain, whatever its
 
 // The console's three listings as recomputeMacs reads them: the Mac's record with the cable in (anpi0,
 // en2 and en0), then en2 and en0, then en0 alone, without one. "TAG" names the saved Mac "M", reached
-// as "Noah’s MacBook Pro" and seen over TLS.
-let savedNoah: [(macID: String, bonjourName: String?)] = [("M", noah)]
-let noahKey = k(noah)
+// as "Alex’s MacBook Pro" and seen over TLS.
+let savedMac: [(macID: String, bonjourName: String?)] = [("M", savedName)]
+let macKey = k(savedName)
 func unplugRow(_ record: Rec?, _ interfaces: [I], debug: Bool = false, homeTLS: Bool = true)
     -> (word: W, tap: H, reconnect: H, byName: Bool, macID: String?) {
     let tagged = record?.tag == "TAG" ? "M" : nil                  // SavedMacs.recognize, the saved record's tag
     let carries = !(record?.tag ?? "").isEmpty
-    let named = P.rowMac(tagged: tagged, carriesTag: carries, name: noah, saved: savedNoah)
-    let door = P.rowDoor(record?.door ?? .plain, otherTagUnderSavedName: P.otherTagUnderSavedName(tagged: tagged, carriesTag: carries, name: noah, saved: savedNoah))
+    let named = P.rowMac(tagged: tagged, carriesTag: carries, name: savedName, saved: savedMac)
+    let door = P.rowDoor(record?.door ?? .plain, otherTagUnderSavedName: P.otherTagUnderSavedName(tagged: tagged, carriesTag: carries, name: savedName, saved: savedMac))
     let method = P.method(direct: false, interfaces: interfaces)
     let cable = P.dialInterface(direct: false, interfaces: interfaces).map { P.carriesOnlyLinkLocal($0, own: iPadOwn) } ?? false
     return (P.rowWord(door: door, saved: named != nil, revoked: false, homeTLS: homeTLS, debug: debug, method: method, cable: cable),
@@ -814,72 +814,72 @@ func unplugRow(_ record: Rec?, _ interfaces: [I], debug: Bool = false, homeTLS: 
 var unplugMemory: [Key: Rec] = [:]
 var unplugRows: [(word: W, tap: H, reconnect: H, byName: Bool, macID: String?)] = []
 for (record, interfaces) in [(r1, [anpi0, en2, en0]), (nil, [en2, en0]), (nil, [en0])] as [(Rec?, [I])] {
-    unplugMemory = P.rowRecords(unplugMemory, listed: [(noahKey, record)])
-    unplugRows.append(unplugRow(unplugMemory[noahKey], interfaces))
+    unplugMemory = P.rowRecords(unplugMemory, listed: [(macKey, record)])
+    unplugRows.append(unplugRow(unplugMemory[macKey], interfaces))
 }
 check("the cable pulled: Wired, Wired, then Wi‑Fi, its record kept (p=1, named by its tag, not by its name alone)",
-      unplugRows.map(\.word) == [.method(.wired), .method(.wired), .method(.wifi)] && unplugRows.allSatisfy { !$0.byName } && unplugMemory == [noahKey: r1])
+      unplugRows.map(\.word) == [.method(.wired), .method(.wired), .method(.wifi)] && unplugRows.allSatisfy { !$0.byName } && unplugMemory == [macKey: r1])
 check("the cable pulled: a tap and the reconnect dial the saved Mac pinned at every step, never plain",
       unplugRows.allSatisfy { $0.tap == .pinned && $0.reconnect == .pinned })
 check("before the fix (each listing's own record alone): Update Vyu by its name alone, nothing dialed, in DEBUG too",
       unplugRow(nil, [en2, en0]).word == .updateVyu && unplugRow(nil, [en2, en0]).byName && unplugRow(nil, [en0]).word == .updateVyu
       && unplugRow(nil, [en0], debug: true).tap == .updateVyu && unplugRow(nil, [en0], debug: true).reconnect == .updateVyu)
-unplugMemory = P.rowRecords(unplugMemory, listed: [(noahKey, r1)])
-check("its record again on en0: Wi‑Fi, pinned", unplugMemory == [noahKey: r1] && unplugRow(unplugMemory[noahKey], [en0]).word == .method(.wifi)
-      && unplugRow(unplugMemory[noahKey], [en0]).tap == .pinned)
-unplugMemory = P.rowRecords(unplugMemory, listed: [(noahKey, nil)])
-unplugMemory = P.rowRecords(unplugMemory, listed: [(noahKey, nil)])
-unplugMemory = P.rowRecords(unplugMemory, listed: [(noahKey, r1)])
-check("the cable back in (anpi0, en2, en0 with its record): Wired, pinned", unplugRow(unplugMemory[noahKey], [anpi0, en2, en0]).word == .method(.wired)
-      && unplugRow(unplugMemory[noahKey], [anpi0, en2, en0]).tap == .pinned)
-unplugMemory = P.rowRecords(unplugMemory, listed: [(noahKey, nil)])
-unplugMemory = P.rowRecords(unplugMemory, listed: [(noahKey, rOpen)])
+unplugMemory = P.rowRecords(unplugMemory, listed: [(macKey, r1)])
+check("its record again on en0: Wi‑Fi, pinned", unplugMemory == [macKey: r1] && unplugRow(unplugMemory[macKey], [en0]).word == .method(.wifi)
+      && unplugRow(unplugMemory[macKey], [en0]).tap == .pinned)
+unplugMemory = P.rowRecords(unplugMemory, listed: [(macKey, nil)])
+unplugMemory = P.rowRecords(unplugMemory, listed: [(macKey, nil)])
+unplugMemory = P.rowRecords(unplugMemory, listed: [(macKey, r1)])
+check("the cable back in (anpi0, en2, en0 with its record): Wired, pinned", unplugRow(unplugMemory[macKey], [anpi0, en2, en0]).word == .method(.wired)
+      && unplugRow(unplugMemory[macKey], [anpi0, en2, en0]).tap == .pinned)
+unplugMemory = P.rowRecords(unplugMemory, listed: [(macKey, nil)])
+unplugMemory = P.rowRecords(unplugMemory, listed: [(macKey, rOpen)])
 check("Require pairing turned off while listed (a record with p=0 after one without): read; the saved Mac says Wi‑Fi, dialed pinned",
-      unplugMemory == [noahKey: rOpen] && unplugRow(unplugMemory[noahKey], [en0]).word == .method(.wifi) && unplugRow(unplugMemory[noahKey], [en0]).tap == .pinned)
-unplugMemory = P.rowRecords(unplugMemory, listed: [(noahKey, rPlain)])
-unplugMemory = P.rowRecords(unplugMemory, listed: [(noahKey, nil)])
+      unplugMemory == [macKey: rOpen] && unplugRow(unplugMemory[macKey], [en0]).word == .method(.wifi) && unplugRow(unplugMemory[macKey], [en0]).tap == .pinned)
+unplugMemory = P.rowRecords(unplugMemory, listed: [(macKey, rPlain)])
+unplugMemory = P.rowRecords(unplugMemory, listed: [(macKey, nil)])
 check("a record with its tag and no p, the Mac's own word, then none: Update Vyu, nothing dialed, in DEBUG too",
-      unplugRow(unplugMemory[noahKey], [en0]).word == .updateVyu && unplugRow(unplugMemory[noahKey], [en0], debug: true).tap == .updateVyu)
+      unplugRow(unplugMemory[macKey], [en0]).word == .updateVyu && unplugRow(unplugMemory[macKey], [en0], debug: true).tap == .updateVyu)
 // A Mac that really went back to a plain door: its name leaves the results (the browser's removal, about a
 // second after its Vyu's goodbye), then comes back without a record.
-var downgraded = P.rowRecords([:], listed: [(noahKey, r1)])
+var downgraded = P.rowRecords([:], listed: [(macKey, r1)])
 downgraded = P.rowRecords(downgraded, listed: [])
-downgraded = P.rowRecords(downgraded, listed: [(noahKey, nil)])
+downgraded = P.rowRecords(downgraded, listed: [(macKey, nil)])
 check("a Mac gone back to a plain door, listed afresh without a record: Update Vyu, nothing dialed, in DEBUG too",
-      downgraded[noahKey] == nil && unplugRow(downgraded[noahKey], [en0]).word == .updateVyu && unplugRow(downgraded[noahKey], [en0], debug: true).tap == .updateVyu
-      && unplugRow(downgraded[noahKey], [en0], debug: true).reconnect == .updateVyu)
+      downgraded[macKey] == nil && unplugRow(downgraded[macKey], [en0]).word == .updateVyu && unplugRow(downgraded[macKey], [en0], debug: true).tap == .updateVyu
+      && unplugRow(downgraded[macKey], [en0], debug: true).reconnect == .updateVyu)
 check("…and in DEBUG, a Mac never seen over TLS: its method, dialed plain, as before",
-      unplugRow(downgraded[noahKey], [en0], debug: true, homeTLS: false).word == .method(.wifi)
-      && unplugRow(downgraded[noahKey], [en0], debug: true, homeTLS: false).tap == .plain)
-var away = P.rowRecords([:], listed: [(noahKey, r1), (k("Office"), nil)])
+      unplugRow(downgraded[macKey], [en0], debug: true, homeTLS: false).word == .method(.wifi)
+      && unplugRow(downgraded[macKey], [en0], debug: true, homeTLS: false).tap == .plain)
+var away = P.rowRecords([:], listed: [(macKey, r1), (k("Office"), nil)])
 away = P.rowRecords(away, listed: [(k("Office"), nil)])
-away = P.rowRecords(away, listed: [(k("Office"), nil), (noahKey, nil)])
+away = P.rowRecords(away, listed: [(k("Office"), nil), (macKey, nil)])
 check("a name gone and back without a record, another name listed throughout: none for it, as a plain door (Update Vyu)",
-      away[noahKey] == nil && unplugRow(away[noahKey], [en0]).word == .updateVyu)
+      away[macKey] == nil && unplugRow(away[macKey], [en0]).word == .updateVyu)
 // The review of #232: Vyu in the background (or its browser failed), M's registration gone meanwhile and
 // its name taken by another service with no record (an older Vyu, the CLI); on the return the browser is
 // made again and lists that name with no record. The old browser's result, shown beside the new one's
 // while it settles, still has M's record; the new browser's result is read with nothing of it.
-var rebuilt = P.rowRecords([:], listed: [(noahKey, r1)])            // the old browser, before the background
-rebuilt = P.rowRecords(rebuilt, listed: [(noahKey, r1)])            // made again: its last results kept, shown
-rebuilt = P.rowRecords(rebuilt, listed: [(k(noah, 2), nil)])        // the new browser lists the name, no record
-let stranger = unplugRow(rebuilt[k(noah, 2)], [en0])
+var rebuilt = P.rowRecords([:], listed: [(macKey, r1)])            // the old browser, before the background
+rebuilt = P.rowRecords(rebuilt, listed: [(macKey, r1)])            // made again: its last results kept, shown
+rebuilt = P.rowRecords(rebuilt, listed: [(k(savedName, 2), nil)])        // the new browser lists the name, no record
+let stranger = unplugRow(rebuilt[k(savedName, 2)], [en0])
 check("a browser made again, the name's new result without a record: read with none, by its name alone: Update Vyu, nothing dialed",
       rebuilt.isEmpty && stranger.word == .updateVyu && stranger.byName && stranger.tap == .updateVyu && stranger.reconnect == .updateVyu
       && stranger.macID == nil)
 check("…so M's Remote row stays (no row names M), and a refused pinned dial of that row is only skipped by the reconnect, never newKey",
-      P.remoteRows(saved: [(macID: "M", name: noah)], listedIDs: Set([stranger.macID].compactMap { $0 }), now: 10, searchingSince: 0,
+      P.remoteRows(saved: [(macID: "M", name: savedName)], listedIDs: Set([stranger.macID].compactMap { $0 }), now: 10, searchingSince: 0,
                    localNetworkDenied: false).map(\.macID) == ["M"]
-      && P.afterPinRefused(macID: "M", tried: ["network:\(noah)"], rows: [("network:\(noah)", stranger.macID)], tagNamed: !stranger.byName,
+      && P.afterPinRefused(macID: "M", tried: ["network:\(savedName)"], rows: [("network:\(savedName)", stranger.macID)], tagNamed: !stranger.byName,
                            tapped: false) == .skipRow)
 // One key for both browsers (the rule as #232 first had it): the old browser's record read for the new result.
-var oneKey = P.rowRecords([:], listed: [(noahKey, r1)])
-oneKey = P.rowRecords(oneKey, listed: [(noahKey, nil)])
-let readAsM = unplugRow(oneKey[noahKey], [en0])
+var oneKey = P.rowRecords([:], listed: [(macKey, r1)])
+oneKey = P.rowRecords(oneKey, listed: [(macKey, nil)])
+let readAsM = unplugRow(oneKey[macKey], [en0])
 check("…where one key for both browsers read it as M by its old tag: dialed pinned, M's Remote row hidden, a refusal marking M newKey",
       readAsM.macID == "M" && readAsM.reconnect == .pinned && !readAsM.byName
-      && P.remoteRows(saved: [(macID: "M", name: noah)], listedIDs: ["M"], now: 10, searchingSince: 0, localNetworkDenied: false).isEmpty
-      && P.afterPinRefused(macID: "M", tried: ["network:\(noah)"], rows: [("network:\(noah)", "M")], tagNamed: true, tapped: false) == .newKey)
+      && P.remoteRows(saved: [(macID: "M", name: savedName)], listedIDs: ["M"], now: 10, searchingSince: 0, localNetworkDenied: false).isEmpty
+      && P.afterPinRefused(macID: "M", tried: ["network:\(savedName)"], rows: [("network:\(savedName)", "M")], tagNamed: true, tapped: false) == .newKey)
 
 // MARK: The guest's rows by their Bonjour name (the security review of 2026-11-08, H3)
 // A guest got the Mac's own recognition key, which named the Mac's rows by their tag on every network, for good.

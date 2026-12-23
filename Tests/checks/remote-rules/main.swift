@@ -226,8 +226,8 @@ check("a linked address gets its kind and Tailscale's name", R.address(for: pars
 // retired the old record (`successors`, `superseding`). The name is the Mac's own claim, so a Mac once paired could
 // take another's sessions by renaming itself: now a dial takes its pin alone (RemoteDialPolicy.takesKey), and the old
 // record fails as another key until the person Forgets it.
-let oldRec = savedMac(20, name: "Noah’s MacBook Pro", paired: 100, last: 500)
-var newRec = savedMac(21, name: "Noah’s MacBook Pro", paired: 900); newRec.typedAddresses = nil
+let oldRec = savedMac(20, name: "Alex’s MacBook Pro", paired: 100, last: 500)
+var newRec = savedMac(21, name: "Alex’s MacBook Pro", paired: 900); newRec.typedAddresses = nil
 let office = savedMac(22, name: "Studio", paired: 950)
 let oldKey = oldRec.fingerprintData!, newKey = newRec.fingerprintData!, officeKey = office.fingerprintData!
 check("a saved Mac's dial takes its own key", R.takesKey(oldKey, pin: oldKey))

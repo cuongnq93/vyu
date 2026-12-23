@@ -262,7 +262,7 @@ eq(W.why(.gesture), "made a trackpad gesture", "why: a gesture")
 check(Set(W.Activity.allCases.map(W.why)).count == W.Activity.allCases.count, "each activity's words its own")
 eq(W.wokeLine(device: "iPad (iPad14,1)", activity: .connect), "Woke the display for iPad (iPad14,1), which connected.",
    "the woke line for a connect")
-eq(W.wokeLine(device: "Noah’s iPhone", activity: .input), "Woke the display for Noah’s iPhone, which sent input.",
+eq(W.wokeLine(device: "Alex’s iPhone", activity: .input), "Woke the display for Alex’s iPhone, which sent input.",
    "the woke line for input")
 eq(W.wokeLine(device: "127.0.0.1:52011", activity: .gesture), "Woke the display for 127.0.0.1:52011, which made a trackpad gesture.",
    "the woke line naming an address")
