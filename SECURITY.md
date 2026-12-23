@@ -14,7 +14,8 @@ don't open a public issue or pull request for it, and give a fix time to ship
 before you publish anything.
 
 Fixes ship in the newest
-[release](https://github.com/cuongnq93/vyu/releases/latest).
+[release](https://github.com/cuongnq93/vyu/releases/latest), whose update
+check tells everyone who has Vyu for Mac.
 
 ## What is in scope
 
@@ -30,6 +31,8 @@ Fixes ship in the newest
 - What another app on the Mac can make Vyu for Mac do by starting it, or a
   copy of it, with arguments and an environment of its own: it then runs with
   Vyu's Screen Recording and Accessibility permissions.
+- The update check, which asks GitHub's releases feed about once a day,
+  downloads nothing, and opens only a release page of this repository.
 
 Known, and by design: with Require pairing off (Settings › Devices), any
 device on the Mac's own networks, one nearby while Direct Wireless Connection

@@ -163,10 +163,15 @@ version number for each release. With Vyu for Mac 0.3.1 or earlier,
 connections on your local network, over the cable and over Direct Wireless
 Connection are not encrypted, and anything that reaches your Mac there can
 connect without pairing: update it.
+Once a day Vyu for Mac asks GitHub whether a newer version has been released,
+and tells you in its menu, in its window and with one notification; it sends
+only its own version, and opens the release's page for you to download. Turn
+it off in Settings › General.
 Nightly builds: every night main changes, a notarized Vyu for Mac built from it
 goes to the [nightly pre-release](https://github.com/cuongnq93/vyu/releases/tag/nightly).
-A nightly is tested less than a release and can break; going back from a nightly
-Vyu for Mac to the release keeps its settings and paired devices.
+A nightly is tested less than a release and can break; Vyu's update check never
+offers one, and going back from a nightly Vyu for Mac to the release keeps its
+settings and paired devices.
 
 ## Building from source
 
