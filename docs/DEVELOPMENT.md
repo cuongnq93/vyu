@@ -1,5 +1,10 @@
 # Developing Vyu
 
+Comments and docs here name files such as `docs/audio-plan.md`. Those are the design
+records of [Sill](https://github.com/Saffsanity/sill/tree/main/docs), which Vyu is a
+fork of, and they are not part of this tree. The copies Vyu started from are in its
+history: `git show f87668e6:docs/audio-plan.md`.
+
 How to build, run and test Vyu from this repository. For help with using
 Vyu, see the [README](https://github.com/cuongnq93/vyu#readme) and the
 repository's issues.

@@ -37,7 +37,9 @@ MUTANTS = [
     ("1× titled 1.×", "TextScale.swift", '        if text.hasSuffix(".") { text.removeLast() }\n', ''),
     ("Damm table entry swapped", "Pairing.swift", "[7, 0, 9, 2, 1, 5, 4, 8, 6, 3]", "[7, 0, 9, 2, 1, 5, 4, 8, 3, 6]"),
     ("typed-code check digit ignored", "Pairing.swift", "guard checkDigit(kept.compactMap { $0.wholeNumberValue }) == 0", "guard checkDigit(kept.compactMap { $0.wholeNumberValue }) >= 0"),
-    ("proof_D label changed", "Pairing.swift", 'Data("\\(label) device".utf8)', 'Data("\\(label) devices".utf8)'),
+    # Pairing.swift calls it `generation`, not `label`: the pattern said `label` and never applied
+    # (stale on main at ec290166 too, so this mutant was never run there either).
+    ("proof_D label changed", "Pairing.swift", 'Data("\\(generation) device".utf8)', 'Data("\\(generation) devices".utf8)'),
     ("proof_M fingerprints swapped", "Pairing.swift", "m.append(macFingerprint); m.append(deviceFingerprint)", "m.append(deviceFingerprint); m.append(macFingerprint)"),
     ("PBKDF2 rounds cut", "Pairing.swift", "rounds: UInt32 = 600_000", "rounds: UInt32 = 60_000"),
     ("tag label changed", "Pairing.swift", 'static let label = "sill-tag-v1"', 'static let label = "vyu-tag-v2"'),
