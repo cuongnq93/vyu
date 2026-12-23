@@ -144,14 +144,14 @@ def run_poll(out):
     path = os.path.join(out, "poll.pointer")
     write(path, "".join(f"{i * 0.1:.1f} {200 + (i * 7) % 900} {150 + (i * 5) % 600}\n" for i in range(600)))
     env = {"SILL_TEST_LOCKED_FILE": lock, "SILL_TEST_LOCK_LOG": "1", "SILL_TEST_PATTERN": "noise", "SILL_TEST_INPUT_LOG": "1",
-           "SILL_TEST_POINTER_PATH": path, "SILL_TEST_PASTEBOARD": f"me.saffer.sill.test.lockcheck.{os.getpid()}", "SILL_TEST_CLIPBOARD_LOG": "1"}
+           "SILL_TEST_POINTER_PATH": path, "SILL_TEST_PASTEBOARD": f"io.github.cuongnq93.sill.test.lockcheck.{os.getpid()}", "SILL_TEST_CLIPBOARD_LOG": "1"}
     h = Host(out, "poll", env, args=["--audio"])
     # Times are the client's, which starts 1 s after the host. The test pattern at Standard (1512×948), whose
     # noise square makes every frame of it large; the placeholder's are tiny.
     c1 = client(h, out, "poll-c1", 52, ["desktop", "--stats", "--clipboard", "--audio", "--pointer", f"--dump={out}/poll-c1",
              "--set=captureScale=1@0.3",
              # screen locked (host 5 to 15 s): every kind the lock refuses; off console (15 to 25 s): input again
-             "--pick=window:1@8", '--raw7={"bundleID":"me.saffer.sill.test.lockcheck"}@8.5', "--gesture=swipeUp@9", "--copy=while-locked@9.5",
+             "--pick=window:1@8", '--raw7={"bundleID":"io.github.cuongnq93.sill.test.lockcheck"}@8.5', "--gesture=swipeUp@9", "--copy=while-locked@9.5",
              "--tap=0.5,0.5@10", "--key=4@10.5", "--tap=0.5,0.5@15", "--key=5@15.5",
              # after the last unlock (host about 45 to 46.6 s)
              "--copy=after-the-unlock@46.2", "--tap=0.4,0.4@46.5", "--gesture=swipeDown@46.8"], start=1.0)
@@ -294,7 +294,7 @@ def run_notify(out):
     """The immediate paths: the screen's notify state (a name of the test's own) and a delivered notification."""
     print("== notify: SILL_TEST_LOCK_NOTIFY and SILL_TEST_LOCK_NOTE", flush=True)
     lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
-    name = f"me.saffer.sill.test.lockcheck.{os.getpid()}".encode()
+    name = f"io.github.cuongnq93.sill.test.lockcheck.{os.getpid()}".encode()
     token = ctypes.c_int(0)
     assert lib.notify_register_check(name, ctypes.byref(token)) == 0
     lib.notify_set_state(token, ctypes.c_uint64(0))

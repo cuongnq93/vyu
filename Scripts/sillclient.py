@@ -107,7 +107,7 @@ login window or nobody is on its console; and these send what a locked Mac refus
                      says which parameter sets each keyframe came after): Scripts/lock-check/frames.swift
                      decodes them
   --raw7=JSON@T      this literal kind 7 payload (an app launch) T seconds in; its bundleID must start with
-                     me.saffer.sill.test., which no app has, so an unlocked host launches nothing either
+                     io.github.cuongnq93.sill.test., which no app has, so an unlocked host launches nothing either
   --raw15=JSON@T     this literal kind 15 payload (a window's traffic light, {"id":N,"action":"close"}) T
                      seconds in, only to a --synthetic host on this Mac; one without SILL_TEST_NO_SCREEN lists
                      this Mac's windows and would press the button of the one with that id
@@ -652,8 +652,8 @@ try:
                 bundle = json.loads(e[3]).get("bundleID", "")
             except (ValueError, AttributeError):
                 bundle = ""
-            if not isinstance(bundle, str) or not bundle.startswith("me.saffer.sill.test."):
-                raise ValueError("--raw7's bundleID must start with me.saffer.sill.test. (no app has one), so nothing is ever launched.")
+            if not isinstance(bundle, str) or not bundle.startswith("io.github.cuongnq93.sill.test."):
+                raise ValueError("--raw7's bundleID must start with io.github.cuongnq93.sill.test. (no app has one), so nothing is ever launched.")
     if any(e[2] == "raw15" for e in events):
         if host not in ("127.0.0.1", "::1", "localhost") or not synthetic_listener(port):
             raise ValueError(f"--raw15 only goes to a --synthetic host on this Mac; nothing on port {port} is one.")

@@ -78,10 +78,10 @@ printf '0 756 474\n' > "$T/path"
 # and will not show a pairing code, which is what LockPolicy is for and what Scripts/lock-check tests. On an
 # unlocked Mac it changes nothing.
 test_env=(SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 SILL_TEST_LOCK_IGNORE_MAC=1)
-hostboard=me.saffer.sill.test.loopback.host
-viewerboard=me.saffer.sill.test.loopback.viewer
-filesboard=me.saffer.sill.test.loopback.files.host
-fileviewerboard=me.saffer.sill.test.loopback.files.viewer
+hostboard=io.github.cuongnq93.sill.test.loopback.host
+viewerboard=io.github.cuongnq93.sill.test.loopback.viewer
+filesboard=io.github.cuongnq93.sill.test.loopback.files.host
+fileviewerboard=io.github.cuongnq93.sill.test.loopback.files.viewer
 fail=0
 expect() {   # file, extended regex, what
     if grep -qE -- "$2" "$1"; then echo "ok: $3"; else echo "FAIL: $3 (no /$2/ in ${1##*/})"; fail=1; fi
@@ -132,7 +132,7 @@ cleanup() {
     if [ -n "$fixture" ]; then kill -TERM "$fixture" 2>/dev/null; wait "$fixture" 2>/dev/null; fi
     "$T/pasteboard" release "$hostboard" 2>/dev/null; "$T/pasteboard" release "$viewerboard" 2>/dev/null
     # The board of the runs without -SillViewerPasteboard, whose viewer takes its change count as it opens.
-    "$T/pasteboard" release me.saffer.sill.test.viewer 2>/dev/null
+    "$T/pasteboard" release io.github.cuongnq93.sill.test.viewer 2>/dev/null
     defaults delete SillMenuBar > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -293,8 +293,8 @@ expect "$hf" 'Test clipboard: 15 bytes from .* set on the pasteboard' "the viewe
 same "$(cat "$out/hostboard.txt" 2>/dev/null)" "from the viewer" "the host's board held the viewer's copy"
 expect "$hf" 'Test clipboard: change [0-9]+ sent to 1 device' "the host's copy went to the viewer"
 same "$("$T/pasteboard" read "$viewerboard")" "from the host" "the viewer's board holds the host's copy"
-if "$T/pasteboard" types "$viewerboard" | grep -qx 'me.saffer.sill.clipboard'; then echo "ok: marked as this run's own"
-else echo "FAIL: the viewer's board has no me.saffer.sill.clipboard"; fail=1; fi
+if "$T/pasteboard" types "$viewerboard" | grep -qx 'io.github.cuongnq93.sill.clipboard'; then echo "ok: marked as this run's own"
+else echo "FAIL: the viewer's board has no io.github.cuongnq93.sill.clipboard"; fail=1; fi
 count "$hf" 'Test clipboard: [0-9]+ bytes from ' 1 "the viewer never sends back what it wrote"
 expect "$out/features.out" 'Viewer: clipboard: change [0-9]+ there as the viewer opened; never sent\.' "the clipboard as the viewer opened taken as seen"
 absent "$hf" 'Test clipboard: 12 bytes from ' "what was on it then never went"
