@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "SillAndroid"
+rootProject.name = "VyuAndroid"
 include(":protocol", ":cli", ":app")

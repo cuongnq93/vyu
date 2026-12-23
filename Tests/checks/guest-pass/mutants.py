@@ -2,7 +2,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import module
-GUEST = "Sources/SillHost/GuestPass.swift"
+GUEST = "Sources/VyuHost/GuestPass.swift"
 M = [
     ('no grace', GUEST, 'let gone = guests.values.filter { g in g.idleSince.map { now - $0 >= graceLength } ?? false }',
      'let gone = guests.values.filter { g in g.sessions == 0 }'),

@@ -1,1 +1,0 @@
-../../SillHost/ClipboardFileSession.swift

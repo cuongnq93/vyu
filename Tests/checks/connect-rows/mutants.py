@@ -2,7 +2,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import module
-ROWS = "Sources/SillClient/Mac/ConnectRows.swift"
+ROWS = "Sources/VyuClient/Mac/ConnectRows.swift"
 M = [
     ("this Mac's own row shows", ROWS, 'for f in found where f.remote || own == nil || f.name != own {',
      'for f in found {'),
@@ -16,7 +16,7 @@ M = [
      'let subtitle = false ? PasswordCopy.away : '),
     ('an open door pairs first', ROWS, 'network.append(Row(id: f.id, name: f.name, kind: .connects, subtitle: subtitle, trailing: nil,',
      'network.append(Row(id: f.id, name: f.name, kind: .needsPairing, subtitle: subtitle, trailing: nil,'),
-    ('an older Sill takes a password', ROWS, 'symbol: generic, foundID: f.id, forgetID: nil, takesPassword: false))',
+    ('an older Vyu takes a password', ROWS, 'symbol: generic, foundID: f.id, forgetID: nil, takesPassword: false))',
      'symbol: generic, foundID: f.id, forgetID: nil, takesPassword: true))'),
     ('not sorted', ROWS, 'return (mine.sorted(by: order), network.sorted(by: order))',
      'return (mine, network)'),

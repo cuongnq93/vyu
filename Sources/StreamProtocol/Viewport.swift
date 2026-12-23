@@ -130,7 +130,7 @@ public struct ClientStats: Codable, Hashable {
     /// A host's count of the sound's late packets since its last stats line (StreamServer), with one
     /// report's `audioLate` added: a missing or negative count adds nothing, and the sum stops at
     /// Int.max. The count is the device's own number, and `+` traps past Int.max: until 2026-10-29 two
-    /// reports of Int.max within the line's 1.5 s ended Sill and every device's session (found in the
+    /// reports of Int.max within the line's 1.5 s ended Vyu and every device's session (found in the
     /// review of the security scan's finding 4). Pure: Tests/checks/viewport-bounds.
     public static func lateSince(_ count: Int, adding late: Int?) -> Int {
         let more = max(0, late ?? 0)
@@ -142,7 +142,7 @@ public struct ClientStats: Codable, Hashable {
 /// under its own pointer. hotspot and size are in Mac points; the PNG is the cursor's best
 /// representation (usually 2×). Layout: hotX, hotY, width, height as Float32 big-endian, then PNG.
 /// A reader takes only a shape a CALayer can be given (`decode`): the security review of 2026-11-08 found a NaN
-/// hotspot from a host raised CALayerInvalidGeometry in Sill.app's viewer. Pure: Tests/checks/viewport-bounds.
+/// hotspot from a host raised CALayerInvalidGeometry in Vyu.app's viewer. Pure: Tests/checks/viewport-bounds.
 public enum CursorShapeBlob {
     /// The largest side a shape may have, in points: a Mac's cursor at the largest size Accessibility gives
     /// it is far smaller.

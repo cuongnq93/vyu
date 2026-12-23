@@ -2,7 +2,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import module
-VER = "Sources/SillHost/PasswordVerifierValue.swift"
+VER = "Sources/VyuHost/PasswordVerifierValue.swift"
 M = [
     ('any signature stands', VER, 'return verify(message(key: key, setAt: setAt, macID: macID), signature) ? .set(key: key, setAt: setAt) : .none',
      'return .set(key: key, setAt: setAt)'),

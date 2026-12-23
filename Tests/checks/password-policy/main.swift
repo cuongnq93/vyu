@@ -28,7 +28,7 @@ check("kinds", PP.kinds("a") == [.lower] && PP.kinds("A") == [.upper] && PP.kind
 check("on the list as typed", PP.isCommon("qwertyuiop", macName: ""))
 check("on the list without the ends' digits and symbols", broken("Qwertyuiop123!") == [.common])
 check("contains password", broken("myPassword-77x") == [.common])
-check("contains sill, any case", broken("ThinkSILL-2026") == [.common])
+check("contains vyu, any case", broken("ThinkVYU-2026") == [.common])
 check("a word of the Mac's name of 4 letters or more", broken("Cuong-Rides-77") == [.common] && broken("MacBook-Vx9-q1") == [.common])
 check("3-letter words of the name do not count", broken("Prolific-Vx9-q1").isEmpty)
 check("another Mac's name changes nothing", broken("Cuong-Rides-77", "Studio-M2").isEmpty)

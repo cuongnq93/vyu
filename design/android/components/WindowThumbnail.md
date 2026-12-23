@@ -1,6 +1,6 @@
 # WindowThumbnail
 
-Thumbnail một cửa sổ của Mac trong thanh Sill: hình chụp thật của cửa sổ, Mac cập nhật vài giây một lần.
+Thumbnail một cửa sổ của Mac trong thanh Vyu: hình chụp thật của cửa sổ, Mac cập nhật vài giây một lần.
 
 **Cần cung cấp:** ảnh chụp cửa sổ (16:10, thu cho vừa), icon app, tên app và tiêu đề cửa sổ cho TalkBack.
 

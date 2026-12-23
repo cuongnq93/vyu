@@ -1,6 +1,6 @@
 # Nhận diện icon
 
-"Sill" là bậu cửa sổ: cái gờ mà ô cửa sổ tựa lên. Ở tư thế laptop, bản lề của chiếc Fold chính là cái bậu mà màn hình Mac tựa lên. Icon mới dùng chung cho Sill.app (thanh menu Mac) và app Android. Icon của app iOS và website giữ nguyên (`design/AppIcon.svg` không bị ghi đè).
+"Vyu" là bậu cửa sổ: cái gờ mà ô cửa sổ tựa lên. Ở tư thế laptop, bản lề của chiếc Fold chính là cái bậu mà màn hình Mac tựa lên. Icon mới dùng chung cho Vyu.app (thanh menu Mac) và app Android. Icon của app iOS và website giữ nguyên (`design/AppIcon.svg` không bị ghi đè).
 
 ## Ba hướng
 
@@ -24,7 +24,7 @@ Mỗi hướng có icon Mac, icon Android và glyph thanh menu (nhóm **Directio
 
 | Tài sản | File | Quy cách |
 |---|---|---|
-| Master macOS 26+ | `mac_icon.svg` | 1024 × 1024, vuông đầy, không tự bo. Ba nhóm có tên cho Icon Composer: `background`, `sill`, `pane`. Nội dung trong 112–912 ngang |
+| Master macOS 26+ | `mac_icon.svg` | 1024 × 1024, vuông đầy, không tự bo. Ba nhóm có tên cho Icon Composer: `background`, `vyu`, `pane`. Nội dung trong 112–912 ngang |
 | macOS 14–15 | `mac_icon_legacy.svg` | Thân squircle 824 trong khung 1024 (bo 185), bóng đổ dy 12, blur 14, 32 % đen; xuất PNG 1024 |
 | Cỡ nhỏ 16 và 32 | `mac_icon_small.svg` | Bỏ các dòng chữ giả trong tấm kính và vệt trên bậu; bậu dày hơn. Xuất PNG 16, 32 (@1x, @2x) |
 | Thanh menu, 4 trạng thái | `menubar_idle.svg`, `menubar_connected.svg`, `menubar_streaming.svg`, `menubar_attention.svg` | Ảnh template, mực đen trên nền trong, khung 21 × 18 pt, hình cao 16 pt |
@@ -60,7 +60,7 @@ Nhóm **Glyphs**: lưới 24 dp, nét 2 dp, đầu và góc bo, mực đen (tô 
 
 | Nhóm | Glyph |
 |---|---|
-| Thanh Sill và hàng 1 | `desktop`, `aa` (Apps, Keyboard, Settings, Disconnect lấy từ Material Symbols: `apps`, `keyboard`, `settings`, `link_off`) |
+| Thanh Vyu và hàng 1 | `desktop`, `aa` (Apps, Keyboard, Settings, Disconnect lấy từ Material Symbols: `apps`, `keyboard`, `settings`, `link_off`) |
 | Nút cửa sổ | `window_close`, `window_minimize`, `window_zoom` (vẽ trên vòng tròn `size-window-light`, màu `on-window-*`) |
 | Mac | `mac` (Material Symbols cho Thêm Mac `add`, Quét QR `qr_code_scanner`, Đã ghép đôi `link`, Chưa ghép đôi `link_off`, Cần cập nhật `system_update`, Wi-Fi `wifi`, ở xa `vpn_lock`, internet `public`) |
 | Nhãn phím | `key_command`, `key_option`, `key_control`, `key_shift`, `key_capslock`, `key_delete`, `key_return`, `key_tab`, `key_escape`, `key_globe`, `key_arrow_left`, `key_arrow_up`, `key_arrow_down`, `key_arrow_right` |

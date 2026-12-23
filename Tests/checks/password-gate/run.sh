@@ -1,5 +1,5 @@
 #!/bin/bash
-# PasswordGate (Sources/SillHost): the spacing after a wrong password, the pauses, the one-time password's
+# PasswordGate (Sources/VyuHost): the spacing after a wrong password, the pauses, the one-time password's
 # renewal, and a model of random sessions (spec §5.4).
 # Compiled with the files in module.txt as one module (../module.py drops their `import StreamProtocol`).
 #   Tests/checks/password-gate/run.sh             compile and run the check

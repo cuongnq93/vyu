@@ -1,6 +1,6 @@
 # Compiled as one module by ../module.py, each file's `import StreamProtocol` dropped, with main.swift.
 # ConnectRows and PasswordCopy come with it: TailnetDiscovery.cards reads the pane's rows.
-Sources/SillClient/Mac/TailnetDiscovery.swift
-Sources/SillClient/Mac/ConnectRows.swift
+Sources/VyuClient/Mac/TailnetDiscovery.swift
+Sources/VyuClient/Mac/ConnectRows.swift
 iOSClient/PasswordCopy.swift
-flags: -package-name sill
+flags: -package-name vyu

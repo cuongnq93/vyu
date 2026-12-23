@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 import StreamProtocol
 
-/// The Settings panel: the Mac's streaming settings, changed from here the way the Sill menu on
-/// the Mac changes them (one change, one apply, at most one short restart; Sill.app saves them).
+/// The Settings panel: the Mac's streaming settings, changed from here the way the Vyu menu on
+/// the Mac changes them (one change, one apply, at most one short restart; Vyu.app saves them).
 ///
 /// A panel in the view hierarchy, mirroring the Apps drawer on the trailing edge; not a sheet,
 /// popover or Menu. The client has no system presentation anywhere; sheets and popovers adapt by
@@ -43,7 +43,7 @@ struct HostSettingsPanel: View {
     var takeTour: () -> Void = {}
 
     @AccessibilityFocusState private var headerFocused: Bool
-    /// Two seconds on this connection and still no state: the Mac runs a Sill without settings.
+    /// Two seconds on this connection and still no state: the Mac runs a Vyu without settings.
     @State private var olderMac = false
     /// Bumped when Low Power Mode toggles, so the frame rate note is read again.
     @State private var powerState = 0
@@ -65,7 +65,7 @@ struct HostSettingsPanel: View {
     @AppStorage(StreamClient.clipboardKey) private var clipboardOn = true
     /// This device's hold before a thumbnail's lights (issue #113, ThumbnailHold): 0.5 s unless changed,
     /// read by every bar's thumbnails at once, never sent. Read for its changes; the length through
-    /// `ThumbnailHold.seconds(stored:)`, which takes `-Sill.thumbnailHold 0.3`'s string too.
+    /// `ThumbnailHold.seconds(stored:)`, which takes `-Vyu.thumbnailHold 0.3`'s string too.
     @AppStorage(ThumbnailHold.key) private var storedThumbnailHold = ThumbnailHold.standard
     private var thumbnailHold: Double {
         _ = storedThumbnailHold
@@ -80,18 +80,18 @@ struct HostSettingsPanel: View {
 
     private var mac: String { client.macName.isEmpty ? "the Mac" : client.macName }
     private static let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-    /// DEBUG `-SillSettingsEnd 1`: the rows start scrolled to their end, so a photo of a short
+    /// DEBUG `-VyuSettingsEnd 1`: the rows start scrolled to their end, so a photo of a short
     /// screen shows the last groups (Direct Wireless, Away from home, This iPad, Take the Tour).
     private static var startsAtEnd: Bool {
         #if DEBUG
-        return UserDefaults.standard.bool(forKey: "SillSettingsEnd")
+        return UserDefaults.standard.bool(forKey: "VyuSettingsEnd")
         #else
         return false
         #endif
     }
-    /// DEBUG `-SillSettingsScroll gestures`: the rows start scrolled to the This iPad group, so a
+    /// DEBUG `-VyuSettingsScroll gestures`: the rows start scrolled to the This iPad group, so a
     /// photo of a short screen shows its switches and rows, which the footnote under them pushes out
-    /// of `-SillSettingsEnd`'s view; `sound`, to the Send Audio row; `mute`, to the Mute row
+    /// of `-VyuSettingsEnd`'s view; `sound`, to the Send Audio row; `mute`, to the Mute row
     /// under it; `reverse`, to Reverse Scrolling's switch, so a photo of the panel in the lower half shows
     /// it and its footnote, which the clipboard's rows above it push out of `gestures`' view there;
     /// `hold`, to Hold to Show Window Controls, the same for its row and footnote.
@@ -99,7 +99,7 @@ struct HostSettingsPanel: View {
     /// it (the review of #242: `gestures` shows only the two switches above them there).
     private static var startsAt: String? {
         #if DEBUG
-        switch UserDefaults.standard.string(forKey: "SillSettingsScroll") {
+        switch UserDefaults.standard.string(forKey: "VyuSettingsScroll") {
         case "gestures"?: return gesturesGroupID
         case "sound"?: return sendAudioID
         case "mute"?: return muteID
@@ -118,11 +118,11 @@ struct HostSettingsPanel: View {
     private static let reverseScrollRowID = "reverseScroll"
     private static let thumbnailHoldRowID = "thumbnailHold"
     private static let clipboardRowsID = "clipboardPaste"
-    /// `UIAccessibility.isVoiceOverRunning`; DEBUG `-SillVoiceOver 1` says it is, for the harness's
+    /// `UIAccessibility.isVoiceOverRunning`; DEBUG `-VyuVoiceOver 1` says it is, for the harness's
     /// photos of the group's VoiceOver footnote.
     static var voiceOverRunning: Bool {
         #if DEBUG
-        if UserDefaults.standard.bool(forKey: "SillVoiceOver") { return true }
+        if UserDefaults.standard.bool(forKey: "VyuVoiceOver") { return true }
         #endif
         return UIAccessibility.isVoiceOverRunning
     }
@@ -343,8 +343,8 @@ struct HostSettingsPanel: View {
                 // Mac saves it and tells every device; an older Mac that refuses it sends it back, with the
                 // warning haptic. Why no sound comes, when the Mac says, under it. A beta: a tag after its
                 // title ("Send Audio, beta" to VoiceOver) and the footnote's first word; Mute, right under it,
-                // this device's own, carries none. A Mac without sound (nil: Sill for Mac 0.5.1 and older)
-                // shows the row off and disabled, its footnote saying to update Sill there, as the panel
+                // this device's own, carries none. A Mac without sound (nil: Vyu for Mac 0.5.1 and older)
+                // shows the row off and disabled, its footnote saying to update Vyu there, as the panel
                 // says for what else an older Mac lacks.
                 let send = shown.sendAudio
                 Rows {
@@ -358,7 +358,7 @@ struct HostSettingsPanel: View {
                     .disabled(send == nil)
                     .accessibilityLabel("Send Audio, beta")
                     .accessibilityInputLabels(["Send Audio"])
-                    .accessibilityHint(send == nil ? "Update Sill on \(mac) to use this." : "")
+                    .accessibilityHint(send == nil ? "Update Vyu on \(mac) to use this." : "")
                     .rowFrame()
                     // Mute, right under Send Audio (Noah, 2026-10-27): this device's own (`soundMuted`,
                     // off by default, remembered, never sent), the only control of the Mac's sound on the
@@ -406,11 +406,11 @@ struct HostSettingsPanel: View {
                     Footnote(text: locked ?? directFooter(on: direct))
                 }
                 if !state.persistent {
-                    Footnote(text: "SillHost keeps these until it quits.")
+                    Footnote(text: "VyuHost keeps these until it quits.")
                 }
                 awayFromHome
             } else if olderMac {
-                Label("Update Sill on \(mac) to change these from here.", systemImage: "arrow.down.circle")
+                Label("Update Vyu on \(mac) to change these from here.", systemImage: "arrow.down.circle")
                     .font(.body)
                     .foregroundStyle(Palette.text)
                     .fixedSize(horizontal: false, vertical: true)
@@ -528,7 +528,7 @@ struct HostSettingsPanel: View {
                 case .connected:
                     if let r = remoteRoute { Footnote(text: "Connected \(r.phrase).") }
                 case .reaches:
-                    Footnote(text: "Away from home, Sill reaches \(mac) \(Self.reach(info)).")
+                    Footnote(text: "Away from home, Vyu reaches \(mac) \(Self.reach(info)).")
                 case .turnOnRemoteAccess:
                     Footnote(text: Self.turnOnRemoteAccess(mac))
                 }
@@ -553,7 +553,7 @@ struct HostSettingsPanel: View {
 
     /// With Remote Access off on the Mac: how to reach it away from home.
     static func turnOnRemoteAccess(_ mac: String) -> String {
-        "To reach \(mac) away from home, turn on Remote Access in Sill’s Settings on the Mac."
+        "To reach \(mac) away from home, turn on Remote Access in Vyu’s Settings on the Mac."
     }
 
     // MARK: This device
@@ -662,7 +662,7 @@ struct HostSettingsPanel: View {
         case false?:
             return "Beta. Turn this on to hear what streams on every connected device; \(mac) keeps playing it too." + mute
         case nil:
-            return "Beta. Update Sill on \(mac) to hear its sound on this \(device)."
+            return "Beta. Update Vyu on \(mac) to hear its sound on this \(device)."
         }
     }
 
@@ -701,8 +701,8 @@ struct HostSettingsPanel: View {
     /// Under the switch: where the gestures go and what they do, or why nothing happens.
     private var gesturesFooter: String {
         guard gesturesOn else { return "Three-finger strokes do nothing while this is off." }
-        guard macTakesGestures else { return "Update Sill on \(mac) to use these." }
-        // VoiceOver keeps three-finger swipes and taps for itself, and no touch of them reaches Sill.
+        guard macTakesGestures else { return "Update Vyu on \(mac) to use these." }
+        // VoiceOver keeps three-finger swipes and taps for itself, and no touch of them reaches Vyu.
         var text = voiceOver ? "VoiceOver keeps three-finger gestures for itself, so the rows above do them on \(mac) instead."
             : "Three fingers on the trackpad or over the stream."
         text += " While a window streams, a gesture shows the Desktop first, and the opposite gesture closes what one opened. \(mac) does these with its own keyboard shortcuts: one turned off in its Keyboard settings does nothing."

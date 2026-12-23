@@ -1,5 +1,5 @@
 #!/bin/bash
-# PasswordCopy (iOSClient, shared with Sill.app): every word of password pairing on a device, and which a
+# PasswordCopy (iOSClient, shared with Vyu.app): every word of password pairing on a device, and which a
 # refused password gets (spec §7.1).
 # Compiled with the files in module.txt as one module (../module.py drops their `import StreamProtocol`).
 #   Tests/checks/password-copy/run.sh             compile and run the check

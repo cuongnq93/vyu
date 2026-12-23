@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sill.app's icon (design/README.md). Packaging/AppIcon.icon, the Icon Composer document made from
+# Vyu.app's icon (design/README.md). Packaging/AppIcon.icon, the Icon Composer document made from
 # the three groups of design/icons/mac/mac_icon.svg, compiled by actool, the compiler Xcode uses,
 # into Assets.car: macOS 26 and later mask and light it. AppIcon.icns, for macOS 14 and 15, built by
 # iconutil from the design's own pre-masked art: the simplified mark at 16 and 32 px

@@ -1,10 +1,10 @@
 name: Question
-description: Ask something about Sill that the support page doesn't answer.
+description: Ask something about Vyu that the support page doesn't answer.
 labels: ["question"]
 body:
   - type: markdown
     attributes:
-      value: The [support page](https://getsill.app/support) may already have the answer.
+      value: The [README](https://github.com/cuongnq93/vyu#readme) may already have the answer.
   - type: textarea
     id: question
     attributes:

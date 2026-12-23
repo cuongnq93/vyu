@@ -1,18 +1,18 @@
 #!/bin/bash
 # TEST ONLY: photographs the redesign's artboards (the design brief's §11.1) on the foldable emulator
-# (tools/emu.sh) with Sill check (app.sill.android.check), against a test SillHost (lib/testhost.sh:
+# (tools/emu.sh) with Vyu check (io.github.cuongnq93.vyu.android.check), against a test VyuHost (lib/testhost.sh:
 # --synthetic, loopback only, the software encoder, its input logged and never posted; never
-# Sill.app). Each board puts the emulator in its pose, starts Sill check through tools/look.sh (every
-# launch passes --ez sillHoldCommands true: window picks, window lights and app launches are logged
+# Vyu.app). Each board puts the emulator in its pose, starts Vyu check through tools/look.sh (every
+# launch passes --ez vyuHoldCommands true: window picks, window lights and app launches are logged
 # and never sent) and copies the photograph to AndroidClient/build/artboards/NAME-THEME.png (git-ignored).
 #
 #   tools/artboards.sh [--theme light|dark|both] [NAME…]
 #       --theme   dark (the default): every board in the dark theme; light: the boards marked ☀ in the
-#                 light theme; both: both. The system theme is never touched: sillTheme forces one.
+#                 light theme; both: both. The system theme is never touched: vyuTheme forces one.
 #       NAME      only these boards (L1 … V1, below); none: all of them.
 #
 #   L1 ☀ Desktop streaming            L8  the gallery's Keyboard section (modifier states, caps, a key pressed)
-#   L2   the gallery's Sill bar       L9  the system keyboard over the deck (🌐 tapped)
+#   L2   the gallery's Vyu bar       L9  the system keyboard over the deck (🌐 tapped)
 #   L3   fn held (F1–F12)             L10 the host gone: reconnecting, the deck dimmed
 #   L4   Aa's stops                   L11 ☀ the connect screen
 #   L5   Apps open, "te" typed        L12 the connect screen, the address field focused
@@ -23,7 +23,7 @@
 #   V1   Vietnamese: L1, L6, L11 and L13 again, with the Vietnamese strings (the app's locale, then reset)
 #
 # Not here, and why. L2 as the brief draws it (a window streaming, the second one marked): a window pick
-# is held (never sent) so the test host cannot be made to stream one; the gallery's Sill bar marks the
+# is held (never sent) so the test host cannot be made to stream one; the gallery's Vyu bar marks the
 # second window as watched instead, and L2 stays on the user's list for the real Mac. U1–U3: the
 # emulator has no Fold8 Ultra size (DeckGeometryTest and BookLayoutTest check the Ultra's numbers).
 # R1, R2, K1 and I1–I6 are the design agent's sheets. T1 is the posture sequence, tools/artboards.sh T1.
@@ -32,8 +32,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 android="$(cd "$here/.." && pwd)"
 root="$(cd "$android/.." && pwd)"
 source "$android/env.sh"
-app=app.sill.android.check
-activity="$app/app.sill.android.MainActivity"
+app=io.github.cuongnq93.vyu.check
+activity="$app/io.github.cuongnq93.vyu.android.MainActivity"
 out="$android/build/artboards"
 looks="$android/build/look"
 mkdir -p "$out" "$looks"
@@ -92,29 +92,29 @@ look() {
     local name="$1" theme="$2"
     shift 2
     case " $* " in
-        *" sillOpen "*)
-            # A sillOpen board waits for its hook (it acts 1.5 s after the window list, later on a slow
+        *" vyuOpen "*)
+            # A vyuOpen board waits for its hook (it acts 1.5 s after the window list, later on a slow
             # emulator) and for the panel's animation, then photographs.
-            run_look "$name" --paired --keep --es sillTheme "$theme" "$@"
+            run_look "$name" --paired --keep --es vyuTheme "$theme" "$@"
             for _ in $(seq 1 40); do
-                if adb logcat -d -s Sill:I | grep -q "hook: open"; then break; fi
+                if adb logcat -d -s Vyu:I | grep -q "hook: open"; then break; fi
                 sleep 0.5
             done
             sleep 3
             finish_kept "$name" "$theme"
             ;;
         *)
-            run_look "$name" --paired --es sillTheme "$theme" "$@"
+            run_look "$name" --paired --es vyuTheme "$theme" "$@"
             done_board "$name" "$theme"
             ;;
     esac
 }
 
-# keep_look NAME THEME [extras…]: as look, but Sill check and the host stay up for more input.
+# keep_look NAME THEME [extras…]: as look, but Vyu check and the host stay up for more input.
 keep_look() {
     local name="$1" theme="$2"
     shift 2
-    run_look "$name" --paired --keep --es sillTheme "$theme" "$@"
+    run_look "$name" --paired --keep --es vyuTheme "$theme" "$@"
 }
 
 # finish_kept NAME THEME: photograph again, copy, and end the kept run.
@@ -124,7 +124,7 @@ finish_kept() {
     "$here/look.sh" stop >/dev/null
 }
 
-# tap_label TEXT: a tap in the middle of the first Sill check element whose text or description starts with TEXT.
+# tap_label TEXT: a tap in the middle of the first Vyu check element whose text or description starts with TEXT.
 tap_label() {
     "$here/look.sh" tap "$1" >/dev/null
 }
@@ -133,7 +133,7 @@ tap_label() {
 # picture_lit reads it: the mean level of a grid of points inside it, from a raw screencap. Prints the verdict.
 lit_check() {
     local px py pw ph
-    read -r px py pw ph <<< "$(adb logcat -d -s Sill:I | grep -o 'stream: picture on screen at [0-9]*,[0-9]* [0-9]*x[0-9]*' | tail -1 | sed 's/.* at //; s/[,x]/ /g')"
+    read -r px py pw ph <<< "$(adb logcat -d -s Vyu:I | grep -o 'stream: picture on screen at [0-9]*,[0-9]* [0-9]*x[0-9]*' | tail -1 | sed 's/.* at //; s/[,x]/ /g')"
     if [ -z "${ph:-}" ]; then echo "  $1: no picture position logged"; return 0; fi
     adb exec-out screencap $(screen_args) > "$work/screen.raw"
     python3 -I - "$work/screen.raw" "$px" "$py" "$pw" "$ph" "$1" <<'PY'
@@ -157,17 +157,17 @@ PY
 
 # deck_key ID: the centre the app logged for the deck's key ID ("x,y").
 deck_key() {
-    adb logcat -d -s Sill:I | grep -o 'deck: keys .*' | tail -1 | tr ' ' '\n' | grep "^$1@" | head -1 | sed 's/.*@//'
+    adb logcat -d -s Vyu:I | grep -o 'deck: keys .*' | tail -1 | tr ' ' '\n' | grep "^$1@" | head -1 | sed 's/.*@//'
 }
 
-# pairing NAME THEME [extras…]: the pairing card, from a fresh test host and a cleared Sill check, no code typed.
+# pairing NAME THEME [extras…]: the pairing card, from a fresh test host and a cleared Vyu check, no code typed.
 pairing() {
     local name="$1" theme="$2"
     shift 2
     local home_port="" remote_port="" code="" link=""
     "$here/look.sh" stop >/dev/null 2>&1 || true
-    (cd "$root" && swift build -c release --product SillHost >/dev/null 2>&1)
-    (cd "$android" && ./gradlew -q :app:assembleDebug -Psill.testHooks=true)
+    (cd "$root" && swift build -c release --product VyuHost >/dev/null 2>&1)
+    (cd "$android" && ./gradlew -q :app:assembleDebug -Pvyu.testHooks=true)
     adb install -r "$android/app/build/outputs/apk/debug/app-debug.apk" >/dev/null
     adb shell pm clear "$app" >/dev/null
     if [ -n "$locale" ]; then adb shell cmd locale set-app-locales "$app" --locales "$locale" >/dev/null; fi
@@ -176,13 +176,13 @@ pairing() {
     adb reverse "tcp:$home_port" "tcp:$home_port" >/dev/null
     rev_port="$home_port"
     adb logcat -c
-    adb shell am start -n "$activity" --es sillServiceType _silltest._tcp --ez sillHoldCommands true \
-        --es sillTheme "$theme" --es sillConnect "127.0.0.1:$home_port" "$@" >/dev/null
+    adb shell am start -n "$activity" --es vyuServiceType _vyutest._tcp --ez vyuHoldCommands true \
+        --es vyuTheme "$theme" --es vyuConnect "127.0.0.1:$home_port" "$@" >/dev/null
     for _ in $(seq 1 40); do
-        if adb logcat -d -s Sill:I | grep -q "pairing: card for"; then break; fi
+        if adb logcat -d -s Vyu:I | grep -q "pairing: card for"; then break; fi
         sleep 0.5
     done
-    adb logcat -d -s Sill:I | grep -q "pairing: card for" || { echo "FAIL: no pairing card for $name"; exit 1; }
+    adb logcat -d -s Vyu:I | grep -q "pairing: card for" || { echo "FAIL: no pairing card for $name"; exit 1; }
     sleep 2
     "$here/look.sh" shoot "$name" >/dev/null
     done_board "$name" "$theme"
@@ -191,7 +191,7 @@ pairing() {
     kill "$host_pid" 2>/dev/null || true
     host_pid=""
     adb shell am force-stop "$app" >/dev/null 2>&1 || true
-    # The pairing left Sill check's data without a paired Mac; the next paired look pairs again by itself.
+    # The pairing left Vyu check's data without a paired Mac; the next paired look pairs again by itself.
 }
 
 # connect_screen NAME THEME [extras…]: the connect screen (no host).
@@ -201,7 +201,7 @@ connect_screen() {
     # look.sh's pm clear would reset the app's locale: with one set, keep the data (--paired) and the locale.
     local keep=()
     if [ -n "$locale" ]; then keep=(--paired); fi
-    run_look "$name" --no-connect ${keep[@]+"${keep[@]}"} --es sillTheme "$theme" "$@"
+    run_look "$name" --no-connect ${keep[@]+"${keep[@]}"} --es vyuTheme "$theme" "$@"
     done_board "$name" "$theme"
 }
 
@@ -230,7 +230,7 @@ begin() {
     return 0
 }
 
-work="$(mktemp -d "${TMPDIR:-/tmp}/sill-boards.XXXXXX")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/vyu-boards.XXXXXX")"
 device_ready
 
 # T1: the posture sequence under a screen recording (not part of "all": run tools/artboards.sh T1).
@@ -254,8 +254,8 @@ if [ ${#names[@]} -gt 0 ] && wanted T1; then
     adb pull /sdcard/t1.mp4 "$out/T1.mp4" >/dev/null
     adb shell rm -f /sdcard/t1.mp4
     echo "T1: $out/T1.mp4"
-    echo "T1: session ended lines: $(adb logcat -d -s Sill:I | grep -c 'session: ended' || true)"
-    adb logcat -d -s Sill:I | grep 'layout: ' | sed 's/^/T1:   /'
+    echo "T1: session ended lines: $(adb logcat -d -s Vyu:I | grep -c 'session: ended' || true)"
+    adb logcat -d -s Vyu:I | grep 'layout: ' | sed 's/^/T1:   /'
     "$here/look.sh" stop >/dev/null
     shots+=("$out/T1.mp4")
 fi
@@ -263,11 +263,11 @@ fi
 # ---- Laptop (half open, hinge across, inner display tall) ----
 for t in $(themes_for sun); do begin L1 laptop && look L1 "$t"; done
 for t in $(themes_for dark); do
-    begin L2 laptop && look L2 "$t" --no-connect --ez sillGallery true
-    begin L3 laptop && look L3 "$t" --ez sillFnHeld true
-    begin L4 laptop && look L4 "$t" --es sillOpen aa
+    begin L2 laptop && look L2 "$t" --no-connect --ez vyuGallery true
+    begin L3 laptop && look L3 "$t" --ez vyuFnHeld true
+    begin L4 laptop && look L4 "$t" --es vyuOpen aa
     if begin L5 laptop; then
-        keep_look L5 "$t" --es sillOpen apps
+        keep_look L5 "$t" --es vyuOpen apps
         for k in t e; do
             xy="$(deck_key "$k")"
             [ -n "$xy" ] || { echo "FAIL: no deck key $k logged"; exit 1; }
@@ -277,12 +277,12 @@ for t in $(themes_for dark); do
         sleep 1
         finish_kept L5 "$t"
     fi
-    begin L6 laptop && look L6 "$t" --es sillOpen settings
-    begin L7 laptop && look L7 "$t" --es sillOpen lights
+    begin L6 laptop && look L6 "$t" --es vyuOpen settings
+    begin L7 laptop && look L7 "$t" --es vyuOpen lights
     if begin L8 laptop; then
         # The gallery's Keyboard section: every modifier state, caps lock on, a key pressed. The gallery's
         # pairing cards take no focus (preview mode), so the swipes bring the section up and it stays.
-        keep_look L8 "$t" --no-connect --ez sillGallery true
+        keep_look L8 "$t" --no-connect --ez vyuGallery true
         sleep 2
         # The gallery's first touch is taken by its lights popup (it dismisses), so a tap goes first; the
         # swipes run along the right margin, clear of every control.
@@ -296,7 +296,7 @@ for t in $(themes_for dark); do
         done_board L8 "$t"
         "$here/look.sh" stop >/dev/null
     fi
-    begin L9 laptop && look L9 "$t" --ez sillSystemKeyboard true
+    begin L9 laptop && look L9 "$t" --ez vyuSystemKeyboard true
     if begin L10 laptop; then
         keep_look L10 "$t"
         kept_host="$(. "$looks/kept.env"; echo "$host_pid")"
@@ -312,7 +312,7 @@ for t in $(themes_for dark); do
         # The address field is in the Add a Mac sheet, behind the deck's Add a Mac… (English or Vietnamese).
         tap_label "Add a Mac…" || tap_label "Thêm Mac…" || true
         sleep 1
-        tap_label "Address, or a sill://pair link" || tap_label "Địa chỉ, hoặc một link sill://pair" || true
+        tap_label "Address, or a vyu://pair link" || tap_label "Địa chỉ, hoặc một link vyu://pair" || true
         sleep 1
         finish_kept L12 "$t"
     fi
@@ -328,7 +328,7 @@ for t in $(themes_for dark); do
         sleep 1
         finish_kept B2 "$t"
     fi
-    begin B3 book && look B3 "$t" --es sillOpen settings
+    begin B3 book && look B3 "$t" --es vyuOpen settings
     begin B4 book && connect_screen B4 "$t"
     begin B5 book && pairing B5 "$t"
 done
@@ -336,11 +336,11 @@ done
 # ---- The cover ----
 for t in $(themes_for sun); do begin C1 cover && look C1 "$t"; done
 for t in $(themes_for dark); do
-    begin C2 cover && look C2 "$t" --ez sillSystemKeyboard true
+    begin C2 cover && look C2 "$t" --ez vyuSystemKeyboard true
     begin C3 coverland && look C3 "$t"
     begin C4 cover && connect_screen C4 "$t"
     begin C5 cover && pairing C5 "$t"
-    begin C6 cover && look C6 "$t" --es sillOpen settings
+    begin C6 cover && look C6 "$t" --es vyuOpen settings
 done
 
 # ---- Vietnamese: the app's own locale, reset by the trap ----
@@ -351,7 +351,7 @@ if wanted V1; then
     for t in $(themes_for dark); do
         "$here/emu.sh" pose laptop >/dev/null
         look V1-L1 "$t"
-        look V1-L6 "$t" --es sillOpen settings
+        look V1-L6 "$t" --es vyuOpen settings
         connect_screen V1-L11 "$t"
         pairing V1-L13 "$t"
     done

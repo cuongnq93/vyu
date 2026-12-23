@@ -1,0 +1,16 @@
+Vyu
+Copyright 2026 cuongnq93
+
+This product includes software developed as Sill by Noah Saffer
+(https://github.com/Saffsanity/sill), licensed under the Apache License,
+Version 2.0. Vyu is a fork of Sill; its files have been modified.
+
+Some names that cross the network are kept from Sill byte for byte so the two
+can still pair with each other: the ALPNs "sill/1" and "sill-pair/1", and the
+labels and salts "sill-pair-v1", "sill-pair-v2", "sill-tag-v1",
+"sill-cable-v1", "sill-require-pairing-off-v1" and
+"sill-password-verifier-v1". Each is marked in the source where it is defined.
+
+The list of common passwords in Sources/VyuHost/CommonPasswords.swift is the
+top 1,000 of SecLists (https://github.com/danielmiessler/SecLists), MIT
+licensed, Copyright (c) 2012-2024 Daniel Miessler.

@@ -11,8 +11,8 @@ enum ConnectionList {
         var toggled: Style { self == .list ? .tiles : .list }
     }
 
-    static let styleKey = "Sill.connectionStyle"
-    static let groupsKey = "Sill.macGroups"
+    static let styleKey = "Vyu.connectionStyle"
+    static let groupsKey = "Vyu.macGroups"
     static let presetGroups = ["Home", "Work", "Personal"]
     /// The section of the Macs with no group, once any Mac has one. Never a group's own name: a group
     /// called Other would be a second section of that title.
@@ -36,7 +36,7 @@ enum ConnectionList {
     /// on, the default (`defaultStyle`): a Mac's screen is kept on the device unless the person chose
     /// the list, and a session that ends while the list shows leaves the kept picture as it was (the list
     /// hides the pictures and keeps their files: `previewPlan`). Only from the session's window in front:
-    /// the other of two Sill windows, or one in the background, is not where the person was looking.
+    /// the other of two Vyu windows, or one in the background, is not where the person was looking.
     /// Only for a saved Mac: only its tile shows a picture.
     static func takesPreview(style: Style, sceneActive: Bool, saved: Bool) -> Bool {
         style == .tiles && sceneActive && saved
@@ -53,7 +53,7 @@ enum ConnectionList {
         macID ?? savedByName
     }
 
-    /// What a launch or a change of style (the switch beside the title, a saved Mac's menu, another Sill
+    /// What a launch or a change of style (the switch beside the title, a saved Mac's menu, another Vyu
     /// window) does to the tiles' pictures: the files that go and the Macs whose kept picture shows
     /// (`previewPlan`).
     struct PreviewPlan: Equatable {
@@ -130,7 +130,7 @@ enum ConnectionList {
         style == .tiles && saved
     }
 
-    // MARK: A fresh keyframe when Sill ends the session
+    // MARK: A fresh keyframe when Vyu ends the session
 
     /// What Disconnect does before the session ends and its picture is taken (`freshPicture`).
     enum FreshPicture: Equatable {
@@ -141,7 +141,7 @@ enum ConnectionList {
         /// makes one at a new source and every 4 × fps frames it encodes, so none while a window
         /// stays still, and the changes since then, another window brought forward on the Mac, are
         /// in later frames only). Every Mac is asked, as the picture's recovery asks (Noah,
-        /// 2026-10-27): one from main on answers within a frame; one from before kind 44 (Sill for
+        /// 2026-10-27): one from main on answers within a frame; one from before kind 44 (Vyu for
         /// Mac 0.5.1) skips it, and its picture is the keyframe kept, after the wait.
         case ask
         /// A keyframe asked for by the picture's recovery is due (KeyframeRecovery): wait for it,

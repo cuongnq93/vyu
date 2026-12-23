@@ -261,7 +261,7 @@ final class Stub {
 // MARK: The client, as StreamClient drives the link
 
 let link = SessionLink()
-let clientQueue = DispatchQueue(label: "sill.net")
+let clientQueue = DispatchQueue(label: "vyu.net")
 let stub = try Stub(tls: remoteModes.contains(mode))
 if stub.ready.wait(timeout: .now() + deadline) == .timedOut { print("mode \(mode): the stand-in never listened"); print("FAIL"); exit(1) }
 if stub.tlsListener != nil, stub.tlsReady.wait(timeout: .now() + deadline) == .timedOut {

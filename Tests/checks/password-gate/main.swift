@@ -78,7 +78,7 @@ check("a new one-time password ends its streak", o.admit(.oneTime, now: 50.1) ==
 
 // MARK: Test pauses
 var t = G(pauseLengths: [3])
-check("SILL_TEST_PASSWORD_PAUSE's one length, every time", streak(&t, from: 0).0 == .pausedFor(3))
+check("VYU_TEST_PASSWORD_PAUSE's one length, every time", streak(&t, from: 0).0 == .pausedFor(3))
 check("an empty list is the real pauses", G(pauseLengths: []).pauseLengths == G.pauses)
 
 // MARK: A model: random sessions against the rules as written

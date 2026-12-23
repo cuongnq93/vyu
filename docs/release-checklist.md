@@ -1,39 +1,45 @@
-# Releasing Sill
+# Releasing Vyu
 
-The order of work for putting the iOS app in the App Store and Sill for Mac on the web: part 1
+The order of work for putting the iOS app in the App Store and Vyu for Mac on the web: part 1
 once, part 2 on every release. The texts and answers App Store Connect asks for, ready to paste,
 are in `docs/app-store-metadata.md` ("metadata §N" below). The pages are in `site/` (plain HTML,
-no build step), `Scripts/release.sh` makes the notarized Mac downloads (the disk image `Sill.dmg`,
-with `Scripts/make-dmg.sh`, and the zip `Sill.zip`), and `Scripts/release-ios.sh` the iOS app's
+no build step), `Scripts/release.sh` makes the notarized Mac downloads (the disk image `Vyu.dmg`,
+with `Scripts/make-dmg.sh`, and the zip `Vyu.zip`), and `Scripts/release-ios.sh` the iOS app's
 build for App Store Connect (TestFlight, below).
 
 ## Placeholders
 
-This fork signs and releases under its own identity (2026-12-23): Apple team **XGUSCP933D**,
-bundle IDs `io.github.cuongnq93.sill.mac` and `io.github.cuongnq93.sill`, releases in
-**cuongnq93/sill**. The dated `[x]` records below (the Developer ID profile of 2026-09-27, the
-App Store Connect record of 2026-09-26, the TestFlight rehearsals) describe the upstream
-project's own certificate, profile and uploads, kept as history: none of them exists for this
-fork, so part 1 is done again from nothing, with the values above. The domain, the support
-address, the App Store record and the Homebrew tap are still upstream's and are not this fork's
-to use.
+**Read this first (2026-12-23).** Vyu signs and releases under its own identity: Apple team
+**XGUSCP933D**, bundle IDs `io.github.cuongnq93.vyu.mac` and `io.github.cuongnq93.vyu`,
+releases in **cuongnq93/vyu**. Everything below was written for Sill, and parts of it no longer
+apply:
 
-The domain and the support address are Noah's (confirmed 2026-09-25), and the App Store address
-came with the App Store Connect record (2026-09-26). Each lives in the places listed.
+- The dated `[x]` records (the Developer ID profile of 2026-09-27, the App Store Connect record
+  of 2026-09-26, the TestFlight rehearsals) are Sill's own certificate, profile and uploads,
+  kept as history. None of them exists for Vyu, so part 1 is done again from nothing with the
+  values above.
+- Vyu has **no website**: `site/` and its pages are deleted, and the repository's Releases page
+  is the download while the README is the support page. Every step about `site/`,
+  `getsill.app`, a `sill-site` repository, Cloudflare, GitHub Pages and the download page's
+  links is dead; so are the Homebrew tap, GitHub Sponsors and the App Store record, all Sill's.
+- Vyu has no update check, so wherever a step says a release "feeds the update check", it only
+  means the repository `release.sh --publish` writes to.
+
+The paragraph that follows, and the table under it, are Sill's.
 
 | What | Now | Where |
 |---|---|---|
-| The site's domain | getsill.app (bought at Cloudflare 2026-09-25; live) | `site/CNAME`, the iOS app's links (`iOSClient/SillLinks.swift`), `README.md`, `docs/DEVELOPMENT.md`, `docs/app-store-metadata.md`, `Scripts/release.sh`, this file |
+| The site's domain | getsill.app (bought at Cloudflare 2026-09-25; live) | `site/CNAME`, the iOS app's links (`iOSClient/VyuLinks.swift`), `README.md`, `docs/DEVELOPMENT.md`, `docs/app-store-metadata.md`, `Scripts/release.sh`, this file |
 | The support address | `support@getsill.app` (Cloudflare Email Routing, 2026-09-25) | `site/privacy.html`, `site/support.html`, `README.md`, `docs/app-store-metadata.md`, this file |
-| The current Mac build | none in the page: it links `releases/latest/download/Sill.dmg` and `Sill.dmg.sha256` (since Sill for Mac 0.3.1, PR #33), which GitHub redirects to the newest release; `release.sh --publish` uploads them under those names, with `Sill.zip` and `Sill.zip.sha256` beside them for older links | `site/download.html` (never edited per release, part 2) |
-| The App Store address | `https://apps.apple.com/app/id6816359860`, the record's Apple ID (PR #27, 2026-09-26). Live since 2026-10-08 (0.5; 0.5.1 since 2026-10-10), so a Mac's update notice, the site and the README link a page that answers | `iOSClient/SillLinks.swift` (`appStoreText`; `release-ios.sh` stops on a line that isn't an App Store address) |
+| The current Mac build | none in the page: it links `releases/latest/download/Vyu.dmg` and `Vyu.dmg.sha256` (since Vyu for Mac 0.3.1, PR #33), which GitHub redirects to the newest release; `release.sh --publish` uploads them under those names, with `Vyu.zip` and `Vyu.zip.sha256` beside them for older links | `site/download.html` (never edited per release, part 2) |
+| The App Store address | `https://apps.apple.com/app/id6816359860`, the record's Apple ID (PR #27, 2026-09-26). Live since 2026-10-08 (0.5; 0.5.1 since 2026-10-10), so a Mac's update notice, the site and the README link a page that answers | `iOSClient/VyuLinks.swift` (`appStoreText`; `release-ios.sh` stops on a line that isn't an App Store address) |
 
 To change one, with the new value in place of `<address>` or `<domain>`: the first command
 changes the support address, the second the domain everywhere, the address's own included.
 
 ```
-grep -rl 'support@getsill\.app' site README.md docs/app-store-metadata.md docs/release-checklist.md | xargs sed -i '' 's#support@getsill\.app#<address>#g'
-grep -rl 'getsill\.app' site iOSClient docs Scripts README.md | xargs sed -i '' 's#getsill\.app#<domain>#g'
+grep -rl 'support@getvyu\.app' site README.md docs/app-store-metadata.md docs/release-checklist.md | xargs sed -i '' 's#support@getvyu\.app#<address>#g'
+grep -rl 'getvyu\.app' site iOSClient docs Scripts README.md | xargs sed -i '' 's#getvyu\.app#<domain>#g'
 ```
 
 ## Part 1: once
@@ -49,11 +55,11 @@ Only the Account Holder can make one.
 - [ ] Check: `security find-identity -v -p codesigning` lists
       `Developer ID Application: … (XGUSCP933D)`.
 - [ ] Back it up: Keychain Access › My Certificates › the certificate › Export… as a .p12 with a
-      password, kept outside the repo. Apple limits how many you can make. Sill's designated
+      password, kept outside the repo. Apple limits how many you can make. Vyu's designated
       requirement names the team, not the certificate, so a later certificate from the same team
       keeps everyone's Screen Recording and Accessibility permissions.
 - Your own Mac keeps its permissions as long as its builds stay Apple Development, so keep
-  `SILL_SIGN_IDENTITY` out of your shell profile (§2). A Developer ID build has a different
+  `VYU_SIGN_IDENTITY` out of your shell profile (§2). A Developer ID build has a different
   designated requirement: opening one on this Mac asks for both permissions again. Try each
   release on another Mac or user account instead (part 2).
 
@@ -64,41 +70,41 @@ Stored in your keychain under one profile name. Either:
 - [ ] An App Store Connect API key: App Store Connect › Users and Access › Integrations › App
       Store Connect API › Team Keys › +, access Developer. Download the .p8 (Apple lets you
       download it only once) and keep it outside the repo, then run
-      `xcrun notarytool store-credentials sill-notary --key <path to AuthKey_KEYID.p8> --key-id <KEYID> --issuer <issuer ID>`.
+      `xcrun notarytool store-credentials vyu-notary --key <path to AuthKey_KEYID.p8> --key-id <KEYID> --issuer <issuer ID>`.
 - [ ] Or an app-specific password: account.apple.com › Sign-In and Security › App-Specific
-      Passwords, then `xcrun notarytool store-credentials sill-notary --apple-id <your Apple ID> --team-id XGUSCP933D`
+      Passwords, then `xcrun notarytool store-credentials vyu-notary --apple-id <your Apple ID> --team-id XGUSCP933D`
       and paste the password when asked.
 
 Give both to the release command, never to your shell profile. `make-app.sh` signs every build
-with `SILL_SIGN_IDENTITY` when it is set, `--install` included, so an exported Developer ID
-identity would re-sign your everyday Sill.app, and macOS would ask for Screen Recording and
+with `VYU_SIGN_IDENTITY` when it is set, `--install` included, so an exported Developer ID
+identity would re-sign your everyday Vyu.app, and macOS would ask for Screen Recording and
 Accessibility again.
 
 ```
-SILL_SIGN_IDENTITY='Developer ID Application: … (XGUSCP933D)' SILL_NOTARY_PROFILE=sill-notary Scripts/release.sh --dry-run
+VYU_SIGN_IDENTITY='Developer ID Application: … (XGUSCP933D)' VYU_NOTARY_PROFILE=vyu-notary Scripts/release.sh --dry-run
 ```
 
-To type them once, put the two lines `export SILL_SIGN_IDENTITY=…` and
-`export SILL_NOTARY_PROFILE=sill-notary` in a file of their own, such as `~/.sill-release`, and
-run `(. ~/.sill-release && Scripts/release.sh --dry-run)`. The parentheses keep them out of your
+To type them once, put the two lines `export VYU_SIGN_IDENTITY=…` and
+`export VYU_NOTARY_PROFILE=vyu-notary` in a file of their own, such as `~/.vyu-release`, and
+run `(. ~/.vyu-release && Scripts/release.sh --dry-run)`. The parentheses keep them out of your
 shell.
 
 - [ ] Rehearse with that command: `--dry-run` checks the setup, builds, signs and zips, makes the
-      disk image `.build/Sill-<version>.dmg` signed with the same identity, and stops before
+      disk image `.build/Vyu-<version>.dmg` signed with the same identity, and stops before
       anything goes to Apple. When something is missing it says what, and builds nothing. It
       builds any commit and only warns that HEAD lacks the release's tag (part 2), which a real
       run refuses to build without. `spctl -a -vv -t open --context context:primary-signature
-      .build/Sill-<version>.dmg` then says `source=Unnotarized Developer ID`, which a real run's
+      .build/Vyu-<version>.dmg` then says `source=Unnotarized Developer ID`, which a real run's
       notarization turns into `Notarized Developer ID`. Last rehearsed 2026-09-27 on main at
-      643af6b (PRs #34 to #36 in), in a fresh worktree: exit 0 in 54 s, Sill 0.3.1 (391) for
-      arm64 with the hardened runtime, a timestamp and no entitlements, `Sill-0.3.1.zip` and
-      `Sill-0.3.1.dmg` of 3.0 MB each, the image's window and signature as make-dmg.sh checks
+      643af6b (PRs #34 to #36 in), in a fresh worktree: exit 0 in 54 s, Vyu 0.3.1 (391) for
+      arm64 with the hardened runtime, a timestamp and no entitlements, `Vyu-0.3.1.zip` and
+      `Vyu-0.3.1.dmg` of 3.0 MB each, the image's window and signature as make-dmg.sh checks
       them, no keychain prompt, and only the warning that HEAD lacks the tag.
 - [ ] Look at the disk image once, on this Mac (it isn't notarized, so nowhere else): double-click
-      `.build/Sill-<version>.dmg`. Its window should show Sill on the left and Applications on the
-      right with the arrow between them and "To install Sill, drag it to Applications." under it,
-      no toolbar or sidebar, all white to the window's edges, and the Sill disk in the Finder's
-      sidebar with Sill's icon. The window is sized for macOS 27's 32-point title bar
+      `.build/Vyu-<version>.dmg`. Its window should show Vyu on the left and Applications on the
+      right with the arrow between them and "To install Vyu, drag it to Applications." under it,
+      no toolbar or sidebar, all white to the window's edges, and the Vyu disk in the Finder's
+      sidebar with Vyu's icon. The window is sized for macOS 27's 32-point title bar
       (`DMGLayout.titleBar`): after a two-finger scroll inside it, everything should settle back
       where it was (a window a few points too short for its picture stays scrolled by those
       points). Switch the Mac to Dark Mode (System Settings › Appearance) and look again: the
@@ -119,12 +125,12 @@ unchecked items below were done that day or record what was decided):
 - [ ] Remote Access: the pages describe it (PR #13, on main since ba91136). For a release without
       it, delete each block from `<!-- Remote Access` to `<!-- /Remote Access -->`. Then this must
       print nothing: `grep -n -i -E 'remote access|vpn|tailscale|port you forward' site/*.html |
-      grep -v '“Sill Remote Access”'` (that is the keychain item's name, which stays). Pairing and
+      grep -v '“Vyu Remote Access”'` (that is the keychain item's name, which stays). Pairing and
       the camera are no longer Remote Access's: every device pairs since pairing at home (PR #37),
       so the pages describe both outside the blocks.
 - [x] Done 2026-09-26: the repository is public with its LICENSE (Apache-2.0, since PR #15), and
       `index.html` says "Free and open source" with the GitHub link, `support.html` links the
-      issues, and the README shows its CI badge. Sill for Mac already says "free and open source"
+      issues, and the README shows its CI badge. Vyu for Mac already says "free and open source"
       (`NSHumanReadableCopyright` in `Packaging/Info.plist`, and the footnote in Settings,
       `SettingsPanes.swift`). If the repository is still private at the first Developer ID
       release, decide whether those wait too.
@@ -144,25 +150,25 @@ serves the root or `/docs`, never `/site`. So:
   markers, and its words commit (7871d5c) took their marker lines out of `site/` and kept the
   words. A republish before a release whose words are marked (for words that hold for the builds
   already out, such as support.html's on a Mac asleep or restarted, or on a black picture) deletes
-  each such block in the sill-site copy after the rsync below, one line a marker,
-  `perl -0pi -e 's/[ \t]*<!-- Name:.*?<!-- \/Name -->\n//gs' ../sill-site/*.html` (a `.` in the
+  each such block in the vyu-site copy after the rsync below, one line a marker,
+  `perl -0pi -e 's/[ \t]*<!-- Name:.*?<!-- \/Name -->\n//gs' ../vyu-site/*.html` (a `.` in the
   name escaped), puts privacy.html's date back to the one last published, and checks with a
   `grep -n` of a phrase from each block that nothing of it is left. Add the marker's line and its
   grep here when a pull request marks words; the release that ships them deletes its markers in
   `site/`, keeps the words, and takes its lines out of here. Open on branch `password-access`:
   Password (privacy.html's and support.html's paragraph on connecting with a password),
-  `perl -0pi -e 's/[ \t]*<!-- Password:.*?<!-- \/Password -->\n//gs' ../sill-site/*.html`, then
-  `grep -n 'one-time password' ../sill-site/*.html` finds nothing.
-- Once sill is public, it can serve the site itself: `git subtree push --prefix site origin gh-pages`,
-  then Settings › Pages › gh-pages, / (root). Retire sill-site then.
+  `perl -0pi -e 's/[ \t]*<!-- Password:.*?<!-- \/Password -->\n//gs' ../vyu-site/*.html`, then
+  `grep -n 'one-time password' ../vyu-site/*.html` finds nothing.
+- Once vyu is public, it can serve the site itself: `git subtree push --prefix site origin gh-pages`,
+  then Settings › Pages › gh-pages, / (root). Retire vyu-site then.
 
 ```
-git clone https://github.com/Saffsanity/sill-site.git ../sill-site     # once
-rsync -a --delete --exclude .git --exclude .github --exclude .nojekyll site/ ../sill-site/   # when the site changes
-git -C ../sill-site add -A && git -C ../sill-site commit -m "Update the site" && git -C ../sill-site push
+git clone https://github.com/Saffsanity/sill-site.git ../vyu-site     # once
+rsync -a --delete --exclude .git --exclude .github --exclude .nojekyll site/ ../vyu-site/   # when the site changes
+git -C ../vyu-site add -A && git -C ../vyu-site commit -m "Update the site" && git -C ../vyu-site push
 ```
 
-sill-site has two files of its own that `site/` lacks, `.nojekyll` and `.github/FUNDING.yml` (its
+vyu-site has two files of its own that `site/` lacks, `.nojekyll` and `.github/FUNDING.yml` (its
 Sponsor button); the two excludes keep `--delete` off them.
 
 - [x] Domain, done 2026-09-25: getsill.app at Cloudflare, with A records to GitHub Pages
@@ -175,7 +181,7 @@ Sponsor button); the two excludes keep `--delete` off them.
       Address Obfuscation no longer touch the site (the pages' `<!--email_off-->` comments stay,
       inert), and the domain is verified for the Saffsanity GitHub account (the TXT record
       `_github-pages-challenge-Saffsanity`, which stays).
-- [x] Done 2026-09-27: Enforce HTTPS is on in sill-site's Settings › Pages.
+- [x] Done 2026-09-27: Enforce HTTPS is on in vyu-site's Settings › Pages.
 - [ ] In a private window: https://getsill.app/, `/download`, `/privacy` and `/support` all
       load. GitHub Pages serves `privacy.html` at `/privacy`, the form the app and App Store
       Connect use.
@@ -184,8 +190,8 @@ Sponsor button); the two excludes keep `--delete` off them.
 
 Field by field, with the values and in the order App Store Connect asks: TestFlight §1 below.
 
-- [x] Done 2026-09-26: New App (metadata §1): iOS, bundle ID me.saffer.sill, SKU sill-ios. "Sill"
-      was taken, so the record was made as "Sill – Window Streaming" and is now "Sill – Mac
+- [x] Done 2026-09-26: New App (metadata §1): iOS, bundle ID me.saffer.vyu, SKU vyu-ios. "Vyu"
+      was taken, so the record was made as "Vyu – Window Streaming" and is now "Vyu – Mac
       Streaming" (PR #28), Apple ID 6816359860.
 - [ ] App Information (metadata §2): category, content rights, the age rating (every answer
       none: 4+) and the EU trader status (Business › Agreements › Compliance › Digital Services
@@ -206,13 +212,13 @@ Field by field, with the values and in the order App Store Connect asks: TestFli
       (`ITSAppUsesNonExemptEncryption`), so the uploaded build must not show Missing Compliance.
 - [ ] App Review Information (metadata §7 and §8): contact, notes, the video.
 - [ ] Version Release: Manually release this version, so an approval waits for the Mac download.
-- [x] Done 2026-09-26 (PR #27): `iOSClient/SillLinks.swift` gives
-      `https://apps.apple.com/app/id6816359860`, so a Mac that needs a newer Sill on the device
-      shows "Update Sill in the App Store" under its notice (TestFlight §2).
+- [x] Done 2026-09-26 (PR #27): `iOSClient/VyuLinks.swift` gives
+      `https://apps.apple.com/app/id6816359860`, so a Mac that needs a newer Vyu on the device
+      shows "Update Vyu in the App Store" under its notice (TestFlight §2).
 
 ### 5. The keychain provisioning profile (for the hardened identity keychain)
 
-Recommended before the first public build (docs/keychain-plan.md): it moves Sill's remote‑access
+Recommended before the first public build (docs/keychain-plan.md): it moves Vyu's remote‑access
 identity (the Mac's key, the trust list, Require pairing) from the legacy login keychain to the
 data‑protection keychain, which no other process can pre‑create or read. Without it, a release
 still builds and runs — it keeps the identity in the login keychain, and `make-app.sh --release`
@@ -220,25 +226,25 @@ and `release.sh` say so in the log. Landing it before the first public build mea
 write straight to the strong keychain and only your own dev Macs need the reset below.
 
 - [x] **Made 2026-09-27** on developer.apple.com (Certificates, Identifiers & Profiles): the App ID
-      "Sill for Mac", `me.saffer.sill.mac`, and the Developer ID provisioning profile **"Sill
+      "Vyu for Mac", `me.saffer.vyu.mac`, and the Developer ID provisioning profile **"Vyu
       Developer ID"**, UUID `18e9509f-5498-4533-ba59-293461a61a0d`, platform macOS, team
       9B2KKVM937, all Macs, for the Developer ID Application certificate (SHA‑1 `42424F38…71D8D6`).
-      It grants `com.apple.application-identifier` `9B2KKVM937.me.saffer.sill.mac`,
+      It grants `com.apple.application-identifier` `9B2KKVM937.me.saffer.vyu.mac`,
       `com.apple.developer.team-identifier` 9B2KKVM937 and `keychain-access-groups`
-      `9B2KKVM937.*`, which covers the group `9B2KKVM937.me.saffer.sill.mac`. It expires
+      `9B2KKVM937.*`, which covers the group `9B2KKVM937.me.saffer.vyu.mac`. It expires
       **2044‑09‑22** (Apple issues them for 18 years).
 - Where it lives: `Packaging/embedded.provisionprofile` (git‑ignored; the copy make-app.sh embeds),
       backed up as `~/Library/Developer/Xcode/UserData/Provisioning Profiles/18e9509f-5498-4533-ba59-293461a61a0d.provisionprofile`
-      and as the download, `~/Downloads/Sill_Developer_ID.provisionprofile`; all three byte for
+      and as the download, `~/Downloads/Vyu_Developer_ID.provisionprofile`; all three byte for
       byte the same (SHA‑256 `4f9f99b0…d996ed65`). It holds no secret (Apple's signature, the
       public certificate, the entitlements), and the developer site downloads it again at any time.
-      `SILL_PROVISION_PROFILE` points make-app.sh at another copy.
+      `VYU_PROVISION_PROFILE` points make-app.sh at another copy.
 - Check: `security cms -D -i Packaging/embedded.provisionprofile` prints its plist; a Mac profile
       names the app `Entitlements › com.apple.application-identifier` (`application-identifier` is
       the iOS key, and an app signed with it is killed at launch: docs/keychain-plan.md §9b).
       `make-app.sh --release` prints `identity keychain: data-protection keychain (access group
-      XGUSCP933D.io.github.cuongnq93.sill.mac)`. It refuses, before it writes an app that macOS would kill
-      at launch, a profile that doesn't grant what `Packaging/SillRelease.entitlements` asks for
+      XGUSCP933D.io.github.cuongnq93.vyu.mac)`. It refuses, before it writes an app that macOS would kill
+      at launch, a profile that doesn't grant what `Packaging/VyuRelease.entitlements` asks for
       (the application identifier, the team, the keychain group, and any entitlement added to
       that file later), doesn't list the certificate that signed the build, has expired, or
       doesn't decode. Proved with this profile on 2026‑09‑27 (docs/keychain-plan.md §9b): the
@@ -248,12 +254,12 @@ write straight to the strong keychain and only your own dev Macs need the reset 
       issued it ("Developer ID Certification Authority", 2012–2027). Apple says a build signed with a
       secure timestamp before then keeps launching (not something this Mac can test yet); a build
       after it needs a new Developer ID certificate (§1) and then the profile with it: on the
-      developer site, edit "Sill Developer ID" to use the new certificate (or make a new Developer ID
-      profile for `io.github.cuongnq93.sill.mac`), download it, and replace
+      developer site, edit "Vyu Developer ID" to use the new certificate (or make a new Developer ID
+      profile for `io.github.cuongnq93.vyu.mac`), download it, and replace
       `Packaging/embedded.provisionprofile` and the backups. Until then make-app.sh refuses: "lists
       the certificates […], not the one that signed this build".
 - To make one again from nothing (another team, a lost account): on developer.apple.com register
-      the explicit App ID `io.github.cuongnq93.sill.mac`, then a provisioning profile of type Developer ID
+      the explicit App ID `io.github.cuongnq93.vyu.mac`, then a provisioning profile of type Developer ID
       for macOS with that App ID and the Developer ID Application certificate, and download it. (The
       plan's other way, `xcodebuild -allowProvisioningUpdates` from a throwaway macOS target with
       Keychain Sharing, registers the same things from Xcode and may prompt for your Apple Account;
@@ -262,7 +268,7 @@ write straight to the strong keychain and only your own dev Macs need the reset 
       Apple Development certificate's name ends in your own member ID, not a team). The
       profile lists only the Developer ID certificate, so only the Developer ID build carries the
       profile and the access group; a development build (make-app.sh's default) must **not** — it
-      keeps `SillDebug.entitlements` and the login keychain. Signed with the Apple Development
+      keeps `VyuDebug.entitlements` and the login keychain. Signed with the Apple Development
       certificate, the same entitlements and this profile, a build is killed at launch (measured
       2026‑09‑27).
 - Profile validity: Gatekeeper checks the profile at **every launch**, so an expired one stops the
@@ -280,37 +286,37 @@ write straight to the strong keychain and only your own dev Macs need the reset 
       key and Mac ID on its first hardened launch (any device paired to it re‑pairs). Remote access
       is off by default and home pairing has not shipped publicly, so this is near zero. To start
       clean, delete the legacy items by hand — `for a in recognition-key paired-devices
-      require-pairing; do security delete-generic-password -s io.github.cuongnq93.sill.remote -a $a; done`, and
-      the "Sill Remote Access" key in Keychain Access — and re‑pair. On a Mac you own, never in CI.
+      require-pairing; do security delete-generic-password -s io.github.cuongnq93.vyu.remote -a $a; done`, and
+      the "Vyu Remote Access" key in Keychain Access — and re‑pair. On a Mac you own, never in CI.
 
 ### 6. Homebrew
 
-Sill for Mac is a cask, `sill`, in Sill's own tap. Homebrew's main repository (homebrew/cask)
+Vyu for Mac is a cask, `vyu`, in Vyu's own tap. Homebrew's main repository (homebrew/cask)
 comes later, when the cask qualifies (below).
 
 - [x] Done 2026-10-14: the public repository
       [Saffsanity/homebrew-sill](https://github.com/Saffsanity/homebrew-sill) is the tap
-      `saffsanity/sill`. It holds `Casks/sill.rb` (the release's `Sill.dmg` by its version and
+      `saffsanity/sill`. It holds `Casks/vyu.rb` (the release's `Vyu.dmg` by its version and
       SHA-256, `depends_on arch: :arm64` and `depends_on macos: :sonoma` as the app's own
       Info.plist and binary say, a livecheck on the latest GitHub release, and a `zap` for
-      `~/Library/Logs/Sill` and `~/Library/Preferences/io.github.cuongnq93.sill.mac.plist`, all Sill leaves
-      outside the keychain), a README and Sill's license. Its workflow is the one `brew tap-new`
+      `~/Library/Logs/Vyu` and `~/Library/Preferences/io.github.cuongnq93.vyu.mac.plist`, all Vyu leaves
+      outside the keychain), a README and Vyu's license. Its workflow is the one `brew tap-new`
       writes, for casks only (`brew test-bot --only-cleanup-before`, `--only-setup` and
       `--only-tap-syntax`: style, `readall` and `audit`), and `brew audit --cask --online
       --strict`, which downloads the image and checks its SHA-256, the version against the
       latest release and the minimum macOS against the app. It runs on pull requests and on
       pushes to main.
-- Installing: `brew install --cask saffsanity/sill/sill` taps it and trusts that one cask. Since
+- Installing: `brew install --cask saffsanity/sill/vyu` taps it and trusts that one cask. Since
       Homebrew 6 a cask from a tap that isn't Homebrew's own loads only once it is trusted: after
-      `brew tap saffsanity/sill` alone, `brew install --cask sill` stops at "Refusing to load cask
-      saffsanity/sill/sill from untrusted tap saffsanity/sill" until `brew trust --cask
-      saffsanity/sill/sill`.
-- On this Mac, never install the cask into /Applications, where Sill.app runs: give `brew install
+      `brew tap saffsanity/sill` alone, `brew install --cask vyu` stops at "Refusing to load cask
+      saffsanity/sill/vyu from untrusted tap saffsanity/sill" until `brew trust --cask
+      saffsanity/sill/vyu`.
+- On this Mac, never install the cask into /Applications, where Vyu.app runs: give `brew install
       --cask` an `--appdir` of a scratch folder (Homebrew remembers it, and `brew uninstall`
       removes the app from there), and never `brew uninstall --zap`, which trashes the running
-      Sill's settings and log.
-- [ ] Homebrew's main repository, so that `brew install --cask sill` works with no tap. On
-      2026-10-14 `brew audit --cask --new --online --strict saffsanity/sill/sill` failed one rule
+      Vyu's settings and log.
+- [ ] Homebrew's main repository, so that `brew install --cask vyu` works with no tap. On
+      2026-10-14 `brew audit --cask --new --online --strict saffsanity/sill/vyu` failed one rule
       alone: "GitHub repository too new (22 days old, 30 days required)". Saffsanity/sill was made
       on 2026-09-22, so that passes from 2026-10-22. Two more rules run only in homebrew/cask's
       own checks: the homepage's domain must be 30 days old (getsill.app was registered on
@@ -327,27 +333,27 @@ comes later, when the cask qualifies (below).
 - The steps ([How to Open a Homebrew Pull Request](https://docs.brew.sh/How-To-Open-a-Homebrew-Pull-Request)):
       fork Homebrew/homebrew-cask, `brew tap --force homebrew/cask`, add the fork as a remote of
       `$(brew --repository homebrew/cask)`, and on a branch from `origin/HEAD` copy the tap's cask to
-      `Casks/s/sill.rb` with the version then current. Run `brew audit --cask --new --online
-      --strict sill`, `brew style --fix --cask sill`, `HOMEBREW_NO_INSTALL_FROM_API=1 brew install
-      --cask --appdir=<a scratch folder> sill`, `brew uninstall --cask sill` and `brew lgtm
-      --online`; then one commit and a pull request, both titled "sill <version> (new cask)", the
+      `Casks/s/vyu.rb` with the version then current. Run `brew audit --cask --new --online
+      --strict vyu`, `brew style --fix --cask vyu`, `HOMEBREW_NO_INSTALL_FROM_API=1 brew install
+      --cask --appdir=<a scratch folder> vyu`, `brew uninstall --cask vyu` and `brew lgtm
+      --online`; then one commit and a pull request, both titled "vyu <version> (new cask)", the
       template's boxes ticked only for what was run.
-- Once it merges: in the tap, delete `Casks/sill.rb` and add `tap_migrations.json` with
-      `{ "sill": "homebrew/cask" }`, in one commit, "sill: migrate to homebrew/cask", so a Mac
+- Once it merges: in the tap, delete `Casks/vyu.rb` and add `tap_migrations.json` with
+      `{ "vyu": "homebrew/cask" }`, in one commit, "vyu: migrate to homebrew/cask", so a Mac
       that installed from the tap moves over at its next `brew update`. Then
       `site/download.html`, the README, the tap's README and part 2's Homebrew item say `brew
-      install --cask sill`.
+      install --cask vyu`.
 
 ## Part 2: every release
 
-- [ ] Versions: one number for both apps. From 0.5.1 on, a release's Sill for Mac and Sill for
+- [ ] Versions: one number for both apps. From 0.5.1 on, a release's Vyu for Mac and Vyu for
       iPhone and iPad carry the same version (Noah, 2026-10-09: "I want the release in the
       GitHub to line up with the app version, I want all versions to be 0.5.1"), set together
-      in the release's pull request: Sill for Mac's `CFBundleShortVersionString` in
+      in the release's pull request: Vyu for Mac's `CFBundleShortVersionString` in
       `Packaging/Info.plist`, and the iOS app's MARKETING_VERSION in both configurations of
-      `iOSClient/Sill.xcodeproj` (target Sill › General). The tag is `v` + that number, and the
-      GitHub Release, its assets (`.build/Sill-<version>.dmg`), TestFlight's version and the App
-      Store's all say it. The build numbers stay each app's own: Sill for Mac's is the commit
+      `iOSClient/Vyu.xcodeproj` (target Vyu › General). The tag is `v` + that number, and the
+      GitHub Release, its assets (`.build/Vyu-<version>.dmg`), TestFlight's version and the App
+      Store's all say it. The build numbers stay each app's own: Vyu for Mac's is the commit
       count, which make-app.sh stamps in; the iOS app's, CURRENT_PROJECT_VERSION in both
       configurations, keeps counting across versions (0.5 had builds 1 to 3, 0.5.1 starts at
       4), so a build number names one upload whatever its version. Put the device build's number
@@ -355,8 +361,8 @@ comes later, when the cask qualifies (below).
       from; `release-ios.sh --upload` then needs no `--bump` (while the nightlies run, the device
       build's number is the commit count instead, never committed: the iOS item below, and
       Nightlies). Before 0.5.1 the two counted
-      apart (Sill for Mac 0.3.0, 0.3.1 and 0.4.0 beside Sill for iPhone and iPad 0.5; there was
-      never a Sill for Mac 0.4.1). A release that changes only one app is Noah's call: both at
+      apart (Vyu for Mac 0.3.0, 0.3.1 and 0.4.0 beside Vyu for iPhone and iPad 0.5; there was
+      never a Vyu for Mac 0.4.1). A release that changes only one app is Noah's call: both at
       the new number, or the other left at its last (nothing in the code compares the two).
       main carries the next release's number, both apps together, from soon after the last
       release on: 0.6.1 since App Review approved 0.6.0 (PR #286, merged then:
@@ -364,7 +370,7 @@ comes later, when the cask qualifies (below).
       from 2026-10-31 until then, whose release builds are 0.6.0 (1276), and 0.5.5 from 2026-10-29 (PR
       #244), the pre-release number its TestFlight builds and nightlies carried. App Store Connect takes no new build of a version it has
       released (its train is closed), so every build of main for TestFlight needs the next
-      number; and Sill.app's update check compares only release tags with the version it runs,
+      number; and Vyu.app's update check compares only release tags with the version it runs,
       so a build of main saying 0.6.1 is offered nothing until a release newer than 0.6.1 exists.
       The release's tag then names a commit of main that already says its number.
 - [ ] A Mac release and a device build that need each other (a change to the home door or the wire
@@ -375,88 +381,88 @@ comes later, when the cask qualifies (below).
       processed), one device tries it from TestFlight against a Mac that runs a build of the same
       commit (processed is not tested, and the builds tried before it are usually Debug ones),
       the Mac release is published once that works, and the site is republished right after (the
-      Download button gives the newest release's Sill.dmg the moment it is published, so the
+      Download button gives the newest release's Vyu.dmg the moment it is published, so the
       pages' words should follow within minutes). A device with the new build and a Mac without
       its release is the gentler half of the gap: whichever side can say what to update must be
       the one that arrives first.
 - [ ] Tag that commit `v` + the release's version, both apps', and push the tag: `git tag -a v0.5.1
-      -m "Sill 0.5.1: …"` and `git push origin v0.5.1` for 0.5.1 (v0.3.0, v0.3.1 and v0.4.0 are
+      -m "Vyu 0.5.1: …"` and `git push origin v0.5.1` for 0.5.1 (v0.3.0, v0.3.1 and v0.4.0 are
       annotated tags on merge commits of main: v0.4.0 on its release pull request's, #41, v0.3.1 on
       #32's, and v0.3.0 on main's head that day, #20's). `make-app.sh --release` builds only the
       commit carrying it, and `release.sh --publish` refuses to start until origin's tag names that
-      commit, then makes the GitHub Release for it. Every Sill.app's update check reads the releases
+      commit, then makes the GitHub Release for it. Every Vyu.app's update check reads the releases
       of Saffsanity/sill alone (`UpdatePolicy.feed`) and compares the newest published one's tag
       (not a draft, not a prerelease) with the version it runs: Saffsanity/sill is public (since
-      2026-09-26), so within a day of a release there every older Sill.app offers it (Check Now in
+      2026-09-26), so within a day of a release there every older Vyu.app offers it (Check Now in
       Settings › General asks at once). A private repository's releases answer the check with a 404,
-      and then no Sill.app offers anything.
+      and then no Vyu.app offers anything.
 - [ ] The release command from part 1 §2, without `--dry-run`. It builds, notarizes, staples and
       zips, checks a copy unpacked from the zip the way Gatekeeper will, then puts the stapled app
       in the disk image (`Scripts/make-dmg.sh`, signed with the same identity), has Apple notarize
       the image too, staples its ticket and checks it (`hdiutil verify`, `stapler validate`,
-      `spctl`'s open context as "Notarized Developer ID", and the Sill.app inside it as the zip's
+      `spctl`'s open context as "Notarized Developer ID", and the Vyu.app inside it as the zip's
       copy was checked). It prints both files' paths and SHA-256 and where Apple's two notary logs
-      are (`.build/Sill-<version>-notary-log.json`, `…-dmg-notary-log.json`). It warns when a log
+      are (`.build/Vyu-<version>-notary-log.json`, `…-dmg-notary-log.json`). It warns when a log
       lists issues: read them. Two submissions, so it waits for Apple twice.
-- [ ] Try the disk image as someone new to Sill would, on another Mac or a new macOS user account,
+- [ ] Try the disk image as someone new to Vyu would, on another Mac or a new macOS user account,
       with the quarantine flag a download sets: before publishing, the real run's
-      `.build/Sill-<version>.dmg` sent there by AirDrop (which sets it too); once published, the
+      `.build/Vyu-<version>.dmg` sent there by AirDrop (which sets it too); once published, the
       image downloaded from the release (a release published in one `--publish` run is tried
-      then). Open it, drag Sill to Applications in its window, open it, allow the permissions and
+      then). Open it, drag Vyu to Applications in its window, open it, allow the permissions and
       stream to a device. For 1.0 this is the reviewer's path: film it for the review video
       (metadata §8).
 - [ ] Publish: `Scripts/release.sh --publish` (with the same two variables), or a pushed tag with
       the release workflow ("Releasing from GitHub Actions" below), creates the GitHub Release
-      `v<version>` in cuongnq93/sill with the assets `Sill.dmg`, `Sill.dmg.sha256`, `Sill.zip` and
-      `Sill.zip.sha256`; before it builds, `--publish` checks that origin has the tag and that it
+      `v<version>` in cuongnq93/vyu with the assets `Vyu.dmg`, `Vyu.dmg.sha256`, `Vyu.zip` and
+      `Vyu.zip.sha256`; before it builds, `--publish` checks that origin has the tag and that it
       names HEAD (the workflow's checkout is the commit its run was started for, with every tag,
       and it stops when the tag no longer names it). The site's Download button links
       `releases/latest/download/<name>`, which GitHub redirects to the newest release, so
-      download.html is never edited per release (its one exception, the move to Sill.dmg, is done:
+      download.html is never edited per release (its one exception, the move to Vyu.dmg, is done:
       below). Anonymous downloads and the update check need a public repository, which
       Saffsanity/sill is since 2026-09-26. While it was private,
-      `SILL_RELEASE_REPO=Saffsanity/sill-site` was the way out (with download.html's three GitHub
-      links pointed there too); release.sh still warns that no Sill.app offers a release published
-      anywhere but cuongnq93/sill, so leave `SILL_RELEASE_REPO` unset (in `~/.sill-release` and as
+      `VYU_RELEASE_REPO=Saffsanity/sill-site` was the way out (with download.html's three GitHub
+      links pointed there too); release.sh still warns that no Vyu.app offers a release published
+      anywhere but cuongnq93/vyu, so leave `VYU_RELEASE_REPO` unset (in `~/.vyu-release` and as
       a repository variable). One way or the other for a version: pushing the tag, which a local
-      `--publish` needs first, also starts the release workflow. With `SILL_SIGN_IN_CI` set to
+      `--publish` needs first, also starts the release workflow. With `VYU_SIGN_IN_CI` set to
       `true` that run publishes the release once Noah approves it (Releasing from GitHub Actions ›
       What a tag does), so don't also run `--publish` here (whichever comes
       second stops at "already exists"); without it the run only verifies (macOS minutes either
       way). Neither the variable nor any secret is set on 2026-09-27, so a pushed tag only verifies.
 - [ ] Release notes: `--publish` gives the release a one-line body (the version, the build and
       both SHA-256). Replace it with the release's notes, keeping that line as their last, with
-      `gh release edit v<version> --repo cuongnq93/sill --notes-file <notes>` (as for v0.3.0 and
+      `gh release edit v<version> --repo cuongnq93/vyu --notes-file <notes>` (as for v0.3.0 and
       v0.3.1): what is new, the requirements, which device builds go with it, and how to check the
-      download. The update check opens the release's page, so this is what every Sill.app that
+      download. The update check opens the release's page, so this is what every Vyu.app that
       offers the update shows first.
 - [ ] Check what was published, signed out: `gh release view v<version> --json assets` lists the
-      four assets; `curl -sSLo` each of Sill.dmg and Sill.zip from
-      `https://github.com/cuongnq93/sill/releases/latest/download/<name>`, `shasum -c` against its
+      four assets; `curl -sSLo` each of Vyu.dmg and Vyu.zip from
+      `https://github.com/cuongnq93/vyu/releases/latest/download/<name>`, `shasum -c` against its
       `.sha256`, `spctl -a -vv -t open --context context:primary-signature` on the image and
-      `spctl -a -vv -t exec` on the Sill.app inside each ("Notarized Developer ID"), and the app's
+      `spctl -a -vv -t exec` on the Vyu.app inside each ("Notarized Developer ID"), and the app's
       `CFBundleShortVersionString` and `CFBundleVersion`.
-- [ ] Homebrew: bump the cask once the release is published (its `Sill.dmg` must answer). In the
+- [ ] Homebrew: bump the cask once the release is published (its `Vyu.dmg` must answer). In the
       tap (part 1 §6), from a Mac that has it tapped and the cask trusted: `brew bump-cask-pr
-      --no-fork --version <version> --sha256 <SHA-256> saffsanity/sill/sill`, the SHA-256 the one in
-      the release's `Sill.dmg.sha256`, commits `sill <version>` on a branch of the tap, pushes it
+      --no-fork --version <version> --sha256 <SHA-256> saffsanity/sill/vyu`, the SHA-256 the one in
+      the release's `Vyu.dmg.sha256`, commits `vyu <version>` on a branch of the tap, pushes it
       and opens a pull request there; merge it when its `brew test-bot` run is green (it downloads
       the image and checks the SHA-256, and the version against the latest release). By hand it is
-      the same two lines, `version` and `sha256` in `Casks/sill.rb`, a commit `sill <version>` and
-      a pull request. Then `brew update` and `brew upgrade --cask sill` offer the release. Once the
+      the same two lines, `version` and `sha256` in `Casks/vyu.rb`, a commit `vyu <version>` and
+      a pull request. Then `brew update` and `brew upgrade --cask vyu` offer the release. Once the
       cask is in Homebrew's main repository there is nothing to do: BrewTestBot opens the bump
       there within about three hours of the release, since the cask has a livecheck, and `brew
-      bump-cask-pr sill` refuses to; check that it merged (`brew info --cask sill`).
-- [x] Done 2026-09-27 with Sill for Mac 0.3.1 (PR #33; sill-site 39754b9): the download page
-      moved to Sill.dmg, after the release that carries it was published and its
-      `releases/latest/download/Sill.dmg` answered.
-- [ ] Keep `Sill.zip` in every release for now: `release.sh --publish` uploads it beside the disk
+      bump-cask-pr vyu` refuses to; check that it merged (`brew info --cask vyu`).
+- [x] Done 2026-09-27 with Vyu for Mac 0.3.1 (PR #33; vyu-site 39754b9): the download page
+      moved to Vyu.dmg, after the release that carries it was published and its
+      `releases/latest/download/Vyu.dmg` answered.
+- [ ] Keep `Vyu.zip` in every release for now: `release.sh --publish` uploads it beside the disk
       image, so the page's zip links keep working until it moves, and so do links that name
-      `Sill.zip` elsewhere (v0.3.0's notes, pages people saved). Every Sill.app's update check
+      `Vyu.zip` elsewhere (v0.3.0's notes, pages people saved). Every Vyu.app's update check
       opens the release's page, which lists both. Dropping the zip later is one line in
       `publish_release` (and its `.sha256`), for a release after the page has moved, never while
       download.html still links it.
-- [x] Done 2026-09-26 with v0.3.0 (sill-site e4046a1): the first release, and the site
+- [x] Done 2026-09-26 with v0.3.0 (vyu-site e4046a1): the first release, and the site
       republished right after Saffsanity/sill went public, so the button shows.
 - [ ] iOS: `Scripts/release-ios.sh --bump --upload` (a new version's first upload without `--bump`:
       the release's pull request sets its version and build number); TestFlight §4 below. With the
@@ -476,7 +482,7 @@ comes later, when the cask qualifies (below).
 - [ ] Review notes (metadata §7): describe what is new in this version specifically (guideline
       2.3.1(a)), and What's New (metadata §5).
 - [ ] Submit for review with manual release. Release once the Mac download is live.
-- [ ] If what Sill does or keeps changed, update `site/` too, with the privacy policy's date, and
+- [ ] If what Vyu does or keeps changed, update `site/` too, with the privacy policy's date, and
       republish it (part 1 §3) right after the release is published: the pages describe the builds
       people can download, so words for a newer build wait for it, and words for the old one go
       with it. The published pages are the newest release's `site/` (0.6.0's since
@@ -487,28 +493,28 @@ comes later, when the cask qualifies (below).
       ones only as "N more who sponsor privately") and its contributors (merged pull requests by
       others, each with what it brought).
 
-### The pairing release: Sill for Mac 0.4.0 with Sill for iPhone and iPad 0.5 (2)
+### The pairing release: Vyu for Mac 0.4.0 with Vyu for iPhone and iPad 0.5 (2)
 
 Pairing at home (PR #37) made the home door TLS 1.3 with pairing, and neither side works at home with
 the other's older release (docs/home-pairing-plan.md §3.4, read again against the code on
 2026-09-27):
 
 - A device from before it (TestFlight's 0.5 (1), from b37f47a, or a build of main before PR #37) at
-  Sill for Mac 0.4.0: it dials plain TCP, and the door fails the handshake (-9836) within
+  Vyu for Mac 0.4.0: it dials plain TCP, and the door fails the handshake (-9836) within
   milliseconds and closes. The device reads a TLS alert and EOF, shows its stream screen for a
-  moment (build 1 counts a session from TCP's ready), then "‹Mac› disconnected. Sill will reconnect
+  moment (build 1 counts a session from TCP's ready), then "‹Mac› disconnected. Vyu will reconnect
   when it can reach it." (for a Mac it never saved, "…It will reconnect when the Mac is back."),
   and its reconnect dials the listed row again at once, over and over, for as long as both run:
   nothing spaces the tries while the Mac is listed (its 2 s timer only covers a Mac that is not),
   so it can flicker several times a second. Nobody has watched it on a device; the plan's "every
   2 s" was read from that timer. No notice can reach it through a failed handshake. The Mac's menu
-  says "An iPhone or iPad Needs Sill Updated" from a source's third plain try within a minute, for
+  says "An iPhone or iPad Needs Vyu Updated" from a source's third plain try within a minute, for
   10 minutes; those tries never start the door's backoff, so the updated device gets in at once.
   Remote Access still serves it (the remote door was TLS already), away from home.
-- 0.5 (2), or any Release build from PR #37 on, at Sill for Mac 0.3.1 or earlier: that Sill
+- 0.5 (2), or any Release build from PR #37 on, at Vyu for Mac 0.3.1 or earlier: that Vyu
   advertises no `p` in its TXT record, a plain door, and a Release build never dials one (no
-  downgrade). The row reads "Update Sill", and a tap dials nothing and says "‹Mac› runs an older
-  Sill. Update Sill on the Mac to connect." The Mac sees nothing; its update check offers 0.4.0
+  downgrade). The row reads "Update Vyu", and a tap dials nothing and says "‹Mac› runs an older
+  Vyu. Update Vyu on the Mac to connect." The Mac sees nothing; its update check offers 0.4.0
   once it is published. A Debug build dials a plain door until it has seen that Mac speak TLS.
 - Both new: every device pairs once, with the code over Wi-Fi or by itself over the cable, one
   paired for Remote Access before too. Keychain hardening (PR #42) keeps a release's identity, trust
@@ -526,8 +532,8 @@ when asked):
 - [ ] The release's pull request (branch `release-next`): main merged in, the words that waited for
       the three (the site's pages, the README's How it works, the metadata, this section),
       `CFBundleShortVersionString` 0.4.0 and `CURRENT_PROJECT_VERSION` 2; CI green; merged.
-- [ ] Tag its merge commit: `git tag -a v0.4.0 -m "Sill for Mac 0.4.0: pairing at home"` and
-      `git push origin v0.4.0` (the release workflow verifies it: neither `SILL_SIGN_IN_CI` nor a
+- [ ] Tag its merge commit: `git tag -a v0.4.0 -m "Vyu for Mac 0.4.0: pairing at home"` and
+      `git push origin v0.4.0` (the release workflow verifies it: neither `VYU_SIGN_IN_CI` nor a
       secret is set).
 - [ ] From that commit, `Scripts/release-ios.sh --upload`: 0.5 (2) to App Store Connect. As soon as
       it shows under TestFlight, its What to Test (the build › Test Details): internal testers
@@ -538,28 +544,28 @@ when asked):
       commit adds only words and the two version numbers): the Release build's first session at
       the new door. If that fails, stop here, with only an internal TestFlight build out: fix,
       and the next device build is 3.
-- [ ] Stage the site: the tagged pages rsynced into the sill-site clone (part 1 §3) and committed,
+- [ ] Stage the site: the tagged pages rsynced into the vyu-site clone (part 1 §3) and committed,
       not pushed yet.
 - [ ] The keychain profile in place: `Packaging/embedded.provisionprofile` (git-ignored; part 1 §5,
-      "Sill Developer ID"). This release must be built with it: `make-app.sh --release`, which
+      "Vyu Developer ID"). This release must be built with it: `make-app.sh --release`, which
       release.sh runs, prints `identity keychain: data-protection keychain (access group
-      XGUSCP933D.io.github.cuongnq93.sill.mac)` and release.sh "Identity keychain: data-protection". Without
+      XGUSCP933D.io.github.cuongnq93.vyu.mac)` and release.sh "Identity keychain: data-protection". Without
       it the build falls back to the login keychain and says so: stop, since the notes tell users
       their Mac's keys moved. The rehearsal (`release.sh --dry-run`) shows the same lines first.
 - [ ] Then `Scripts/release.sh --publish` from the same commit (part 1 §2's variables), the notes
       over its one-line body (`gh release edit v0.4.0 --notes-file …`), the site's commit pushed
-      at once (the Download button gives the new release's Sill.dmg the moment it is published,
+      at once (the Download button gives the new release's Vyu.dmg the moment it is published,
       and the pages should say what it does), and the check of what was published, signed out.
 - [ ] The Beta App Description (TestFlight §6).
-- [ ] Noah's devices: Sill from TestFlight on the iPad and the iPhone, then Sill for Mac from the
+- [ ] Noah's devices: Vyu from TestFlight on the iPad and the iPhone, then Vyu for Mac from the
       download on a Mac that runs a release (not the Apple Development build on this Mac, part 1
       §1). The iPad, paired for Remote Access on 2026-09-25, pairs once more (the Mac's new key,
       above), and so does the iPhone, with the code or over the cable; each reaches the Mac away
       from home once it has connected at home with Remote Access on.
 - [ ] Not before 0.4.0 is the download: 0.5 (2) to an external group or App Review, which use the
-      Sill for Mac that getsill.app/download gives.
+      Vyu for Mac that getsill.app/download gives.
 
-### The away release: Sill for Mac and Sill for iPhone and iPad 0.5.1 (4)
+### The away release: Vyu for Mac and Vyu for iPhone and iPad 0.5.1 (4)
 
 The first release with one version for both apps (the first item of part 2). It brings away from
 home (PR #39: a session through a VPN starts at Low · Standard, the Mac says when the link can't
@@ -569,9 +575,9 @@ the hinge, so the device build needs Xcode 27.1 or later). PRs #44 and #45, merg
 v0.4.0, went to TestFlight as 0.5 (3) and are in it too.
 
 Unlike the pairing release, neither half strands the other (docs/remote-bundle-plan.md, P13; read
-from the code, not tried on a device): Sill for Mac 0.5.1 serves 0.5 (2) and (3), which get the
+from the code, not tried on a device): Vyu for Mac 0.5.1 serves 0.5 (2) and (3), which get the
 away quality when away but no header line or link notice (kind 16's `away` and `link` are
-optional), and 0.5.1 (4) works with Sill for Mac 0.4.0, without the away quality or the notice
+optional), and 0.5.1 (4) works with Vyu for Mac 0.4.0, without the away quality or the notice
 (the move home goes to 0.4.0's TLS home door, pinned). So the order matters less: the device build
 first still gives App Store Connect its processing time while the Mac is notarized, and the notes,
 What to Test and What's New say which part needs which (the away quality and the link's notice
@@ -586,34 +592,34 @@ come from the Mac).
 - [ ] Before the tag: Noah's device test of away from home (CLAUDE.md, PR #39's P4 to P13). A
       claim it disproves comes out of the notes, What to Test, the site, the README and the
       metadata first. The privacy policy's "Last updated" is the day the site goes out.
-- [ ] Tag the merge commit: `git tag -a v0.5.1 -m "Sill 0.5.1: away from home"` and `git push
+- [ ] Tag the merge commit: `git tag -a v0.5.1 -m "Vyu 0.5.1: away from home"` and `git push
       origin v0.5.1` (the release workflow verifies it).
 - [ ] From the tag, `Scripts/release-ios.sh --upload`: 0.5.1 (4), the first build of the version
       0.5.1 (TestFlight opens the version by itself; App Store Connect's record needs nothing for
       that). Its What to Test as soon as it shows.
 - [ ] The keychain profile in place and the rehearsal, as for the pairing release
       (`release.sh --dry-run` says "identity keychain: data-protection keychain (access group
-      XGUSCP933D.io.github.cuongnq93.sill.mac)" and Sill 0.5.1), then `Scripts/release.sh --publish` from
+      XGUSCP933D.io.github.cuongnq93.vyu.mac)" and Vyu 0.5.1), then `Scripts/release.sh --publish` from
       the tag, the notes over its one-line body (`gh release edit v0.5.1 --notes-file …`), the
       site republished at once, and the check of what was published, signed out.
 - [ ] The App Store, once 0.5 is Ready for Distribution (App Store Connect adds a version only
       then): the version 0.5.1 on the record (the + beside iOS App; 0.5's metadata is copied into
       it), its What's New (metadata §5), the description's Away bullet, the review notes'
       sentence (metadata §7), build 0.5.1 (4), and Submit for Review with manual release. Not
-      before Sill for Mac 0.5.1 is the download: App Review uses the Mac that
+      before Vyu for Mac 0.5.1 is the download: App Review uses the Mac that
       getsill.app/download gives, and the description's away claims are the Mac's.
 
 ## TestFlight
 
-Sill for iPhone and iPad reaches testers, then the App Store, through App Store Connect.
+Vyu for iPhone and iPad reaches testers, then the App Store, through App Store Connect.
 `Scripts/release-ios.sh` makes the build and uploads it from this Mac; the rest is App Store
 Connect's pages, in this order. The texts to paste are in `docs/app-store-metadata.md`. Nothing here
 costs money: uploads and TestFlight come with the Apple Developer Program.
 
 Already done (2026-09-26): the bundle ID is registered (Xcode's automatic signing made it; the
-developer portal calls it "XC me saffer sill"), and the first export, `release-ios.sh`'s rehearsal,
+developer portal calls it "XC me saffer vyu"), and the first export, `release-ios.sh`'s rehearsal,
 made a cloud-managed Apple Distribution certificate, whose private key stays with Apple, and the
-App Store profile "iOS Team Store Provisioning Profile: me.saffer.sill". Then the record (§1, "Sill
+App Store profile "iOS Team Store Provisioning Profile: me.saffer.vyu". Then the record (§1, "Vyu
 – Mac Streaming", Apple ID 6816359860), its address in the app (§2, PR #27), and the first build,
 0.5 (1), uploaded with `release-ios.sh --upload` from b37f47a (§4), for internal testers.
 
@@ -624,10 +630,10 @@ App Store profile "iOS Team Store Provisioning Profile: me.saffer.sill". Then th
 | Field | Value |
 |---|---|
 | Platforms | iOS |
-| Name | `Sill – Mac Streaming`, with an en dash (metadata §2): "Sill" was taken, and the record, first "Sill – Window Streaming", has this name since 2026-09-26 (PR #28) |
+| Name | `Vyu – Mac Streaming`, with an en dash (metadata §2): "Vyu" was taken, and the record, first "Vyu – Window Streaming", has this name since 2026-09-26 (PR #28) |
 | Primary Language | English (U.S.) |
-| Bundle ID | `io.github.cuongnq93.sill`, listed as "XC io github cuongnq93 sill - io.github.cuongnq93.sill" |
-| SKU | `sill-ios` (never shown; can't change) |
+| Bundle ID | `io.github.cuongnq93.vyu`, listed as "XC io github cuongnq93 vyu - io.github.cuongnq93.vyu" |
+| SKU | `vyu-ios` (never shown; can't change) |
 | User Access | Full Access |
 
 - [ ] Then in the record. The reasons, and the long texts, are metadata §2 to §7; the version
@@ -637,7 +643,7 @@ App Store profile "iOS Team Store Provisioning Profile: me.saffer.sill". Then th
 |---|---|---|
 | App Information | Subtitle | `Remote display for your Mac` |
 | App Information | Category | Primary: Utilities. Secondary: Productivity |
-| App Information | Content Rights | No: Sill doesn't contain, show or access third-party content |
+| App Information | Content Rights | No: Vyu doesn't contain, show or access third-party content |
 | App Information | Age Ratings › Set Up Age Ratings | Every item none, No or unchecked, Unrestricted Web Access included; Age Categories and Override: Not Applicable; Age Suitability URL empty. Result: 4+ (metadata §2 has each step) |
 | App Information | Apple ID | Nothing to type: read the number for step 2 |
 | App Privacy | Privacy Policy URL | `https://getsill.app/privacy` |
@@ -661,11 +667,11 @@ App Store profile "iOS Team Store Provisioning Profile: me.saffer.sill". Then th
       as 6712345678), before the first upload:
 
 ```
-sed -i '' 's#APP_STORE_URL_PLACEHOLDER#https://apps.apple.com/app/id<Apple ID>#' iOSClient/SillLinks.swift
-git commit -m "iOS: the App Store address, for a Mac's update notice" iOSClient/SillLinks.swift
+sed -i '' 's#APP_STORE_URL_PLACEHOLDER#https://apps.apple.com/app/id<Apple ID>#' iOSClient/VyuLinks.swift
+git commit -m "iOS: the App Store address, for a Mac's update notice" iOSClient/VyuLinks.swift
 ```
 
-A Mac that needs a newer Sill on the device then shows "Update Sill in the App Store" under its
+A Mac that needs a newer Vyu on the device then shows "Update Vyu in the App Store" under its
 notice. The address answers only once the app is on the App Store. Until the line changes,
 `release-ios.sh` warns at every build, and a line that is neither the placeholder nor an App Store
 address (the number left out, say) stops it before it builds.
@@ -676,15 +682,15 @@ address (the number left out, say) stops it before it builds.
       and the policy must agree. Since the first Mac release (v0.3.0, 2026-09-26),
       Saffsanity/sill-site holds all of `site/`, download.html included, and is republished with
       part 1 §3's rsync (never with `--exclude download.html` any more, which kept that page at
-      "being prepared" until then; still without touching sill-site's own `.nojekyll` and
+      "being prepared" until then; still without touching vyu-site's own `.nojekyll` and
       `.github`), right after each release whose builds the pages describe (part 2, the last
       item). Since 2026-09-27 GitHub serves the pages itself (Cloudflare's proxy is off, part 1
-      §3), so getsill.app's copies are sill-site's byte for byte, `<!--email_off-->` comments
+      §3), so getsill.app's copies are vyu-site's byte for byte, `<!--email_off-->` comments
       included.
 
 ```
-rsync -a --delete --exclude .git --exclude .github --exclude .nojekyll site/ ../sill-site/
-git -C ../sill-site add -A && git -C ../sill-site commit -m "Update the site" && git -C ../sill-site push
+rsync -a --delete --exclude .git --exclude .github --exclude .nojekyll site/ ../vyu-site/
+git -C ../vyu-site add -A && git -C ../vyu-site commit -m "Update the site" && git -C ../vyu-site push
 ```
 
 - [ ] In a private window: https://getsill.app/privacy shows "Update check", and /support shows
@@ -693,7 +699,7 @@ git -C ../sill-site add -A && git -C ../sill-site commit -m "Update the site" &&
 ### 4. The build
 
 ```
-Scripts/release-ios.sh                    # archive, export .build/ios/export/Sill.ipa and check it; nothing uploaded
+Scripts/release-ios.sh                    # archive, export .build/ios/export/Vyu.ipa and check it; nothing uploaded
 Scripts/release-ios.sh --upload           # the same, then the upload: 0.5 (1), the first build (done 2026-09-26, b37f47a)
 Scripts/release-ios.sh --bump --upload    # every later upload of a version: the build number + 1, committed alone
 Scripts/release-ios.sh --privacy-report   # what the archive's privacy manifest declares, and its required-reason APIs
@@ -723,21 +729,21 @@ Scripts/release-ios.sh --privacy-report   # what the archive's privacy manifest 
   (new files count in `iOSClient` and `Sources/StreamProtocol`, which the build takes whole; a
   build that stays here only warns). `--bump` adds 1 to `CURRENT_PROJECT_VERSION` in both
   configurations and commits that alone; push it with the rest.
-  A new version: `MARKETING_VERSION` in both configurations (Xcode › target Sill › General ›
-  Version), the same number as Sill for Mac's (part 2's first item), committed in the release's
+  A new version: `MARKETING_VERSION` in both configurations (Xcode › target Vyu › General ›
+  Version), the same number as Vyu for Mac's (part 2's first item), committed in the release's
   pull request with the next build number: the numbers keep counting across versions (0.5.1's
   first build is 4, after 0.5's 1 to 3) rather than starting again at 1.
 - The rehearsal on 2026-09-26 (main at 6f2a934, whose iOS app is 150f781's): archive and export in
-  49 s, Sill.ipa 2.0 MB, signed "Apple Distribution: NOAH WILLIAM SAFFER (XGUSCP933D)" (cloud
+  49 s, Vyu.ipa 2.0 MB, signed "Apple Distribution: NOAH WILLIAM SAFFER (XGUSCP933D)" (cloud
   managed), the App Store profile until 2027-09-26, entitlements `application-identifier`
-  9B2KKVM937.me.saffer.sill, `beta-reports-active` true, get-task-allow false, no keychain or
-  Apple Account prompt. Again on 2026-09-27 (main at 643af6b, PRs #30 to #36 in): 46 s, Sill.ipa
+  9B2KKVM937.me.saffer.vyu, `beta-reports-active` true, get-task-allow false, no keychain or
+  Apple Account prompt. Again on 2026-09-27 (main at 643af6b, PRs #30 to #36 in): 46 s, Vyu.ipa
   2.5 MB, the same certificate and profile, the required-reason APIs SystemBootTime
   (`systemUptime`) and UserDefaults, both declared, and only the known `StreamClient` capture
   warning in the archive's log.
 - The privacy report: xcodebuild has no command for it, so `--privacy-report` prints what the report
   is made of (the manifests, and the required-reason APIs the binary uses). The PDF: `open
-  .build/ios/Sill.xcarchive` (Xcode shows it in Window › Organizer › Archives), Control-click it ›
+  .build/ios/Vyu.xcarchive` (Xcode shows it in Window › Organizer › Archives), Control-click it ›
   Generate Privacy Report. Keep it with the App Privacy answers.
 - After an upload, App Store Connect processes the build, usually within half an hour, and emails
   when it's done; it then shows under TestFlight as 0.5 (1), or whichever build it is. Give it its
@@ -750,7 +756,7 @@ Scripts/release-ios.sh --privacy-report   # what the archive's privacy manifest 
       No review: every processed build reaches them. An external group can exist only once an
       internal one does.
 - [ ] On the iPad and an iPhone: TestFlight from the App Store, signed in with the tester's Apple
-      Account, then Sill from the invitation. A build stays installable for 90 days.
+      Account, then Vyu from the invitation. A build stays installable for 90 days.
 
 ### 6. Test Information, for external testers
 
@@ -768,11 +774,11 @@ Scripts/release-ios.sh --privacy-report   # what the archive's privacy manifest 
 | License Agreement | Apple's standard: leave it |
 
 ```text
-Sill puts your Mac on your iPhone and iPad. Pick any window, or the whole desktop, and use it with touch, a trackpad, a keyboard or Apple Pencil.
+Vyu puts your Mac on your iPhone and iPad. Pick any window, or the whole desktop, and use it with touch, a trackpad, a keyboard or Apple Pencil.
 
-It needs the free Sill for Mac 0.4.0 or later, from https://getsill.app/download, on a Mac with macOS 14 or later (Apple silicon or Intel). Open Sill for Mac and allow Screen Recording and Accessibility, then open Sill on your iPhone or iPad on the same Wi-Fi and tap your Mac. The first time, pair: scan the code your Mac shows, or type it. Over a USB cable, it pairs by itself.
+It needs the free Vyu for Mac 0.4.0 or later, from https://getsill.app/download, on a Mac with macOS 14 or later (Apple silicon or Intel). Open Vyu for Mac and allow Screen Recording and Accessibility, then open Vyu on your iPhone or iPad on the same Wi-Fi and tap your Mac. The first time, pair: scan the code your Mac shows, or type it. Over a USB cable, it pairs by itself.
 
-To send feedback, take a screenshot while you use Sill, or use Send Beta Feedback in TestFlight. Write to support@getsill.app for anything else.
+To send feedback, take a screenshot while you use Vyu, or use Send Beta Feedback in TestFlight. Write to support@getsill.app for anything else.
 ```
 
 ### 7. External testers and Beta App Review
@@ -780,9 +786,9 @@ To send feedback, take a screenshot while you use Sill, or use Send Beta Feedbac
 - [ ] TestFlight › External Testing › + : a group such as `Beta`. Add Builds › the newest build of
       the version, and its What to Test (metadata §5). Submit Review.
 - Beta App Review looks at the first build of a version in full (later builds of the same version
-  may not need it), up to six builds a day. It needs what App Review needs: Sill for Mac
+  may not need it), up to six builds a day. It needs what App Review needs: Vyu for Mac
   downloadable at https://getsill.app/download (it is, since v0.3.0 on 2026-09-26; the build
-  under review must work with the Sill for Mac that page offers), the notes, and the contact.
+  under review must work with the Vyu for Mac that page offers), the notes, and the contact.
   Test internally first: that needs none of it.
 - Once approved: invite testers by email, or turn on a public link (Open to Anyone, with a tester
   limit if you like, up to 10,000).
@@ -803,8 +809,8 @@ screens of each set, the capture commands and what may appear in the picture. Th
 - [ ] On a fresh install the first-run tour dims the screen about a second after the Mac's
       picture, unless something is touched: take it once (or click the picture at once) before
       the first screenshot.
-- [ ] Never `simctl io … recordVideo` while Sill.app streams: the recorder takes the video encoder
-      from Sill (screenshots are fine).
+- [ ] Never `simctl io … recordVideo` while Vyu.app streams: the recorder takes the video encoder
+      from Vyu (screenshots are fine).
 - [ ] Upload them on the version page (iPhone 6.9" Display, iPad 13" Display) with the rest of
       metadata §5, §7 and §8 when you submit.
 
@@ -823,7 +829,7 @@ had `Xcode_27.1.app` (27A9275), which the runs 40825231452 and 40843967209 took.
 
 - Without the key below (none in the environment `nightly`: a notice says so):
   `release-ios.sh --unsigned`. The Release archive is built without signing and checked;
-  `Sill-<version>-<build>-unsigned.ipa` is the artifact for 14 days, to look inside only. No
+  `Vyu-<version>-<build>-unsigned.ipa` is the artifact for 14 days, to look inside only. No
   secret is read.
 - With the key: `release-ios.sh --sign-at-export`. The runner has no development certificate, so
   the archive is built without signing, and the export signs it through the key with the same
@@ -831,8 +837,8 @@ had `Xcode_27.1.app` (27A9275), which the runs 40825231452 and 40843967209 took.
   certificate, private key or profile is kept in the secrets: an archive made without
   signing exports with the same entitlements (tried here on 2026-09-26 with the Apple Account;
   through the key on 2026-10-29: run 40825231452, and 40843967209 with the build number given).
-  `Sill-<version>-<build>.ipa` is the artifact for 14 days. Nothing is uploaded, unless:
-- the repository variable `SILL_TESTFLIGHT_IN_CI` is `true` and the commit is on main's own line,
+  `Vyu-<version>-<build>.ipa` is the artifact for 14 days. Nothing is uploaded, unless:
+- the repository variable `VYU_TESTFLIGHT_IN_CI` is `true` and the commit is on main's own line,
   as a run from main always is: the run also uploads, as `--upload` does here. The mode step still
   checks main's line before an upload, and exports with a notice otherwise (below), should the
   environment ever let another ref in.
@@ -850,20 +856,20 @@ environment kept the workflow to main) exported 0.5.1 (987), App Store-signed.
 
 | Name | Kind | What it holds |
 |---|---|---|
-| `SILL_TESTFLIGHT_KEY_ID` | secret of the environment `nightly` | The Key ID of an App Store Connect API key with the Admin role (Users and Access › Integrations › App Store Connect API › Team Keys › +). Cloud signing refuses any other role. |
-| `SILL_TESTFLIGHT_ISSUER_ID` | secret of the environment `nightly` | The Issuer ID above the keys (the same for every key of the team). |
-| `SILL_TESTFLIGHT_KEY_P8` | secret of the environment `nightly` | The key file `AuthKey_<Key ID>.p8`, in base64. Apple lets you download it once. |
-| `SILL_TESTFLIGHT_IN_CI` | variable (the repository's) | `true` also uploads, here (a commit on main's own line only) and in the nightlies. Absent or anything else: export only. |
+| `VYU_TESTFLIGHT_KEY_ID` | secret of the environment `nightly` | The Key ID of an App Store Connect API key with the Admin role (Users and Access › Integrations › App Store Connect API › Team Keys › +). Cloud signing refuses any other role. |
+| `VYU_TESTFLIGHT_ISSUER_ID` | secret of the environment `nightly` | The Issuer ID above the keys (the same for every key of the team). |
+| `VYU_TESTFLIGHT_KEY_P8` | secret of the environment `nightly` | The key file `AuthKey_<Key ID>.p8`, in base64. Apple lets you download it once. |
+| `VYU_TESTFLIGHT_IN_CI` | variable (the repository's) | `true` also uploads, here (a commit on main's own line only) and in the nightlies. Absent or anything else: export only. |
 
 The environment `nightly` first (Releasing from GitHub Actions › Secrets and variables, step 1); the
 three secrets are part of its step 2, and the repository keeps no copy (its step 3). The variable
 goes on after an export-only run has passed:
 
 ```
-gh secret set SILL_TESTFLIGHT_KEY_ID --env nightly
-gh secret set SILL_TESTFLIGHT_ISSUER_ID --env nightly
-base64 -i <backup folder>/AuthKey_YYYYYYYYYY.p8 | gh secret set SILL_TESTFLIGHT_KEY_P8 --env nightly
-gh variable set SILL_TESTFLIGHT_IN_CI --body true
+gh secret set VYU_TESTFLIGHT_KEY_ID --env nightly
+gh secret set VYU_TESTFLIGHT_ISSUER_ID --env nightly
+base64 -i <backup folder>/AuthKey_YYYYYYYYYY.p8 | gh secret set VYU_TESTFLIGHT_KEY_P8 --env nightly
+gh variable set VYU_TESTFLIGHT_IN_CI --body true
 ```
 
 An Admin key can do nearly all an Admin can in App Store Connect, managing users included, so it
@@ -880,25 +886,25 @@ lists a workflow, and runs it by hand or on a schedule, only once its file is on
 
 What a nightly is:
 
-- Sill for Mac: main's head built as a release is, by `Scripts/release.sh --nightly`:
+- Vyu for Mac: main's head built as a release is, by `Scripts/release.sh --nightly`:
   `make-app.sh --release` (Developer ID, the hardened runtime, the Developer ID provisioning profile
-  embedded), universal (`SILL_UNIVERSAL=1`: Apple silicon and Intel, #62 and #88), as the first
+  embedded), universal (`VYU_UNIVERSAL=1`: Apple silicon and Intel, #62 and #88), as the first
   nightly was (by hand, 2026-10-29) and as every release is since 0.6.0 (Noah, 2026-11-02: "D1 -
   Universal"; release.yml's publish job sets it too; 0.5.1 and earlier were Apple silicon only); notarized and stapled, checked as Gatekeeper will check it, in a zip and a disk image
-  named `Sill-nightly-<yyyymmdd>-<sha7>.dmg` and `.zip`, each with its `.sha256`, on the pre-release
-  [`nightly`](https://github.com/cuongnq93/sill/releases/tag/nightly). One pre-release for all
+  named `Vyu-nightly-<yyyymmdd>-<sha7>.dmg` and `.zip`, each with its `.sha256`, on the pre-release
+  [`nightly`](https://github.com/cuongnq93/vyu/releases/tag/nightly). One pre-release for all
   the nights: its tag `nightly` moves to each night's commit, its notes say what a nightly is, list the
-  newest files with their SHA-256, give Sill for iPhone and iPad's public beta link (release.sh's
+  newest files with their SHA-256, give Vyu for iPhone and iPad's public beta link (release.sh's
   `nightly_testflight_link`: every night's notes replace the last, so a new link is changed there
   too, as in the README and the download page), list the pull requests merged since the last release
   tag and the earlier nightlies, and end with the commit's sha in a comment. It keeps the seven
-  newest nightlies' files (`SILL_NIGHTLY_KEEP`) and deletes older ones. Never "latest", never a plain
+  newest nightlies' files (`VYU_NIGHTLY_KEEP`) and deletes older ones. Never "latest", never a plain
   release, no tag per night. A release with the tag `nightly` that isn't a pre-release is never
   touched. The first nightly was published by hand on 2026-10-29 (0.5.5 (987), universal, the tag at
   150479b5, notes without the sha comment): the workflow's first night takes that pre-release over,
   keeps its four files among the seven, moves the tag and replaces its notes (checked with the stand-in
   gh in the review of 2026-10-29).
-- Sill for iPhone and iPad: the same commit; `Scripts/asc.swift groups` lists the app's TestFlight
+- Vyu for iPhone and iPad: the same commit; `Scripts/asc.swift groups` lists the app's TestFlight
   groups through the App Store Connect key (reads only, in a verify-only run too), then
   `release-ios.sh --sign-at-export --upload --build-number <commit count>` through the key (cloud
   signing, as TestFlight from GitHub Actions above), then `Scripts/asc.swift distribute`: it waits for App Store Connect to process
@@ -906,7 +912,7 @@ What a nightly is:
   groups (below). A night run again by hand finds its build in App Store Connect and only gives it its
   groups again.
 - Versions: what main says (0.6.1 since App Review approved 0.6.0, part 2's first item; 0.6.0 from 2026-10-31 until then, its release builds 0.6.0 (1276), and 0.5.5 the pre-release number from 2026-10-29), with the commit count as
-  the build number on both apps, as in "Sill 0.6.1 (1280)". The store release's own build is uploaded with the same number
+  the build number on both apps, as in "Vyu 0.6.1 (1280)". The store release's own build is uploaded with the same number
   (`Scripts/release-ios.sh --build-number "$(git rev-list --count HEAD)" --upload`), never `--bump`: App Store Connect wants a
   version's build numbers to rise, and the nightlies have already used the commit counts under that version. Never committed: make-app.sh has always
   stamped the count into the Mac's bundle, and `--build-number` gives it to xcodebuild for the run.
@@ -928,7 +934,7 @@ The two kinds of TestFlight group:
 - Every internal group (App Store Connect users, no review) gets every nightly. A group with
   automatic distribution gets it by itself, and asc.swift leaves it alone.
 - The public beta group, the external group with the public link on, gets nightlies only while the
-  repository variable `SILL_NIGHTLY_PUBLIC_BETA` is `true`. It is unset at first: Noah tries a nightly
+  repository variable `VYU_NIGHTLY_PUBLIC_BETA` is `true`. It is unset at first: Noah tries a nightly
   in the internal group, App Store Connect's 'Internal', first (2026-10-29: "hold off on giving the testflight build to public beta
   until I try it out in Insiders first tomorrow"). Without it no external group is ever touched and
   nothing goes to Beta App Review; the job's log says which groups got the build and that the public
@@ -943,17 +949,17 @@ For a nightly tester:
 - Pairing: a nightly is signed by the same Developer ID team, with the same bundle ID and the same
   provisioning profile as the release, so it reads the same data-protection keychain items (part 1
   §5): the same Mac ID, key and paired devices. A device paired with the release stays paired with a
-  nightly, and back. The settings (`io.github.cuongnq93.sill.mac`) and the Screen Recording and Accessibility
+  nightly, and back. The settings (`io.github.cuongnq93.vyu.mac`) and the Screen Recording and Accessibility
   permissions (granted to the bundle ID and the designated requirement, which names the team) carry
   over too. That is why a nightly refuses to build without the profile.
 - The update check never offers a nightly: it reads only
   `https://api.github.com/repos/Saffsanity/sill/releases/latest`, which never lists a pre-release
   (`UpdatePolicy.feed`), refuses an answer that says `prerelease` anyway (`UpdatePolicy.release`), and
-  "nightly" is no version. A nightly Sill.app says main's version with its build number (0.5.5 until 2026-10-31, 0.6.0 until App Review approved 0.6.0, 0.6.1 since), so the update check offered it the 0.6.0 release once that was published, like everyone else's, and the nightlies after the release, saying 0.6.1, are offered the 0.6.1 release in turn.
-- Going back: on the Mac, quit Sill, download the release from https://getsill.app/download and
-  replace Sill in Applications; nothing to set up again. On a device, TestFlight › Sill › Previous
+  "nightly" is no version. A nightly Vyu.app says main's version with its build number (0.5.5 until 2026-10-31, 0.6.0 until App Review approved 0.6.0, 0.6.1 since), so the update check offered it the 0.6.0 release once that was published, like everyone else's, and the nightlies after the release, saying 0.6.1, are offered the 0.6.1 release in turn.
+- Going back: on the Mac, quit Vyu, download the release from https://getsill.app/download and
+  replace Vyu in Applications; nothing to set up again. On a device, TestFlight › Vyu › Previous
   Builds installs an earlier build, and the App Store installs the release over a TestFlight build
-  (Apple doesn't promise an app's data across that switch: if Sill forgets the Mac, pair it again).
+  (Apple doesn't promise an app's data across that switch: if Vyu forgets the Mac, pair it again).
   A TestFlight build stops opening after 90 days.
 
 The variables, repository variables (Settings › Secrets and variables › Actions › Variables; `gh
@@ -961,46 +967,46 @@ variable set NAME --body true`, `gh variable delete NAME`), none set at first:
 
 | Name | `true` | Unset |
 |---|---|---|
-| `SILL_NIGHTLY` | the schedule builds | the schedule does nothing (by hand still builds) |
-| `SILL_SIGN_IN_CI` | Sill for Mac signed, notarized and published on the pre-release; also release.yml's publish job on a pushed tag (with the profile since the same pull request) | ad hoc artifacts only |
-| `SILL_TESTFLIGHT_IN_CI` | the iOS build uploaded and given to the internal groups; also testflight.yml's upload | signed through the key and exported, nothing uploaded |
-| `SILL_NIGHTLY_PUBLIC_BETA` | the public beta group too, through Beta App Review | internal groups only |
+| `VYU_NIGHTLY` | the schedule builds | the schedule does nothing (by hand still builds) |
+| `VYU_SIGN_IN_CI` | Vyu for Mac signed, notarized and published on the pre-release; also release.yml's publish job on a pushed tag (with the profile since the same pull request) | ad hoc artifacts only |
+| `VYU_TESTFLIGHT_IN_CI` | the iOS build uploaded and given to the internal groups; also testflight.yml's upload | signed through the key and exported, nothing uploaded |
+| `VYU_NIGHTLY_PUBLIC_BETA` | the public beta group too, through Beta App Review | internal groups only |
 
 A run by hand with "Verify only" ticked builds as if none were set; a run from any other branch
 builds nothing (decide says so: both builds run in the environment `nightly`, which only main may
 use). The secrets are the environment `nightly`'s nine (Releasing from GitHub Actions › Secrets and
 variables: only main may use it, with no reviewer, so a night runs unattended; none is a repository
-secret), among them `SILL_PROVISION_PROFILE`, the Developer ID profile of part 1 §5 in base64
-(`base64 -i Packaging/embedded.provisionprofile | gh secret set SILL_PROVISION_PROFILE --env
+secret), among them `VYU_PROVISION_PROFILE`, the Developer ID profile of part 1 §5 in base64
+(`base64 -i Packaging/embedded.provisionprofile | gh secret set VYU_PROVISION_PROFILE --env
 nightly`): no secret inside, but a secret keeps it out of the tree; the workflow decodes it to
-`Packaging/embedded.provisionprofile` under another name than make-app.sh's `SILL_PROVISION_PROFILE`
+`Packaging/embedded.provisionprofile` under another name than make-app.sh's `VYU_PROVISION_PROFILE`
 (a path there), and deletes it at the end. An environment without its secrets gives empty strings:
-with `SILL_SIGN_IN_CI` on, the Mac job stops before it builds and names the missing ones; with
-`SILL_TESTFLIGHT_IN_CI` on, so does the iOS job; otherwise the Mac job builds ad hoc and the iOS
+with `VYU_SIGN_IN_CI` on, the Mac job stops before it builds and names the missing ones; with
+`VYU_TESTFLIGHT_IN_CI` on, so does the iOS job; otherwise the Mac job builds ad hoc and the iOS
 job unsigned, with a notice that the environment has no App Store Connect key.
 
-Stopping them: `gh variable delete SILL_NIGHTLY` stops the schedule, `gh workflow disable
-nightly.yml` stops the workflow; delete `SILL_TESTFLIGHT_IN_CI` to stop the uploads,
-`SILL_NIGHTLY_PUBLIC_BETA` to keep them to the internal groups, `SILL_SIGN_IN_CI` to stop the Mac's
+Stopping them: `gh variable delete VYU_NIGHTLY` stops the schedule, `gh workflow disable
+nightly.yml` stops the workflow; delete `VYU_TESTFLIGHT_IN_CI` to stop the uploads,
+`VYU_NIGHTLY_PUBLIC_BETA` to keep them to the internal groups, `VYU_SIGN_IN_CI` to stop the Mac's
 (and the release workflow's signing). A build already on TestFlight stays installable until it is
 expired (TestFlight › the build › Expire Build). The pre-release can be deleted on GitHub: the next
 nightly makes it again.
 
 A release after nightlies: the version is already on main (part 2's first item), so tag the commit.
-Sill for Mac: with `SILL_SIGN_IN_CI` on, as the nightlies need it, pushing the tag starts release.yml's
+Vyu for Mac: with `VYU_SIGN_IN_CI` on, as the nightlies need it, pushing the tag starts release.yml's
 publish job, which waits for Noah's approval in the environment `release` (GitHub notifies him; the
 run's page › Review deployments › release › Approve and deploy, once the run is his tag on the
 commit he tagged: What a tag does) and then builds, notarizes and publishes the
 release itself, the profile embedded; don't also
 run `release.sh --publish` from this Mac (it would find the release there and stop). The pre-release
-stays beside the release, never "latest". Sill for iPhone and iPad: App Store Connect already has
+stays beside the release, never "latest". Vyu for iPhone and iPad: App Store Connect already has
 builds of the version numbered by commit count (987 and up), and the committed
 CURRENT_PROJECT_VERSION (4) is far below them, so either submit the nightly build of the tagged
 commit itself (that commit, App Store-signed, processed and tested), or upload from the tag with
 `--build-number "$(git rev-list --count HEAD)"`, above every nightly before it. Then, before the
 next night, move main to the next version (part 2's first item, a pull request like PR #244): once
 the version is released, App Store Connect takes no new build of it (its train is closed), so until
-main says the next number every nightly's upload is refused and the iOS job fails, while Sill for
+main says the next number every nightly's upload is refused and the iOS job fails, while Vyu for
 Mac's nightlies keep the released number.
 
 The first run, for Noah:
@@ -1022,28 +1028,28 @@ The first run, for Noah:
    on any branch or tag.
 5. `gh workflow run nightly.yml -f verify_only=true` (or Run workflow with "Verify only" ticked).
    Check decide's summary (the notes and What to Test), the Mac job's artifacts
-   `Sill-nightly-<date>-<sha7>-adhoc.zip` and `.dmg`, the iOS job's `Sill-0.5.5-<count>.ipa`
+   `Vyu-nightly-<date>-<sha7>-adhoc.zip` and `.dmg`, the iOS job's `Vyu-0.5.5-<count>.ipa`
    ("Signed for App Store Connect and checked … Nothing was uploaded") and its summary's "TestFlight's
    groups": `Scripts/asc.swift groups` reads them through the key (nothing else), so this run already
    shows the key works with App Store Connect's API and which groups the nightlies will go to, and
    that the key now comes from the environment `nightly` (the repository has none: with no key the job
    would say "The environment nightly has no App Store Connect API key" and build unsigned).
-6. `gh variable set SILL_SIGN_IN_CI --body true` and `gh variable set SILL_TESTFLIGHT_IN_CI --body
-   true`. Not `SILL_NIGHTLY_PUBLIC_BETA`.
+6. `gh variable set VYU_SIGN_IN_CI --body true` and `gh variable set VYU_TESTFLIGHT_IN_CI --body
+   true`. Not `VYU_NIGHTLY_PUBLIC_BETA`.
 7. `gh workflow run nightly.yml`. Check the pre-release (the night's four files beside the first
    nightly's, the notes with the public beta link, "Pre-release"), the
    Mac job's log ("Identity keychain: data-protection", twice "Notarized Developer ID"), the disk image
-   on a second Mac (downloaded, so quarantined: it opens, the drag, Sill opens, the iPad still
+   on a second Mac (downloaded, so quarantined: it opens, the drag, Vyu opens, the iPad still
    paired), the iOS job's last step ("Assigned build … to: no group; by automatic distribution: Internal.",
    "Public beta: not given") and
    TestFlight on the iPad (the build with its What to Test).
-8. `gh variable set SILL_NIGHTLY --body true`: every night from the next 09:17 UTC on.
-9. Once a nightly has worked in 'Internal': `gh variable set SILL_NIGHTLY_PUBLIC_BETA --body true`
+8. `gh variable set VYU_NIGHTLY --body true`: every night from the next 09:17 UTC on.
+9. Once a nightly has worked in 'Internal': `gh variable set VYU_NIGHTLY_PUBLIC_BETA --body true`
    (§6's Test Information filled in first). The next nightly goes to the public beta group and to Beta
    App Review; the first build of a version is reviewed in full.
 
 What it costs: nothing, in a public repository. A night is three jobs on `xcode-27`: about 2 minutes
-to decide, 25 to 45 for Sill for Mac (the checks, the build, two notarizations), and 10 for Sill for
+to decide, 25 to 45 for Vyu for Mac (the checks, the build, two notarizations), and 10 for Vyu for
 iPhone and iPad plus App Store Connect's processing, which the job waits out (usually 10 to 40
 minutes). Apple charges nothing for notarization or TestFlight.
 
@@ -1063,13 +1069,13 @@ above.
 ### Why the download link did not work before 2026-09-26
 
 - There was no release until v0.3.0, published on 2026-09-26. The site's button links
-  `releases/latest/download/Sill.zip`, which GitHub redirects to the newest release's file of that
+  `releases/latest/download/Vyu.zip`, which GitHub redirects to the newest release's file of that
   name.
 - Until 2026-09-26 the repository was private, and GitHub serves a private repository's release
   files only to people signed in with access to it, so everyone else got a 404 even once v0.3.0
   existed. Saffsanity/sill is public now (the decision at launch: the history stays as it is), so
   the link works; the alternative, publishing in the public Saffsanity/sill-site with
-  `SILL_RELEASE_REPO` and `SILL_RELEASE_TOKEN`, was not needed.
+  `VYU_RELEASE_REPO` and `VYU_RELEASE_TOKEN`, was not needed.
 
 ### What a tag does
 
@@ -1078,13 +1084,13 @@ above.
       be on a commit that has `release.yml`, so nothing before this change. `Scripts/release.sh
       --check-tag` stops the run when the tag and the version differ, or the tag names another
       commit.
-- Without the variable `SILL_SIGN_IN_CI`: verify only. The run checks the tag, runs the pure
-  checks, builds Sill.app with `Scripts/make-app.sh` (signed ad hoc, as the runner has no identity),
+- Without the variable `VYU_SIGN_IN_CI`: verify only. The run checks the tag, runs the pure
+  checks, builds Vyu.app with `Scripts/make-app.sh` (signed ad hoc, as the runner has no identity),
   fails if the icon is missing, makes the disk image from it with `Scripts/make-dmg.sh` (ad hoc
-  too), and keeps `Sill-<version>-adhoc.zip` and `Sill-<version>-adhoc.dmg` as the run's two
+  too), and keeps `Vyu-<version>-adhoc.zip` and `Vyu-<version>-adhoc.dmg` as the run's two
   artifacts for 14 days. They are for trying out only (the image, to look at its window): not
   Developer ID, not notarized. Nothing is published.
-- With `SILL_SIGN_IN_CI` set to `true`: sign and publish, in the environment `release` (Secrets and
+- With `VYU_SIGN_IN_CI` set to `true`: sign and publish, in the environment `release` (Secrets and
   variables, below). The job waits for Noah's approval before it starts: GitHub notifies him, and
   the run's page › Review deployments › release › Approve and deploy lets it go (Reject fails the
   run). Approve only the tag you pushed, on the commit you tagged: the run's page names who pushed
@@ -1097,18 +1103,18 @@ above.
   that one unless it was you. Any
   `v*` tag pushed by anyone with write access waits there the same way, the workflow's own checks
   are that tag's, and the approval is all that stands between it and a release that every
-  Sill.app's update check offers (What the environments don't do, below). By hand, start it from
+  Vyu.app's update check offers (What the environments don't do, below). By hand, start it from
   the tag itself (Run workflow › Use workflow from › Tags › the tag, with the same tag as the
   input): the environment refuses a run from a branch, and the job's
   first step a run from another tag. That first step also stops the run, naming them, when the
   environment lacks any of its six secrets. Then the same checks, then the Developer ID
   certificate goes into a temporary keychain with a random password, the notary key into a profile
   in it (`notarytool store-credentials`, which validates the key with Apple first), the Developer ID
-  provisioning profile (`SILL_PROVISION_PROFILE`) into `Packaging/embedded.provisionprofile`, so the
+  provisioning profile (`VYU_PROVISION_PROFILE`) into `Packaging/embedded.provisionprofile`, so the
   release keeps its identity in the data-protection keychain as a release from this Mac does, and
-  `Scripts/release.sh --publish` runs with `SILL_RELEASE_TAG` set: it builds, notarizes, staples,
+  `Scripts/release.sh --publish` runs with `VYU_RELEASE_TAG` set: it builds, notarizes, staples,
   checks a copy unpacked from the zip the way Gatekeeper will, makes, notarizes, staples and checks
-  the disk image, and creates the GitHub Release with `Sill.dmg`, `Sill.zip` and their `.sha256`
+  the disk image, and creates the GitHub Release with `Vyu.dmg`, `Vyu.zip` and their `.sha256`
   files. Apple's answers and logs for both submissions (the zip's and the image's) are the run's
   artifact `notary-v<version>` for 30 days: when the job's log says a notary log lists issues, read
   them there, since the run has published the release by then. (The step needs
@@ -1139,9 +1145,9 @@ which Saffsanity/sill is since 2026-09-26.
 
 - `release`: release.yml's publish job. Only a tag `v*` may use it, and Noah is its required
   reviewer: a release waits for his click (What a tag does, above). Six secrets: the five
-  `SILL_DEVELOPER_ID_*` and `SILL_NOTARY_*` ones, and `SILL_PROVISION_PROFILE`; and
-  `SILL_RELEASE_TOKEN` should it ever be used.
-- `nightly`: nightly.yml's Sill for Mac and Sill for iPhone and iPad jobs, and testflight.yml's job.
+  `VYU_DEVELOPER_ID_*` and `VYU_NOTARY_*` ones, and `VYU_PROVISION_PROFILE`; and
+  `VYU_RELEASE_TOKEN` should it ever be used.
+- `nightly`: nightly.yml's Vyu for Mac and Vyu for iPhone and iPad jobs, and testflight.yml's job.
   Only the branch `main` may use it, with no reviewer, so a night runs unattended. Nine secrets: the
   same six and the App Store Connect key's three (TestFlight from GitHub Actions, above).
 
@@ -1154,7 +1160,7 @@ makes it, with no rule and no secret: so the environments come first, with their
 run uses them. A workflow file from before this change (an older tag or branch) names no
 environment and reads repository secrets: so the repository keeps none.
 
-Before `SILL_SIGN_IN_CI` goes on, and before the nightlies' first run (Nightlies › The first run,
+Before `VYU_SIGN_IN_CI` goes on, and before the nightlies' first run (Nightlies › The first run,
 step 4), in this order:
 
 1. The two environments, with their rules, then a look at them. With `gh` (written from GitHub's
@@ -1164,15 +1170,15 @@ step 4), in this order:
    `prevent_self_review` stays false because the same person pushes the tag and approves it:
 
    ```
-   gh api -X PUT repos/cuongnq93/sill/environments/release --input - <<'EOF'
+   gh api -X PUT repos/cuongnq93/vyu/environments/release --input - <<'EOF'
    {"prevent_self_review": false, "reviewers": [{"type": "User", "id": <your user ID>}],
     "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
    EOF
-   gh api -X POST repos/cuongnq93/sill/environments/release/deployment-branch-policies -f name='v*' -f type=tag
-   gh api -X PUT repos/cuongnq93/sill/environments/nightly --input - <<'EOF'
+   gh api -X POST repos/cuongnq93/vyu/environments/release/deployment-branch-policies -f name='v*' -f type=tag
+   gh api -X PUT repos/cuongnq93/vyu/environments/nightly --input - <<'EOF'
    {"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
    EOF
-   gh api -X POST repos/cuongnq93/sill/environments/nightly/deployment-branch-policies -f name=main -f type=branch
+   gh api -X POST repos/cuongnq93/vyu/environments/nightly/deployment-branch-policies -f name=main -f type=branch
    ```
 
    Or by hand: Settings › Environments › New environment `release`, Required reviewers: Noah,
@@ -1181,9 +1187,9 @@ step 4), in this order:
    `main`. Either way, look:
 
    ```
-   gh api repos/cuongnq93/sill/environments --jq '.environments[] | {name, reviewers: [.protection_rules[] | select(.type == "required_reviewers") | .reviewers[].reviewer.login], refs: .deployment_branch_policy}'
-   gh api repos/cuongnq93/sill/environments/release/deployment-branch-policies --jq '.branch_policies[] | "\(.type) \(.name)"'
-   gh api repos/cuongnq93/sill/environments/nightly/deployment-branch-policies --jq '.branch_policies[] | "\(.type) \(.name)"'
+   gh api repos/cuongnq93/vyu/environments --jq '.environments[] | {name, reviewers: [.protection_rules[] | select(.type == "required_reviewers") | .reviewers[].reviewer.login], refs: .deployment_branch_policy}'
+   gh api repos/cuongnq93/vyu/environments/release/deployment-branch-policies --jq '.branch_policies[] | "\(.type) \(.name)"'
+   gh api repos/cuongnq93/vyu/environments/nightly/deployment-branch-policies --jq '.branch_policies[] | "\(.type) \(.name)"'
    ```
 
    `release` with the reviewer `cuongnq93`, `nightly` with none, both with
@@ -1202,16 +1208,16 @@ step 4), in this order:
 
    ```
    for env in release nightly; do
-     base64 -i <backup folder>/DeveloperID.p12 | gh secret set SILL_DEVELOPER_ID_P12 --env "$env"
-     gh secret set SILL_DEVELOPER_ID_P12_PASSWORD --env "$env"
-     gh secret set SILL_NOTARY_KEY_ID --env "$env"
-     gh secret set SILL_NOTARY_ISSUER_ID --env "$env"
-     base64 -i <backup folder>/AuthKey_ABC123DEFG.p8 | gh secret set SILL_NOTARY_KEY_P8 --env "$env"
-     base64 -i Packaging/embedded.provisionprofile | gh secret set SILL_PROVISION_PROFILE --env "$env"
+     base64 -i <backup folder>/DeveloperID.p12 | gh secret set VYU_DEVELOPER_ID_P12 --env "$env"
+     gh secret set VYU_DEVELOPER_ID_P12_PASSWORD --env "$env"
+     gh secret set VYU_NOTARY_KEY_ID --env "$env"
+     gh secret set VYU_NOTARY_ISSUER_ID --env "$env"
+     base64 -i <backup folder>/AuthKey_ABC123DEFG.p8 | gh secret set VYU_NOTARY_KEY_P8 --env "$env"
+     base64 -i Packaging/embedded.provisionprofile | gh secret set VYU_PROVISION_PROFILE --env "$env"
    done
-   gh secret set SILL_TESTFLIGHT_KEY_ID --env nightly
-   gh secret set SILL_TESTFLIGHT_ISSUER_ID --env nightly
-   base64 -i <backup folder>/AuthKey_YYYYYYYYYY.p8 | gh secret set SILL_TESTFLIGHT_KEY_P8 --env nightly
+   gh secret set VYU_TESTFLIGHT_KEY_ID --env nightly
+   gh secret set VYU_TESTFLIGHT_ISSUER_ID --env nightly
+   base64 -i <backup folder>/AuthKey_YYYYYYYYYY.p8 | gh secret set VYU_TESTFLIGHT_KEY_P8 --env nightly
    gh secret list --env release
    gh secret list --env nightly
    ```
@@ -1220,13 +1226,13 @@ step 4), in this order:
    the end prints nothing:
 
    ```
-   for name in SILL_DEVELOPER_ID_P12 SILL_DEVELOPER_ID_P12_PASSWORD SILL_NOTARY_KEY_ID SILL_NOTARY_ISSUER_ID \
-       SILL_NOTARY_KEY_P8 SILL_PROVISION_PROFILE SILL_TESTFLIGHT_KEY_ID SILL_TESTFLIGHT_ISSUER_ID SILL_TESTFLIGHT_KEY_P8; do
+   for name in VYU_DEVELOPER_ID_P12 VYU_DEVELOPER_ID_P12_PASSWORD VYU_NOTARY_KEY_ID VYU_NOTARY_ISSUER_ID \
+       VYU_NOTARY_KEY_P8 VYU_PROVISION_PROFILE VYU_TESTFLIGHT_KEY_ID VYU_TESTFLIGHT_ISSUER_ID VYU_TESTFLIGHT_KEY_P8; do
      gh secret delete "$name"
    done
    gh secret list
    ```
-4. Then the variables, repository variables as before: `SILL_SIGN_IN_CI` (below) after a
+4. Then the variables, repository variables as before: `VYU_SIGN_IN_CI` (below) after a
    verify-only run has passed, and the nightlies' (Nightlies › The first run).
 
 What the environments don't do: they don't protect main or the tags. A `v*` tag or a commit on main
@@ -1249,23 +1255,23 @@ administrator can still bypass an environment's rules (GitHub's default), which 
 
 | Name | Kind | What it holds |
 |---|---|---|
-| `SILL_SIGN_IN_CI` | variable (the repository's) | `true` turns on signing and publishing. Absent or anything else: verify only. |
-| `SILL_DEVELOPER_ID_P12` | secret of `release` and `nightly` | The Developer ID Application certificate with its private key, exported as a .p12 (part 1 §1), in base64. |
-| `SILL_DEVELOPER_ID_P12_PASSWORD` | secret of `release` and `nightly` | The password given when exporting that .p12. |
-| `SILL_NOTARY_KEY_ID` | secret of `release` and `nightly` | The App Store Connect API key's Key ID (part 1 §2, the API key). |
-| `SILL_NOTARY_ISSUER_ID` | secret of `release` and `nightly` | The Issuer ID shown above the keys in App Store Connect. |
-| `SILL_NOTARY_KEY_P8` | secret of `release` and `nightly` | The key file `AuthKey_<Key ID>.p8`, in base64. |
-| `SILL_PROVISION_PROFILE` | secret of `release` and `nightly` | The Developer ID provisioning profile (part 1 §5), in base64: the release and the nightlies embed it. |
-| `SILL_RELEASE_REPO` | variable, optional | `owner/name` of another repository to publish in, such as `Saffsanity/sill-site`. Default: this one, with the run's own token. |
-| `SILL_RELEASE_TOKEN` | secret of `release`, optional | Only with `SILL_RELEASE_REPO`: a fine-grained personal access token for that one repository, with Contents read and write. |
+| `VYU_SIGN_IN_CI` | variable (the repository's) | `true` turns on signing and publishing. Absent or anything else: verify only. |
+| `VYU_DEVELOPER_ID_P12` | secret of `release` and `nightly` | The Developer ID Application certificate with its private key, exported as a .p12 (part 1 §1), in base64. |
+| `VYU_DEVELOPER_ID_P12_PASSWORD` | secret of `release` and `nightly` | The password given when exporting that .p12. |
+| `VYU_NOTARY_KEY_ID` | secret of `release` and `nightly` | The App Store Connect API key's Key ID (part 1 §2, the API key). |
+| `VYU_NOTARY_ISSUER_ID` | secret of `release` and `nightly` | The Issuer ID shown above the keys in App Store Connect. |
+| `VYU_NOTARY_KEY_P8` | secret of `release` and `nightly` | The key file `AuthKey_<Key ID>.p8`, in base64. |
+| `VYU_PROVISION_PROFILE` | secret of `release` and `nightly` | The Developer ID provisioning profile (part 1 §5), in base64: the release and the nightlies embed it. |
+| `VYU_RELEASE_REPO` | variable, optional | `owner/name` of another repository to publish in, such as `Saffsanity/sill-site`. Default: this one, with the run's own token. |
+| `VYU_RELEASE_TOKEN` | secret of `release`, optional | Only with `VYU_RELEASE_REPO`: a fine-grained personal access token for that one repository, with Contents read and write. |
 
 The workflow takes only an App Store Connect API key, not the app-specific password that part 1 §2
-also allows. The keychain, its password, the profile name `sill-notary` and the token for this
-repository's own release are made by each run and gone at its end. `SILL_SIGN_IN_CI` goes on last,
+also allows. The keychain, its password, the profile name `vyu-notary` and the token for this
+repository's own release are made by each run and gone at its end. `VYU_SIGN_IN_CI` goes on last,
 after steps 1 to 3 and a verify-only run that passed:
 
 ```
-gh variable set SILL_SIGN_IN_CI --body true
+gh variable set VYU_SIGN_IN_CI --body true
 ```
 
 `<backup folder>` is where part 1 keeps the exported .p12 and .p8: outside the repository (these
@@ -1280,21 +1286,21 @@ Each secret lives in every environment that holds it (the table above), so set i
 three, never without `--env` (a repository secret would reach every run again).
 
 - The Developer ID certificate, before it expires or if its key may have leaked: make a new one
-  (part 1 §1), export it with a new password, and set both `SILL_DEVELOPER_ID_P12` and
-  `SILL_DEVELOPER_ID_P12_PASSWORD` again, in both environments. Sill's designated requirement names
+  (part 1 §1), export it with a new password, and set both `VYU_DEVELOPER_ID_P12` and
+  `VYU_DEVELOPER_ID_P12_PASSWORD` again, in both environments. Vyu's designated requirement names
   the team, not the certificate, so users keep their permissions. Revoke the old certificate at
   developer.apple.com only if the key leaked: revoking it can also stop copies already signed with it
   from opening.
 - The notary key: in App Store Connect › Users and Access › Integrations › App Store Connect API,
-  make a new key, set the three `SILL_NOTARY_*` secrets in both environments, run a release (or
+  make a new key, set the three `VYU_NOTARY_*` secrets in both environments, run a release (or
   `store-credentials` locally) to see it validate, then revoke the old key there; a revoked key stops
   working at once.
-- `SILL_RELEASE_TOKEN`: fine-grained tokens expire. Make a new one before that (github.com ›
+- `VYU_RELEASE_TOKEN`: fine-grained tokens expire. Make a new one before that (github.com ›
   Settings › Developer settings › Personal access tokens), set it in `release`, and delete the old
   one.
 - After a suspected leak of any of them: revoke first, then replace, then look at the repository's
   Actions runs and releases for anything you didn't start.
-- Turning signing off again: delete the variable `SILL_SIGN_IN_CI` (or set it to `false`). The
+- Turning signing off again: delete the variable `VYU_SIGN_IN_CI` (or set it to `false`). The
   secrets can stay.
 
 ### What it costs
@@ -1338,11 +1344,11 @@ GitHub's prices on 2026-09-25 ([runner pricing](https://docs.github.com/en/billi
 ### The runner image
 
 All four workflows run on `xcode-27`, the newest macOS image GitHub offers and the only one with
-Xcode 27, which Sill is built with: macOS 27.0 with Xcode 27.0 (the default), 27.1 and a 27.2 beta
+Xcode 27, which Vyu is built with: macOS 27.0 with Xcode 27.0 (the default), 27.1 and a 27.2 beta
 in September 2026 (image 20261006.0244: `Xcode_27.app` 27.0 27A266a, `Xcode_27.1_beta.app` 27.1
 27A9269, `Xcode_27.2_beta_2.app` 27.2 27B5028f). GitHub calls it a public preview, so jobs can wait in a queue longer and
 software on it can change. `macos-latest` is macOS 26 with Xcode 26.0.1 to 26.6, and `macos-15`
-has Xcode 16.0 to 16.4 and 26.0.1 to 26.3; Sill has not been built with those. A step
+has Xcode 16.0 to 16.4 and 26.0.1 to 26.3; Vyu has not been built with those. A step
 (`.github/actions/select-xcode`, asked for version 27) selects the newest Xcode 27 that is not a
 beta and prints `xcodebuild -version`: on today's image that is Xcode 27.0 (27A266a), since the
 image installs 27.1 under a name that says beta. CI's build job takes it for the Mac side (SwiftPM,

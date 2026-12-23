@@ -1,48 +1,48 @@
 #!/bin/bash
-# TEST ONLY: puts Sill check (the -Psill.testHooks=true build, app.sill.android.check) on the Android
-# device attached over USB into one state and photographs it, for a plan's device steps. Sill check's
-# data is cleared, it pairs by address with the code a test SillHost prints (lib/testhost.sh:
+# TEST ONLY: puts Vyu check (the -Pvyu.testHooks=true build, io.github.cuongnq93.vyu.android.check) on the Android
+# device attached over USB into one state and photographs it, for a plan's device steps. Vyu check's
+# data is cleared, it pairs by address with the code a test VyuHost prints (lib/testhost.sh:
 # --synthetic, loopback only, the software encoder, its input logged and never posted; never
-# Sill.app), reached through adb reverse, waits for the session and 3 s more, and the screen goes to
+# Vyu.app), reached through adb reverse, waits for the session and 3 s more, and the screen goes to
 # AndroidClient/build/look/NAME.png. No other app on the device is touched.
 #
 #   tools/look.sh NAME [--no-connect] [--keep] [extra…]
-#       extra         more `am start` extras, e.g. --es sillOpen settings; a value with a space
-#                     needs inner quotes (--es sillTapRow "'Sill test'"): adb shell splits it again
+#       extra         more `am start` extras, e.g. --es vyuOpen settings; a value with a space
+#                     needs inner quotes (--es vyuTapRow "'Vyu test'"): adb shell splits it again
 #       --no-connect  no host, no session: the connect screen
-#       --keep        leave the host and Sill check running, for the commands below
+#       --keep        leave the host and Vyu check running, for the commands below
 #       --paired      keep the pairing across runs (for a Mac that locks while nobody is there, whose test
 #                     host then refuses every pairing ask): the host's identity and trust list live in
-#                     build/look/paired-host (0700, git-ignored), Sill check's data is NOT cleared, and the
+#                     build/look/paired-host (0700, git-ignored), Vyu check's data is NOT cleared, and the
 #                     device reaches the host at 127.0.0.1:47711 (adb reverse to the host's port) every
 #                     time, so the saved Mac is found by that address and dialled pinned, no ask. The first
 #                     --paired run pairs as usual (the Mac unlocked); later ones connect while it is locked.
-#                     Delete build/look/paired-host and clear Sill check's data to start over.
+#                     Delete build/look/paired-host and clear Vyu check's data to start over.
 #                 LOOK_HOST_FLAGS="--remote" in the environment starts the host with those flags too (the
 #                 remote door, whose port gets an adb reverse of its own, the same port on the device, so
 #                 kind 18's 127.0.0.1 address reaches it; --keep keeps that reverse with the host's)
 #   tools/look.sh shoot NAME   the screenshot alone
 #   tools/look.sh tap TEXT     tap the middle of the first thing on screen whose text is TEXT
-#   tools/look.sh stop         end what --keep left: the host, the adb reverse, Sill check
+#   tools/look.sh stop         end what --keep left: the host, the adb reverse, Vyu check
 #
-# Every launch passes --ez sillHoldCommands true (window picks, window buttons and app launches are
+# Every launch passes --ez vyuHoldCommands true (window picks, window buttons and app launches are
 # logged and never sent: the synthetic host would carry them out on this Mac's real windows) and
-# browses the test type _silltest._tcp, so the Sill.app on this Mac is never listed and no test can
+# browses the test type _vyutest._tcp, so the Vyu.app on this Mac is never listed and no test can
 # tap it. It refuses to run while the device is locked, and never tries to unlock it.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 android="$(cd "$here/.." && pwd)"
 root="$(cd "$android/.." && pwd)"
 source "$android/env.sh"
-app=app.sill.android.check
-activity="$app/app.sill.android.MainActivity"
+app=io.github.cuongnq93.vyu.check
+activity="$app/io.github.cuongnq93.vyu.android.MainActivity"
 shots="$android/build/look"
 kept="$shots/kept.env"
 paired=0
 paired_port=47711
 paired_dir="$shots/paired-host"
 mkdir -p "$shots"
-# device_ready, require_focus (only Sill check is ever photographed or tapped) and app_nodes.
+# device_ready, require_focus (only Vyu check is ever photographed or tapped) and app_nodes.
 source "$here/lib/device.sh"
 
 usage() {
@@ -61,7 +61,7 @@ valid_name() {
 is_test_host() {
     local cmd
     cmd="$(ps -p "$1" -o command= 2>/dev/null || true)"
-    case "$cmd" in *SillHost*--synthetic*) return 0 ;; *) return 1 ;; esac
+    case "$cmd" in *VyuHost*--synthetic*) return 0 ;; *) return 1 ;; esac
 }
 
 shoot() {
@@ -70,10 +70,10 @@ shoot() {
     echo "shot: $shots/$1.png"
 }
 
-# logged PATTERN: Sill check has logged PATTERN since the log was last cleared.
-logged() { [ "$(adb logcat -d -s Sill:I | grep -c -- "$1" || true)" -ge 1 ]; }
+# logged PATTERN: Vyu check has logged PATTERN since the log was last cleared.
+logged() { [ "$(adb logcat -d -s Vyu:I | grep -c -- "$1" || true)" -ge 1 ]; }
 
-# tap TEXT: the middle of the first element of Sill check's whose text (or content description) is
+# tap TEXT: the middle of the first element of Vyu check's whose text (or content description) is
 # exactly TEXT, from a uiautomator dump of the screen.
 tap() {
     local bounds x1 y1 x2 y2
@@ -95,7 +95,7 @@ check_kept() {
     fi
 }
 
-# What an earlier --keep left, from kept.env: the host stopped, its reverse removed, Sill check stopped.
+# What an earlier --keep left, from kept.env: the host stopped, its reverse removed, Vyu check stopped.
 end_kept() {
     [ -f "$kept" ] || return 0
     local host_pid="" home_port="" remote_port="" work=""
@@ -136,7 +136,7 @@ device_ready
 echo "device: $(adb get-serialno)"
 end_kept
 
-work="$(mktemp -d "${TMPDIR:-/tmp}/sill-look.XXXXXX")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/vyu-look.XXXXXX")"
 host_pid=""
 home_port=""
 remote_port=""
@@ -153,15 +153,15 @@ cleanup() {
 trap cleanup EXIT
 
 if [ "$connect" = 1 ]; then
-    echo "Building SillHost and Sill check…"
-    (cd "$root" && swift build -c release --product SillHost > "$work/build.log" 2>&1) || { cat "$work/build.log"; exit 1; }
+    echo "Building VyuHost and Vyu check…"
+    (cd "$root" && swift build -c release --product VyuHost > "$work/build.log" 2>&1) || { cat "$work/build.log"; exit 1; }
 else
-    echo "Building Sill check…"
+    echo "Building Vyu check…"
 fi
-(cd "$android" && ./gradlew -q :app:assembleDebug -Psill.testHooks=true)
+(cd "$android" && ./gradlew -q :app:assembleDebug -Pvyu.testHooks=true)
 adb install -r "$android/app/build/outputs/apk/debug/app-debug.apk" >/dev/null
-if [ "$paired" = 1 ]; then echo "paired: Sill check's data kept"; else adb shell pm clear "$app" >/dev/null; fi
-launch=(adb shell am start -n "$activity" --es sillServiceType _silltest._tcp --ez sillHoldCommands true)
+if [ "$paired" = 1 ]; then echo "paired: Vyu check's data kept"; else adb shell pm clear "$app" >/dev/null; fi
+launch=(adb shell am start -n "$activity" --es vyuServiceType _vyutest._tcp --ez vyuHoldCommands true)
 if [ "$connect" = 1 ]; then
     source "$here/lib/testhost.sh"
     if [ "$paired" = 1 ]; then
@@ -170,12 +170,12 @@ if [ "$connect" = 1 ]; then
         # shellcheck disable=SC2086 # LOOK_HOST_FLAGS is a list of flags
         HOST_DIR="$paired_dir" start_host look ${LOOK_HOST_FLAGS:-}
         adb reverse "tcp:$paired_port" "tcp:$home_port" >/dev/null
-        launch+=(--es sillConnect "127.0.0.1:$paired_port" --es sillCode "$code")
+        launch+=(--es vyuConnect "127.0.0.1:$paired_port" --es vyuCode "$code")
     else
         # shellcheck disable=SC2086 # LOOK_HOST_FLAGS is a list of flags
         start_host look ${LOOK_HOST_FLAGS:-}
         adb reverse "tcp:$home_port" "tcp:$home_port" >/dev/null
-        launch+=(--es sillConnect "127.0.0.1:$home_port" --es sillCode "$code")
+        launch+=(--es vyuConnect "127.0.0.1:$home_port" --es vyuCode "$code")
     fi
     # The remote door, at its own port on the device too: kind 18 names it at 127.0.0.1.
     if [ -n "$remote_port" ]; then adb reverse "tcp:$remote_port" "tcp:$remote_port" >/dev/null; fi
@@ -189,7 +189,7 @@ if [ "$connect" = 1 ]; then
     done
     if ! logged "session: connected to"; then
         echo "FAIL: no session in 30 s"
-        adb logcat -d -s Sill:I | tail -30
+        adb logcat -d -s Vyu:I | tail -30
         echo "--- $work/look.log"
         tail -30 "$work/look.log"
         exit 1
@@ -203,6 +203,6 @@ if [ "$keep" = 1 ]; then
     if [ "$connect" = 1 ]; then
         echo "kept: the host's home door $home_port${remote_port:+, remote door $remote_port}, its log $work/look.log; tools/look.sh stop ends it"
     else
-        echo "kept: Sill check on its connect screen; tools/look.sh stop ends it"
+        echo "kept: Vyu check on its connect screen; tools/look.sh stop ends it"
     fi
 fi

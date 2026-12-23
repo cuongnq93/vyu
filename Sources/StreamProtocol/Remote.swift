@@ -243,7 +243,7 @@ public struct Goodbye: Codable, Sendable, Equatable {
     /// Shown word for word as the connect screen's status line (after SafeText.label, at most 300
     /// characters). "update" always carries one, and a new reason should. Nil: the device's own words.
     public var message: String?
-    /// With "update": the oldest device version this host serves, as SillVersion shows it ("1.2").
+    /// With "update": the oldest device version this host serves, as VyuVersion shows it ("1.2").
     public var minimumVersion: String?
     /// Whether the device reconnects by itself. Nil is false for "update" and for a reason the device
     /// does not know; the older reasons keep their own rules. A refusal always sends false.

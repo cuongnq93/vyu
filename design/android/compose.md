@@ -5,7 +5,7 @@ Mọi token dựng được bằng Jetpack Compose Material 3, không thư việ
 ## Màu khung: `ColorScheme`
 
 ```kotlin
-val SillDarkColors = darkColorScheme(
+val VyuDarkColors = darkColorScheme(
     primary = Color(0xFF80D5CF),
     onPrimary = Color(0xFF003735),
     primaryContainer = Color(0xFF00504C),
@@ -40,7 +40,7 @@ val SillDarkColors = darkColorScheme(
     scrim = Color(0xFF000000),
 )
 
-val SillLightColors = lightColorScheme(
+val VyuLightColors = lightColorScheme(
     primary = Color(0xFF006A66),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFF9CF2EB),
@@ -183,7 +183,7 @@ val LocalDeckColors = staticCompositionLocalOf { DeckDark }
 `fontFamily` để mặc định (font hệ thống: SamsungOne trên Galaxy, Roboto nơi khác).
 
 ```kotlin
-val SillTypography = Typography(
+val VyuTypography = Typography(
     displayLarge = TextStyle(fontSize = 57.sp, lineHeight = 64.sp, fontWeight = FontWeight.W400, letterSpacing = -0.25.sp),
     displayMedium = TextStyle(fontSize = 45.sp, lineHeight = 52.sp, fontWeight = FontWeight.W400),
     displaySmall = TextStyle(fontSize = 36.sp, lineHeight = 44.sp, fontWeight = FontWeight.W400),
@@ -216,7 +216,7 @@ object DeckType {
 ## Hình dạng
 
 ```kotlin
-val SillShapes = Shapes(
+val VyuShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),   // radius-xs
     small = RoundedCornerShape(8.dp),        // radius-sm
     medium = RoundedCornerShape(12.dp),      // radius-md
@@ -244,7 +244,7 @@ Khi `Settings.Global.ANIMATOR_DURATION_SCALE` là 0 (Xóa hiệu ứng chuyển 
 ## Rung
 
 ```kotlin
-object SillHaptics {
+object VyuHaptics {
     val key = if (SDK_INT >= 27) KEYBOARD_PRESS else KEYBOARD_TAP
     val click = VIRTUAL_KEY
     val rightClick = CONTEXT_CLICK
@@ -256,5 +256,5 @@ object SillHaptics {
     val reject = if (SDK_INT >= 30) REJECT else LONG_PRESS
     val confirm = if (SDK_INT >= 30) CONFIRM else NO_HAPTICS
 }
-// view.performHapticFeedback(SillHaptics.key)
+// view.performHapticFeedback(VyuHaptics.key)
 ```

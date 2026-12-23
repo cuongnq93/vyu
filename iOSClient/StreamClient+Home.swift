@@ -255,7 +255,7 @@ struct HomeAsk: Equatable {
     }
 
     /// Where the ask goes: the row as a tap dials it (its wired interface first), or an address
-    /// (DEBUG `-SillConnect`).
+    /// (DEBUG `-VyuConnect`).
     let target: HomeDialer.Target
     /// What the words call the Mac: the row's name.
     let name: String
@@ -358,10 +358,10 @@ extension StreamClient {
             persistSavedMacs()
         }
         #if DEBUG
-        // `-SillOverlayCode <digits>`: Pair This iPad… as the overlay runs it, once, on this session
+        // `-VyuOverlayCode <digits>`: Pair This iPad… as the overlay runs it, once, on this session
         // (kind 21, then the code typed): the gates drive no UI, and the Mac's window must show that
-        // code (the bare app's -SillPairAfter).
-        if let code = UserDefaults.standard.string(forKey: "SillOverlayCode"), !overlayCodeTyped {
+        // code (the bare app's -VyuPairAfter).
+        if let code = UserDefaults.standard.string(forKey: "VyuOverlayCode"), !overlayCodeTyped {
             overlayCodeTyped = true
             print("harness: Pair This \(Self.deviceWord)… with the code, over this session")
             requestPairingCode()
@@ -403,7 +403,7 @@ extension StreamClient {
             return false
         case .removed:
             if let g = guestMac, s.macID == g.macID {
-                // A guest's key turned away: the Mac forgot its guest (its 60 s ran out, or Sill quit there),
+                // A guest's key turned away: the Mac forgot its guest (its 60 s ran out, or Vyu quit there),
                 // so the guest session is over (spec §6.5), and nothing of it was saved to revoke.
                 forgetGuest()
                 endAtHome(PasswordCopy.guestEnded(mac: name))
@@ -505,12 +505,12 @@ extension StreamClient {
 
     func startAsk(_ start: HomeAsk, busyRetried: Bool = false) {
         #if DEBUG
-        // The harness types a password where a tap on a row, or `-SillConnect` with `-SillHomeDoor paired`,
-        // would ask (Scripts/mac-viewer/loopback.sh's password runs): `-SillHomePassword <text>`.
-        if let text = UserDefaults.standard.string(forKey: "SillHomePassword"), !text.isEmpty {
+        // The harness types a password where a tap on a row, or `-VyuConnect` with `-VyuHomeDoor paired`,
+        // would ask (Scripts/mac-viewer/loopback.sh's password runs): `-VyuHomePassword <text>`.
+        if let text = UserDefaults.standard.string(forKey: "VyuHomePassword"), !text.isEmpty {
             print("harness: typing the password instead of asking")
             // The pin rule a typed password meets (PasswordCopy.passwordPin): a row's through pairPassword(_:row:);
-            // an address (`-SillConnect`) has no row, so the saved Mac the ask names, if any, is all that is known.
+            // an address (`-VyuConnect`) has no row, so the saved Mac the ask names, if any, is all that is known.
             if let id = start.target.row, let mac = macs.first(where: { $0.id == id }) {
                 pairPassword(text, row: mac)
                 return
@@ -623,10 +623,10 @@ extension StreamClient {
             // The harness types the code or scans the link the card would (the simulator has no camera,
             // and these gates drive no UI).
             let d = UserDefaults.standard
-            if let code = d.string(forKey: "SillHomeCode") {
+            if let code = d.string(forKey: "VyuHomeCode") {
                 print("harness: typing the code into the home card")
                 pairHome(code: code)
-            } else if let url = d.string(forKey: "SillHomeLink"), case .success(let link) = PairLink.parse(url) {
+            } else if let url = d.string(forKey: "VyuHomeLink"), case .success(let link) = PairLink.parse(url) {
                 print("harness: scanning the link in the home card")
                 scanned(link, tapped: true, overlay: false)
             }
@@ -785,7 +785,7 @@ extension StreamClient {
                                             tagged: mac.macID, carriesTag: mac.carriesTag, name: mac.name, saved: byName))
     }
 
-    /// The password's proof to `target`, a row's or (DEBUG `-SillConnect`) an address's, pinned to `pin` when
+    /// The password's proof to `target`, a row's or (DEBUG `-VyuConnect`) an address's, pinned to `pin` when
     /// it is a Mac this device knows. Nothing for an empty field. K's PBKDF2 (about a second) runs off the main
     /// thread, in `homeExchange`.
     private func pairPassword(_ text: String, target: HomeDialer.Target, name: String, pin: Data?) {
@@ -1056,7 +1056,7 @@ extension StreamClient {
             return
         }
         if r.access == PairResult.guest, let macID = r.macID, let recognition = r.recognitionKey {
-            // A guest (spec §6.5): this session's Mac in memory alone, never in Sill.savedMacs. Its door
+            // A guest (spec §6.5): this session's Mac in memory alone, never in Vyu.savedMacs. Its door
             // speaks TLS, as a Mac paired at home is known to (`homeTLS`).
             let label = SafeText.label(r.name ?? name)
             keepGuest(SavedMac(macID: macID, fingerprint: Base64URL.encode(w.fingerprint), name: label.isEmpty ? "Mac" : label,
@@ -1097,8 +1097,8 @@ extension StreamClient {
 
     /// A refused proof at the home door: the home card's words (DiscoveryPolicy.homeRefusal), which
     /// send the person back to the Mac's row only where a tap gets a new code ("expired"), else to
-    /// the Sill menu on the Mac first; over a stream (`overStream`, Pair This iPad…), where there is
-    /// no row, the remote path's, which send them to the Sill menu on the Mac.
+    /// the Vyu menu on the Mac first; over a stream (`overStream`, Pair This iPad…), where there is
+    /// no row, the remote path's, which send them to the Vyu menu on the Mac.
     static func homeProblem(for r: PairResult, mac: String, overStream: Bool = false) -> PairingProblem {
         if overStream { return problem(for: r, mac: mac) }
         // A reason this build does not know, with the Mac's own words for it: those, not a guess.
@@ -1141,7 +1141,7 @@ extension StreamClient {
     }
 
     /// After a pairing at home: a pinned session on the row the pairing went to (its wired
-    /// interface first, as a tap dials it), or at the address (DEBUG `-SillConnect`); no session
+    /// interface first, as a tap dials it), or at the address (DEBUG `-VyuConnect`); no session
     /// within 10 s leaves the Mac as a saved row.
     private func sessionAfterHomePairing(_ macID: String, target: HomeDialer.Target) {
         guard let pin = savedMac(macID)?.fingerprintData else { return }
@@ -1242,15 +1242,15 @@ extension StreamClient {
 
     /// §7.5's check over the ask's ready connection (on `queue`): the Mac's address and the
     /// interface it is scoped to, from the connection's path, against this device's own addresses
-    /// (DiscoveryPolicy.onCable). DEBUG `-SillCableTest 1` counts this device's path as the cable:
+    /// (DiscoveryPolicy.onCable). DEBUG `-VyuCableTest 1` counts this device's path as the cable:
     /// the simulator has no cable of its own.
     func cableCheck(_ c: NWConnection) -> DiscoveryPolicy.CableCheck {
         guard ClientPlatform.claimsCable else {
             return DiscoveryPolicy.CableCheck(cable: false, console: "cable: no, a Mac pairs by its code")
         }
         #if DEBUG
-        if UserDefaults.standard.bool(forKey: "SillCableTest") {
-            return DiscoveryPolicy.CableCheck(cable: true, console: "cable: yes (-SillCableTest)")
+        if UserDefaults.standard.bool(forKey: "VyuCableTest") {
+            return DiscoveryPolicy.CableCheck(cable: true, console: "cable: yes (-VyuCableTest)")
         }
         #endif
         guard case .hostPort(let host, _)? = c.currentPath?.remoteEndpoint else {

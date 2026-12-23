@@ -10,5 +10,5 @@
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../common.sh"
 if [ "${1:-}" = "--mutants" ]; then run_mutants python3 "$here/mutants.py" "$root"; exit; fi
-swiftc -O -package-name sill Sources/StreamProtocol/*.swift Sources/SillHost/OwnCopy.swift "$here/main.swift" -o "$out/check"
+swiftc -O -package-name vyu Sources/StreamProtocol/*.swift Sources/VyuHost/OwnCopy.swift "$here/main.swift" -o "$out/check"
 "$out/check"

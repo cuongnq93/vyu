@@ -1,11 +1,11 @@
-"""mac-input mutants: each changes Sources/SillClient/Mac/MacInputMapping.swift (or ViewerCursor.swift) in one place, must
+"""mac-input mutants: each changes Sources/VyuClient/Mac/MacInputMapping.swift (or ViewerCursor.swift) in one place, must
 compile and make Tests/checks/mac-input/main.swift fail. usage: mutants.py ROOT"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import module
-F = "Sources/SillClient/Mac/MacInputMapping.swift"
-C = "Sources/SillClient/Mac/ViewerCursor.swift"
-V = "Sources/SillClient/Mac/ViewerCatalog.swift"
+F = "Sources/VyuClient/Mac/MacInputMapping.swift"
+C = "Sources/VyuClient/Mac/ViewerCursor.swift"
+V = "Sources/VyuClient/Mac/ViewerCatalog.swift"
 M = [
     ("the cursor at the PNG's pixels", C, "        sized.size = size", ""),
     ("the shape's own image resized", C, "let sized = image.copy() as! NSImage", "let sized = image"),
@@ -39,9 +39,9 @@ M = [
      "return .key(hidUsage: side.usage, down: side.down, modifiers: MacKeyMap.modifiers(flags))",
      "return .key(hidUsage: side.usage, down: side.down, modifiers: 0)"),
     ("the chord without ⌃", F, "== control | option | command", "== option | command"),
-    ("a repeat follows its flags", F, "isRepeat ? pressWent : !sillChord", "!sillChord"),
-    ("a repeat always goes", F, "isRepeat ? pressWent : !sillChord", "isRepeat ? true : !sillChord"),
-    ("a press with the chord goes", F, "isRepeat ? pressWent : !sillChord", "isRepeat ? pressWent : true"),
+    ("a repeat follows its flags", F, "isRepeat ? pressWent : !vyuChord", "!vyuChord"),
+    ("a repeat always goes", F, "isRepeat ? pressWent : !vyuChord", "isRepeat ? true : !vyuChord"),
+    ("a press with the chord goes", F, "isRepeat ? pressWent : !vyuChord", "isRepeat ? pressWent : true"),
     ("a drag goes without its press", F, "case .move: return !drag || left || right", "case .move: return true"),
     ("a right drag needs the left button", F, "case .move: return !drag || left || right", "case .move: return !drag || left"),
     ("a release goes without its press", F, "case .leftUp: return left", "case .leftUp: return true"),

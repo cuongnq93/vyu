@@ -3,7 +3,7 @@ import Security
 import StreamProtocol
 
 /// This device's remote identity (docs/remote-access-plan.md §7.2): a P-256 key in the Keychain,
-/// tag `io.github.cuongnq93.sill.device-key`, readable only while the device is unlocked, never synced and
+/// tag `io.github.cuongnq93.vyu.device-key`, readable only while the device is unlocked, never synced and
 /// never in a backup (`WhenUnlockedThisDeviceOnly`), so a lost or restored device cannot use it.
 /// Made at the first pairing; its certificate is rebuilt at each launch (the pin is the key).
 /// The Keychain's answers mean what DeviceKeyPolicy says (SavedMacs.swift, pure, #140): a key is
@@ -11,15 +11,15 @@ import StreamProtocol
 /// a pairing is never made with a key the next launch would not find.
 ///
 /// A software key: whether Network.framework can sign the TLS handshake with a Secure Enclave key
-/// is R0-a, on a real device (open question 12). DEBUG `-SillDeviceKeySE 1` makes and uses a
+/// is R0-a, on a real device (open question 12). DEBUG `-VyuDeviceKeySE 1` makes and uses a
 /// Secure Enclave key under its own tag for that check; the simulator has no Secure Enclave.
 ///
 /// Main thread, or the network queue once made: the identity is immutable and cached.
 enum DeviceIdentity {
-    static let tag = Data("io.github.cuongnq93.sill.device-key".utf8)
+    static let tag = Data("io.github.cuongnq93.vyu.device-key".utf8)
     #if DEBUG
-    static let secureEnclaveTag = Data("io.github.cuongnq93.sill.device-key.se".utf8)
-    static var usesSecureEnclave: Bool { UserDefaults.standard.bool(forKey: "SillDeviceKeySE") }
+    static let secureEnclaveTag = Data("io.github.cuongnq93.vyu.device-key.se".utf8)
+    static var usesSecureEnclave: Bool { UserDefaults.standard.bool(forKey: "VyuDeviceKeySE") }
     #endif
 
     private static let lock = NSLock()
@@ -108,7 +108,7 @@ enum DeviceIdentity {
         return DeviceKeyPolicy.clearsSavedMacs(tags.map { answer(SecItemCopyMatching(keyQuery($0) as CFDictionary, nil)) })
     }
 
-    /// Forgets the key (`-SillForgetMacs 1`).
+    /// Forgets the key (`-VyuForgetMacs 1`).
     static func forget() {
         lock.lock(); defer { lock.unlock() }
         cached = nil

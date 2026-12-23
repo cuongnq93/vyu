@@ -1,6 +1,6 @@
 # LaptopLayout
 
-Màn chính (L1): Fold8 gập kiểu laptop, nửa trên chỉ có hình của Mac, nửa dưới là đế với thanh Sill, bàn phím và trackpad.
+Màn chính (L1): Fold8 gập kiểu laptop, nửa trên chỉ có hình của Mac, nửa dưới là đế với thanh Vyu, bàn phím và trackpad.
 
 **Cần cung cấp:** vị trí đường gập từ Jetpack WindowManager, vùng khoét camera, khung hình của Mac và hình dạng con trỏ.
 

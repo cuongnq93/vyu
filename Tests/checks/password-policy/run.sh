@@ -1,5 +1,5 @@
 #!/bin/bash
-# PasswordPolicy and OneTimePassword (Sources/SillHost): the unattended password's rules at their edges, the
+# PasswordPolicy and OneTimePassword (Sources/VyuHost): the unattended password's rules at their edges, the
 # meter, Suggest Strong Password, and the one-time password's drawing (spec §5.2, §5.3).
 # Compiled with the files in module.txt as one module (../module.py drops their `import StreamProtocol`).
 #   Tests/checks/password-policy/run.sh             compile and run the check

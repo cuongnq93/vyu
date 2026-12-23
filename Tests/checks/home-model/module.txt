@@ -2,8 +2,8 @@
 Sources/StreamProtocol/*.swift
 iOSClient/DiscoveryPolicy.swift
 iOSClient/SavedMacs.swift
-Sources/SillHost/PairingWindow.swift
-Sources/SillHost/OriginPolicy.swift
-Sources/SillHost/DoorPolicy.swift
+Sources/VyuHost/PairingWindow.swift
+Sources/VyuHost/OriginPolicy.swift
+Sources/VyuHost/DoorPolicy.swift
 iOSClient/GoodbyePolicy.swift
 iOSClient/PasswordCopy.swift

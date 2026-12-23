@@ -7,7 +7,7 @@ import StreamProtocol
 /// The picture's decoding half: the Mac's HEVC fed to an AVSampleBufferDisplayLayer, which decodes in
 /// hardware itself, and the recovery of a picture that was interrupted (`checkLayer`; KeyframeRecovery
 /// asks the Mac for the keyframe). Shared by the iOS app's HEVCDisplayView, whose layer this is, and
-/// Sill.app's client (Sources/SillClient/Mac/HEVCDisplayView.swift, an NSView); each draws what goes
+/// Vyu.app's client (Sources/VyuClient/Mac/HEVCDisplayView.swift, an NSView); each draws what goes
 /// over the picture. `apply`, `enqueue`, `blank`, `clear` and `checkLayer` run on `renderQueue` (the
 /// client's network queue): the layer's enqueue and flush are safe off main.
 final class HEVCSampleFeed {
@@ -49,7 +49,7 @@ final class HEVCSampleFeed {
     private var resumedAt: CFTimeInterval = 0
 
     /// The layer says it could not decode a frame, or that it needs a flush before it decodes again
-    /// (iOS says so when Sill goes to the background, or another app takes the decoder): looked at on
+    /// (iOS says so when Vyu goes to the background, or another app takes the decoder): looked at on
     /// `renderQueue` at once, since a still window sends no frame that would show it (`checkLayer`).
     private func observeLayer() {
         let center = NotificationCenter.default
@@ -157,10 +157,10 @@ final class HEVCSampleFeed {
 
         var lost: Error?
         #if DEBUG
-        if resuming, interruptedAt != nil, keyframesToLose > 0 {     // -SillKeyframeLost
+        if resuming, interruptedAt != nil, keyframesToLose > 0 {     // -VyuKeyframeLost
             keyframesToLose -= 1
-            print("display: -SillKeyframeLost: the keyframe that ends the wait is thrown away, as though the layer still read failed (\(keyframesToLose) more)")
-            lost = NSError(domain: "SillKeyframeLost", code: 0)
+            print("display: -VyuKeyframeLost: the keyframe that ends the wait is thrown away, as though the layer still read failed (\(keyframesToLose) more)")
+            lost = NSError(domain: "VyuKeyframeLost", code: 0)
         }
         #endif
         if checkLayer("at a frame", failedToDecode: lost, droppingKeyframe: resuming) { return }
@@ -180,7 +180,7 @@ final class HEVCSampleFeed {
 
     /// Whether the picture was interrupted: the layer failed (its `status`, with its `error`), could
     /// not decode a frame (`failedToDecode`, from its notification), or needs a flush before it
-    /// decodes again (Sill was in the background, or another app took the decoder). If so the layer
+    /// decodes again (Vyu was in the background, or another app took the decoder). If so the layer
     /// is flushed (it keeps the last image it showed), waits for a keyframe, and `onNeedsKeyframe` is
     /// told, since a still window on the Mac sends none. The Mac sends its parameter sets before
     /// every keyframe and every sample carries the format, so nothing else needs sending again. From
@@ -214,15 +214,15 @@ final class HEVCSampleFeed {
     #if DEBUG
     /// When the picture was first interrupted, for the console's "back, N ms after" line.
     private var interruptedAt: CFTimeInterval?
-    /// `-SillKeyframeLost <n>` (ContentView's harness contract): the first n keyframes that end a wait
+    /// `-VyuKeyframeLost <n>` (ContentView's harness contract): the first n keyframes that end a wait
     /// after an interruption are thrown away by `checkLayer`'s flush, as though the layer still read
     /// failed when they came (as it can while another app holds the decoder), so the client's next
     /// ask runs for real.
-    private var keyframesToLose = UserDefaults.standard.integer(forKey: "SillKeyframeLost")
-    /// `-SillLayerFail <s>[,<s>…]` (ContentView's harness contract): at each of these seconds after the
+    private var keyframesToLose = UserDefaults.standard.integer(forKey: "VyuKeyframeLost")
+    /// `-VyuLayerFail <s>[,<s>…]` (ContentView's harness contract): at each of these seconds after the
     /// launch's first picture, a frame that cannot decode goes onto the layer, so the recovery runs for
     /// real: the layer's notification, the flush, the client's one ask (kind 44) and the Mac's keyframe.
-    private static let layerFailTimes: [Double] = (UserDefaults.standard.string(forKey: "SillLayerFail") ?? "")
+    private static let layerFailTimes: [Double] = (UserDefaults.standard.string(forKey: "VyuLayerFail") ?? "")
         .split(whereSeparator: { $0 == "," || $0 == " " }).compactMap { Double($0) }.filter { $0 > 0 }
     private var layerFailArmed = true
 
@@ -230,7 +230,7 @@ final class HEVCSampleFeed {
     private func armLayerFailure() {
         guard layerFailArmed, !Self.layerFailTimes.isEmpty, let queue = renderQueue else { return }
         layerFailArmed = false
-        print("display: -SillLayerFail: a frame that cannot decode goes onto the layer at \(Self.layerFailTimes) s")
+        print("display: -VyuLayerFail: a frame that cannot decode goes onto the layer at \(Self.layerFailTimes) s")
         for time in Self.layerFailTimes {
             queue.asyncAfter(deadline: .now() + time) { [weak self] in self?.breakLayer() }
         }
@@ -239,7 +239,7 @@ final class HEVCSampleFeed {
     /// A sample of noise behind an HEVC NAL length far longer than the sample, marked a keyframe to be
     /// shown at once, in the stream's own format: the decoder refuses it.
     private func breakLayer() {
-        guard let desc = formatDescription else { print("display: -SillLayerFail: no picture to break"); return }
+        guard let desc = formatDescription else { print("display: -VyuLayerFail: no picture to break"); return }
         var bytes: [UInt8] = [0x7F, 0xFF, 0xFF, 0xFF, 0x26, 0x01]
         bytes += (0..<506).map { _ in UInt8.random(in: 0...255) }
         var block: CMBlockBuffer?
@@ -253,13 +253,13 @@ final class HEVCSampleFeed {
               CMSampleBufferCreateReady(allocator: nil, dataBuffer: block, formatDescription: desc, sampleCount: 1,
                                         sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleSizeEntryCount: 1,
                                         sampleSizeArray: &size, sampleBufferOut: &sample) == noErr, let sample else {
-            print("display: -SillLayerFail: could not make the frame"); return
+            print("display: -VyuLayerFail: could not make the frame"); return
         }
         if let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true) as NSArray?,
            let first = attachments.firstObject as? NSMutableDictionary {
             first[kCMSampleAttachmentKey_DisplayImmediately as String] = true
         }
-        print("display: -SillLayerFail: a frame that cannot decode goes onto the layer now")
+        print("display: -VyuLayerFail: a frame that cannot decode goes onto the layer now")
         layer.enqueue(sample)
     }
     #endif

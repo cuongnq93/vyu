@@ -7,7 +7,7 @@
     <!-- Nothing is backed up or moved to another device: the device key cannot leave the keystore,
          and saved Macs are useless without it (spec §5). -->
     <application
-        android:name=".SillApplication"
+        android:name=".VyuApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:localeConfig="@xml/locales_config"
@@ -15,7 +15,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Sill">
+        android:theme="@style/Theme.Vyu">
         <!-- Folding, unfolding and turning never recreate the activity (spec §3); one instance,
              whoever starts it. The soft keyboard comes only when asked for (stateHidden: a large
              screen would otherwise raise it for the focused key view by itself). -->
@@ -29,12 +29,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- A sill://pair link from another app: only ever offered behind a confirmation (spec Q8). -->
+            <!-- A vyu://pair link from another app: only ever offered behind a confirmation (spec Q8). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="sill" android:host="pair" />
+                <data android:scheme="vyu" android:host="pair" />
             </intent-filter>
         </activity>
     </application>

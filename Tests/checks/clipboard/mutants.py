@@ -1,12 +1,12 @@
 """Mutants of the clipboard's wire and rules (docs/clipboard-plan.md): each copies Sources/StreamProtocol and
-Sources/SillHost/OwnCopy.swift, changes ClipboardPolicy.swift, Clipboard.swift, StreamMessage.swift,
+Sources/VyuHost/OwnCopy.swift, changes ClipboardPolicy.swift, Clipboard.swift, StreamMessage.swift,
 Switcher.swift or OwnCopy.swift in one place, compiles it with the check (main.swift) and expects the check to
 fail. usage: mutants.py WORKTREE"""
 import os, shutil, subprocess, sys, tempfile
 WT = sys.argv[1]
 HERE = os.path.dirname(os.path.abspath(__file__))
 P = "ClipboardPolicy.swift"
-O = "OwnCopy.swift"         # Sources/SillHost's, not StreamProtocol's
+O = "OwnCopy.swift"         # Sources/VyuHost's, not StreamProtocol's
 MUTANTS = [
     # The wire.
     ("kind 32 as 33", "StreamMessage.swift", "case clipboard = 32", "case clipboard = 33"),
@@ -46,8 +46,8 @@ MUTANTS = [
      "return was.map(hostLooks) != true ? .takeAsSeen : .look"),
     ("a line at every change of macOS's answer", P, "return was.map(Copy.macAccessLine) == line ? nil : line", "return was == now ? nil : line"),
     ("a line while macOS allows from the start", P, "        if was == nil && now == .allowed { return nil }\n", ""),
-    ("Settings warns while every read is allowed", P, "            case .allowed: return nil\n            case .notAsked, .asks: return \"macOS asks before Sill reads the clipboard, so what you copy here stays on this Mac.\"",
-     "            case .allowed: return \"\"\n            case .notAsked, .asks: return \"macOS asks before Sill reads the clipboard, so what you copy here stays on this Mac.\""),
+    ("Settings warns while every read is allowed", P, "            case .allowed: return nil\n            case .notAsked, .asks: return \"macOS asks before Vyu reads the clipboard, so what you copy here stays on this Mac.\"",
+     "            case .allowed: return \"\"\n            case .notAsked, .asks: return \"macOS asks before Vyu reads the clipboard, so what you copy here stays on this Mac.\""),
     ("empty Mac text called too long", P, "        guard !text.isEmpty else { return .skip(.empty) }\n", ""),
     ("a device's stop ignored", P, "        if clip.stop == true { return .stop }\n", ""),
     ("stop false read as stop", P, "if clip.stop == true { return .stop }", "if clip.stop != nil { return .stop }"),
@@ -87,7 +87,7 @@ MUTANTS = [
     ("Paste sends the last string", P, "let text = strings.first(where: { !$0.isEmpty }) else { return .nothing }", "let text = strings.last(where: { !$0.isEmpty }) else { return .nothing }"),
     ("too long said as nothing", P, "guard let data = payload(text: text) else { return .tooLong }", "guard let data = payload(text: text) else { return .nothing }"),
     ("the chip's time runs while it is hidden", P, "        onScreen && active && !voiceOver\n", "        active && !voiceOver\n"),
-    ("the chip's time runs while Sill is not active", P, "        onScreen && active && !voiceOver\n", "        onScreen && !voiceOver\n"),
+    ("the chip's time runs while Vyu is not active", P, "        onScreen && active && !voiceOver\n", "        onScreen && !voiceOver\n"),
     ("the chip's time runs under VoiceOver", P, "        onScreen && active && !voiceOver\n", "        onScreen && active\n"),
     ("a receipt's payload the length of a ping's", P, "public static let receiptLength = 16", "public static let receiptLength = 8"),
     ("a receipt waited for without its floor", P, "{ max(4, 4 * Double(worstRttMs ?? 0) / 1000) }", "{ 4 * Double(worstRttMs ?? 0) / 1000 }"),
@@ -133,29 +133,29 @@ MUTANTS = [
     ("the Mac's footnote excepts a password manager's copies again", P,
      "with Paste becomes this Mac’s.\"", "with Paste becomes this Mac’s. Copies a password manager marks as concealed stay on this Mac.\""),
     ("the subtitle without the key", P, 'public static let chipSubtitle = "Then press ⌘V there."', 'public static let chipSubtitle = "Then paste there."'),
-    # Sill's own writes (OwnCopy; the security review of 2026-11-08: Sill.app's Copy buttons wrote a password plainly).
-    ("Sill's own write unmarked", O, "        item.setString(launchID, forType: NSPasteboard.PasteboardType(ClipboardPolicy.ownType))\n", ""),
-    ("Sill's own write marked with another ID", O, "item.setString(launchID, forType: NSPasteboard.PasteboardType(ClipboardPolicy.ownType))",
+    # Vyu's own writes (OwnCopy; the security review of 2026-11-08: Vyu.app's Copy buttons wrote a password plainly).
+    ("Vyu's own write unmarked", O, "        item.setString(launchID, forType: NSPasteboard.PasteboardType(ClipboardPolicy.ownType))\n", ""),
+    ("Vyu's own write marked with another ID", O, "item.setString(launchID, forType: NSPasteboard.PasteboardType(ClipboardPolicy.ownType))",
      "item.setString(UUID().uuidString, forType: NSPasteboard.PasteboardType(ClipboardPolicy.ownType))"),
-    ("Sill's own write without its text", O, "        item.setString(text, forType: .string)\n", ""),
+    ("Vyu's own write without its text", O, "        item.setString(text, forType: .string)\n", ""),
     ("a launch ID made at every read", O, "package static let launchID = UUID().uuidString", "package static var launchID: String { UUID().uuidString }"),
-    ("Sill.app's Copy buttons write plainly (the bug before it)", O, "        write(text, to: board, launchID: launchID)\n",
+    ("Vyu.app's Copy buttons write plainly (the bug before it)", O, "        write(text, to: board, launchID: launchID)\n",
      "        board.clearContents(); board.setString(text, forType: .string)\n"),
-    ("Sill.app's Copy buttons marked with no launch", O, "        write(text, to: board, launchID: launchID)\n", "        write(text, to: board, launchID: \"\")\n"),
+    ("Vyu.app's Copy buttons marked with no launch", O, "        write(text, to: board, launchID: launchID)\n", "        write(text, to: board, launchID: \"\")\n"),
     ("the count after the write said as the one it began with", O, "        return prepared\n", "        return prepared - 1\n"),
 ]
 caught = 0
 for name, file, old, new in MUTANTS:
     with tempfile.TemporaryDirectory() as t:
         src = os.path.join(t, "StreamProtocol"); shutil.copytree(os.path.join(WT, "Sources/StreamProtocol"), src)
-        own = os.path.join(t, O); shutil.copy(os.path.join(WT, "Sources/SillHost", O), own)
+        own = os.path.join(t, O); shutil.copy(os.path.join(WT, "Sources/VyuHost", O), own)
         path = own if file == O else os.path.join(src, file); text = open(path).read()
         if text.count(old) != 1:
             print(f"{name}: NOT APPLIED (pattern found {text.count(old)} times)"); continue
         open(path, "w").write(text.replace(old, new, 1))
         files = [os.path.join(src, f) for f in sorted(os.listdir(src)) if f.endswith(".swift")]
         exe = os.path.join(t, "check")
-        c = subprocess.run(["swiftc", "-O", "-package-name", "sill", *files, own, os.path.join(HERE, "main.swift"), "-o", exe],
+        c = subprocess.run(["swiftc", "-O", "-package-name", "vyu", *files, own, os.path.join(HERE, "main.swift"), "-o", exe],
                            capture_output=True, text=True)
         if c.returncode != 0:
             print(f"{name}: did not compile\n{c.stderr[:400]}"); continue

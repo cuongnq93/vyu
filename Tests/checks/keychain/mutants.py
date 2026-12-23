@@ -2,11 +2,11 @@
 compiled with the check by build.sh and must make it fail. usage: mutants.py WORKTREE"""
 import os, subprocess, sys, tempfile
 WT = sys.argv[1]; HERE = os.path.dirname(os.path.abspath(__file__))
-F = os.path.join(WT, "Sources/SillMenuBar/IdentityStorePlan.swift")
+F = os.path.join(WT, "Sources/VyuMenuBar/IdentityStorePlan.swift")
 MUTANTS = [
     ("bare binary reaches the real-app branch",
      "if synthetic || !bundled {", "if synthetic && !bundled {"),
-    ("Sill.app --synthetic takes the file store",
+    ("Vyu.app --synthetic takes the file store",
      "if synthetic, !bundled, let dir = testRemoteDir, !dir.isEmpty { return .testDirectory(dir) }",
      "if !bundled, let dir = testRemoteDir, !dir.isEmpty { return .testDirectory(dir) }"),
     ("a non-synthetic bare binary takes the file store",
@@ -22,7 +22,7 @@ MUTANTS = [
      "return .legacy\n    }", "return .dataProtection(accessGroup: entitledAccessGroup ?? \"\")\n    }"),
     ("a test host uses the legacy keychain",
      "return .memory\n        }", "return .legacy\n        }"),
-    ("Sill.app --synthetic keeps its device key in the keychain",
+    ("Vyu.app --synthetic keeps its device key in the keychain",
      "guard bundled, !synthetic else {", "guard bundled else {"),
     ("a non-synthetic bare binary takes the device folder",
      "guard synthetic, !bundled, let dir = testDeviceDir", "guard let dir = testDeviceDir"),

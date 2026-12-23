@@ -1,13 +1,13 @@
-"""viewer-chrome mutants: each changes Sources/SillClient/Mac/ViewerChrome.swift in one place, must compile and
+"""viewer-chrome mutants: each changes Sources/VyuClient/Mac/ViewerChrome.swift in one place, must compile and
 make Tests/checks/viewer-chrome/main.swift fail. usage: mutants.py ROOT"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import module
-F = "Sources/SillClient/Mac/ViewerChrome.swift"
+F = "Sources/VyuClient/Mac/ViewerChrome.swift"
 M = [
     ("off unless turned on", F, "stored ?? true", "stored ?? false"),
     ("a stored choice ignored", F, "stored ?? true", "true"),
-    ("another key", F, '"Sill.viewerFullWindow"', '"Sill.viewerFullScreen"'),
+    ("another key", F, '"Vyu.viewerFullWindow"', '"Vyu.viewerFullScreen"'),
     ("the footnotes swapped", F, 'on ? "The picture fills', '!on ? "The picture fills'),
     ("the log's lines swapped", F, 'fullWindow ? "Viewer: full window', '!fullWindow ? "Viewer: full window'),
     ("a wider reveal zone", F, "revealZone: CGFloat = 6", "revealZone: CGFloat = 28"),

@@ -13,7 +13,7 @@ import Foundation
 /// Measured here (a lazy `NSPasteboardItemDataProvider` on a named test pasteboard, read from another
 /// process): the pasteboard server waits for the provider without a timeout, 40 s served in full,
 /// with the reader blocked throughout; and the provider runs on the owner's main thread, which in
-/// Sill.app also carries the host and every device's input. Pushing puts the wait in Sill, where it
+/// Vyu.app also carries the host and every device's input. Pushing puts the wait in Vyu, where it
 /// has a window, a progress line and a Cancel, and makes the paste itself instant. The cost, bytes
 /// crossing for a copy nobody pastes, is what the limit at each end is for.
 ///

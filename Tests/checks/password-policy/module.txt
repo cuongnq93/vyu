@@ -1,7 +1,7 @@
 # Compiled as one module by ../module.py, each file's `import StreamProtocol` dropped, with main.swift.
 Sources/StreamProtocol/*.swift
-Sources/SillHost/PasswordPolicy.swift
-Sources/SillHost/OneTimePassword.swift
-Sources/SillHost/CommonPasswords.swift
+Sources/VyuHost/PasswordPolicy.swift
+Sources/VyuHost/OneTimePassword.swift
+Sources/VyuHost/CommonPasswords.swift
 # PasswordPolicy is package: SwiftPM compiles it with a package name, and so must this.
-flags: -package-name sill
+flags: -package-name vyu

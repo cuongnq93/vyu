@@ -442,11 +442,11 @@
   },
   {
     "failure" : "pairingLink",
-    "input" : "sill://pair?v=1"
+    "input" : "vyu://pair?v=1"
   },
   {
     "failure" : "pairingLink",
-    "input" : "SILL:x"
+    "input" : "VYU:x"
   },
   {
     "failure" : "malformed",

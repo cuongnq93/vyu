@@ -13,7 +13,7 @@ import CoreGraphics
 /// picture first, then the bar from left to right, then what is behind its last button (the
 /// clipboard and the Mac's sound, `sharing`, then Settings itself), then down the laptop half.
 /// `sharing` came with tour version 2 (0.6: `TourPolicy.version`), saved as "sharing" in
-/// `Sill.tourSeen`; a build from before it ignores the name.
+/// `Vyu.tourSeen`; a build from before it ignores the name.
 enum TourTopic: String, CaseIterable, Comparable {
     case touch, bar, sharing, settings, laptop
 
@@ -45,8 +45,8 @@ enum TourTarget: String, CaseIterable, Hashable {
     case stream, apps, strip, menus, textSize, keyboard, settings, keys, trackpad
 }
 
-/// What this device remembers (UserDefaults `Sill.tourSeen`, `Sill.tourSkipped`): the steps passed
-/// with Next or Done, and whether Skip was ever tapped. Beside them `Sill.tourVersion`, the tour's
+/// What this device remembers (UserDefaults `Vyu.tourSeen`, `Vyu.tourSkipped`): the steps passed
+/// with Next or Done, and whether Skip was ever tapped. Beside them `Vyu.tourVersion`, the tour's
 /// version they are of: a memory of an older one is cleared once (`TourPolicy.upgraded`).
 struct TourMemory: Equatable {
     var seen: Set<TourTopic> = []
@@ -87,7 +87,7 @@ struct TourMoment: Equatable {
     /// This session has had its decision in this layout.
     var offered: Bool
     var voiceOver: Bool
-    /// Release: always; Debug: only with `-SillTourState`.
+    /// Release: always; Debug: only with `-VyuTourState`.
     var enabled: Bool
 }
 
@@ -179,7 +179,7 @@ struct TourRow: Equatable {
 
 /// What some of the words depend on, on this Mac and this device as they are now (StreamScreen
 /// builds it at each render): a row about something this Mac or this device lacks is left out or
-/// worded for that, never said wrong. An older Mac (Sill for Mac 0.5.1) has no clipboard and no
+/// worded for that, never said wrong. An older Mac (Vyu for Mac 0.5.1) has no clipboard and no
 /// sound, and its Virtual Display is off unless turned on there.
 struct TourFeatures: Equatable {
     /// The Menus button is on screen (its target reported: the Mac sent menus, and the bar holds it).
@@ -315,7 +315,7 @@ enum TourPolicy {
     // MARK: Sessions
 
     /// A new session's start. The automatic reconnect's session (a Wi-Fi drop, the Mac waking, an
-    /// eviction after a trip to another app, Sill.app relaunched) goes on with the last session's
+    /// eviction after a trip to another app, Vyu.app relaunched) goes on with the last session's
     /// decisions, so someone who started at once is not walked through the tour when the picture
     /// comes back; unless the last one ended before its picture's decision, or in the middle of a
     /// run, which then comes back with a beat of its own. A session the person starts (a row's
@@ -545,8 +545,8 @@ enum TourPolicy {
     static let skipHint = "Ends the tour. Take the Tour in Settings shows it again."
     /// The Settings panel's last row.
     static let takeTourTitle = "Take the Tour"
-    static func takeTourFootnote(device: String) -> String { "A short tour of Sill’s controls on this \(device)." }
-    static func takeTourHint(device: String) -> String { "Shows how to use Sill on this \(device)." }
+    static func takeTourFootnote(device: String) -> String { "A short tour of Vyu’s controls on this \(device)." }
+    static func takeTourHint(device: String) -> String { "Shows how to use Vyu on this \(device)." }
 
     /// The title as VoiceOver reads it: its place in the run, when the run has more than one card.
     static func spokenTitle(_ copy: TourCopy, index: Int, count: Int) -> String {
@@ -620,7 +620,7 @@ enum TourPolicy {
             if features.menus {
                 rows.append(row("filemenu.and.selection", [strong("Menus"), plain(" has the menu bar of the app you’re using on \(mac).")], new: true))
             }
-            // Virtual Display, on by default in Sill for Mac since PR #236 (HostConfig.app), with Aa in it:
+            // Virtual Display, on by default in Vyu for Mac since PR #236 (HostConfig.app), with Aa in it:
             // the only row that names Aa. Aa sizes a window, never the Desktop (dimmed over it:
             // TextScale.selectable), and on the virtual display a window is the panel ÷ Aa's scale.
             // On, it says so; off, where the switch is. Both forms are New: the tour never told of it.
@@ -657,15 +657,15 @@ enum TourPolicy {
             var rows: [TourRow] = []
             if features.clipboard {
                 rows.append(row("doc.on.clipboard", [plain("With "), strong("Share Clipboard"), plain(", text you copy on \(mac) is ready to paste on this \(device).")], new: true))
-                rows.append(row("doc.on.doc", [plain("Copy on this \(device), then come back to Sill: "), strong("Paste on \(mac)"),
-                                               plain(", on the note Sill shows then or in Settings,"),
+                rows.append(row("doc.on.doc", [plain("Copy on this \(device), then come back to Vyu: "), strong("Paste on \(mac)"),
+                                               plain(", on the note Vyu shows then or in Settings,"),
                                                plain(features.pasteRightAway ? " puts it where \(mac)’s cursor is." : " sends it to \(mac)’s clipboard.")], new: true))
             }
             if features.sound {
                 rows.append(row("speaker.wave.2", [strong("Send Audio"), plain(", a beta, plays \(mac)’s sound here, and "), strong("Mute"), plain(" silences this \(device) alone.")], new: true))
             }
             if !features.clipboard && !features.sound {
-                rows.append(row("arrow.down.circle", [strong("Update Sill on \(mac)"), plain(" to copy and paste between it and this \(device), and to hear its sound here.")], new: true))
+                rows.append(row("arrow.down.circle", [strong("Update Vyu on \(mac)"), plain(" to copy and paste between it and this \(device), and to hear its sound here.")], new: true))
             }
             let title = features.clipboard == features.sound ? "Clipboard and Sound" : features.clipboard ? "Clipboard" : "Sound"
             return TourCopy(title: title, subtitle: nil, rows: rows,
@@ -709,7 +709,7 @@ enum TourPolicy {
             if layout == .phone && features.largerPicture {
                 rows.append(row("rectangle.expand.vertical", [strong("Larger Picture"), plain(", in Settings: a window’s picture takes the place of the thumbnails and reaches down to where the keyboard comes up.")], new: true))
             }
-            let subtitle = keysOnItsSide ? "On its side, Sill adds keys and a trackpad." : "Upright, Sill adds keys and a trackpad."
+            let subtitle = keysOnItsSide ? "On its side, Vyu adds keys and a trackpad." : "Upright, Vyu adds keys and a trackpad."
             let hint: String
             switch layout {
             case .landscape, .portrait: hint = "Below the bar: the row of keys, then the trackpad."

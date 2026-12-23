@@ -1,5 +1,5 @@
 #!/bin/bash
-# PasswordVerifierValue (Sources/SillHost): the unattended password's stored record, signed for one Mac;
+# PasswordVerifierValue (Sources/VyuHost): the unattended password's stored record, signed for one Mac;
 # anything else reads as no password (spec §5.1).
 # Compiled with the files in module.txt as one module (../module.py drops their `import StreamProtocol`).
 #   Tests/checks/password-verifier/run.sh             compile and run the check

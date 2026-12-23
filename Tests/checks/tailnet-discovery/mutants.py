@@ -2,7 +2,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import module
-T = "Sources/SillClient/Mac/TailnetDiscovery.swift"
+T = "Sources/VyuClient/Mac/TailnetDiscovery.swift"
 M = [
     # Reading the CLI
     ('JSON that is not an object reads as empty', T,
@@ -100,31 +100,31 @@ M = [
     ('an empty tailnet falls to the general line', T, 'case .listed(_, let of) where of == 0:\n            return "No other Mac on your Tailscale network."\n',
      ''),
     ('none answering falls to the general line', T,
-     'case .listed(let macs, let of) where macs == 0:\n            return "None of the \\(count(of, "Mac")) on your Tailscale network answered Sill."\n',
+     'case .listed(let macs, let of) where macs == 0:\n            return "None of the \\(count(of, "Mac")) on your Tailscale network answered Vyu."\n',
      ''),
-    ('one Mac is counted as several', T, 'return "\\(macs) of \\(count(of, "Mac")) on your Tailscale network \\(macs == 1 ? "runs" : "run") Sill."',
-     'return "\\(macs) of \\(count(of, "Mac")) on your Tailscale network run Sill."'),
+    ('one Mac is counted as several', T, 'return "\\(macs) of \\(count(of, "Mac")) on your Tailscale network \\(macs == 1 ? "runs" : "run") Vyu."',
+     'return "\\(macs) of \\(count(of, "Mac")) on your Tailscale network run Vyu."'),
     ('one of anything is counted as several', T, 'private static func count(_ n: Int, _ thing: String) -> String { "\\(n) \\(thing)\\(n == 1 ? "" : "s")" }',
      'private static func count(_ n: Int, _ thing: String) -> String { "\\(n) \\(thing)s" }'),
     ("the empty tab promises the local network while it is off", T,
-     'return ("Looking for Macs", "Macs running Sill on your Tailscale network show here.")',
-     'return ("Looking for Macs", "Macs running Sill on this network show here.")'),
+     'return ("Looking for Macs", "Macs running Vyu on your Tailscale network show here.")',
+     'return ("Looking for Macs", "Macs running Vyu on this network show here.")'),
     ("the empty tab promises the tailnet while it is off", T,
-     'return ("Looking for Macs", "Macs running Sill on this network show here. One away from home is reached by its address.")',
-     'return ("Looking for Macs", "Macs running Sill on this network or your Tailscale network show here.")'),
+     'return ("Looking for Macs", "Macs running Vyu on this network show here. One away from home is reached by its address.")',
+     'return ("Looking for Macs", "Macs running Vyu on this network or your Tailscale network show here.")'),
     ("both off reads as looking", T,
      'return ("Looking nowhere", "Turn on your local network or your Tailscale network above to look for Macs.")',
      'return ("Looking for Macs", "Turn on your local network or your Tailscale network above to look for Macs.")'),
     ("one source off reads as looking nowhere", T,
-     'case (false, true):\n            return ("Looking for Macs", "Macs running Sill on your Tailscale network show here.")',
-     'case (false, true):\n            return ("Looking nowhere", "Macs running Sill on your Tailscale network show here.")'),
+     'case (false, true):\n            return ("Looking for Macs", "Macs running Vyu on your Tailscale network show here.")',
+     'case (false, true):\n            return ("Looking nowhere", "Macs running Vyu on your Tailscale network show here.")'),
     # The two switches and the bounds
     ('the tailnet is off unless it is turned on', T, 'defaults.register(defaults: [localNetworkKey: true, tailnetKey: true])',
      'defaults.register(defaults: [localNetworkKey: true, tailnetKey: false])'),
     ('the local network is off unless it is turned on', T,
      'defaults.register(defaults: [localNetworkKey: true, tailnetKey: true])',
      'defaults.register(defaults: [localNetworkKey: false, tailnetKey: true])'),
-    ("a switch's key could be sent as a setting", T, 'package static let tailnetKey = "Sill.discoverTailnet"',
+    ("a switch's key could be sent as a setting", T, 'package static let tailnetKey = "Vyu.discoverTailnet"',
      'package static let tailnetKey = "discoverTailnet"'),
     ('another door', T, 'package static let doorPort: UInt16 = 7455', 'package static let doorPort: UInt16 = 7456'),
     ('every peer probed at once', T, 'package static let probesAtOnce = 4', 'package static let probesAtOnce = 32'),

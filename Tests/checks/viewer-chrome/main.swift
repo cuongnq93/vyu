@@ -1,6 +1,6 @@
 import Foundation
 import CoreGraphics
-// viewer-chrome: ViewerChrome (Sources/SillClient/Mac): the viewer window's two styles, and when the
+// viewer-chrome: ViewerChrome (Sources/VyuClient/Mac): the viewer window's two styles, and when the
 // full-window style's toolbar shows over the picture. Compiled with that file alone (module.txt).
 var failures = 0, checks = 0
 func check(_ ok: Bool, _ what: @autoclosure () -> String, line: Int = #line) {
@@ -32,7 +32,7 @@ func hiddenBar(at t: TimeInterval = 0) -> Bar {
 
 // MARK: The setting
 
-check(ViewerChrome.fullWindowKey == "Sill.viewerFullWindow", "the key")
+check(ViewerChrome.fullWindowKey == "Vyu.viewerFullWindow", "the key")
 check(ViewerChrome.fullWindow(stored: nil), "on unless the person turned it off")
 check(ViewerChrome.fullWindow(stored: true) && !ViewerChrome.fullWindow(stored: false), "a stored choice wins")
 check(ViewerChrome.switchTitle == "Hide Toolbar and Title Bar", "the switch's title: \(ViewerChrome.switchTitle)")
@@ -68,7 +68,7 @@ check(ViewerChrome.pointer(inside: CGPoint(x: 100, y: 310), in: moved) == .insid
 check(ViewerChrome.pointer(exitedAt: CGPoint(x: 9, y: 330), in: moved) == .away
       && ViewerChrome.pointer(exitedAt: CGPoint(x: 10, y: 320), in: moved) == .above, "bounds with an origin, out")
 
-// MARK: The toolbar style: always shown, never Sill's to hide
+// MARK: The toolbar style: always shown, never Vyu's to hide
 
 do {
     var b = Bar()
@@ -81,7 +81,7 @@ do {
     check(b.shown && b.recheckAt == nil, "the pointer away")
 }
 
-// MARK: Full screen: the system hides the toolbar with the menu bar, Sill never
+// MARK: Full screen: the system hides the toolbar with the menu bar, Vyu never
 
 do {
     var b = Bar()
@@ -287,7 +287,7 @@ for session in 0..<3000 {
         let was = b.shown
         b.update(i, now: now)
         let managed = i.fullWindow && !i.fullScreen
-        check(b.hides == managed, "session \(session): Sill hides it only in the full-window style out of full screen")
+        check(b.hides == managed, "session \(session): Vyu hides it only in the full-window style out of full screen")
         var over = false
         if case .inside(let fromTop) = pointer { over = fromTop <= (was ? height : zone) }
         let forced = !managed || !i.sessionRuns || i.popoverOpen || i.voiceOver || over

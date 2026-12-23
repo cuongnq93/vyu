@@ -1,8 +1,8 @@
 # The Android device's guards, shared by look.sh and device-check.sh. TEST ONLY.
-# The caller sets $app (Sill check's application ID, app.sill.android.check) before sourcing.
+# The caller sets $app (Vyu check's application ID, io.github.cuongnq93.vyu.android.check) before sourcing.
 #
 # Nothing here unlocks the device or touches another app: a check runs only while the device is
-# unlocked, and taps, swipes, typing and screenshots only while Sill check owns the focused window.
+# unlocked, and taps, swipes, typing and screenshots only while Vyu check owns the focused window.
 
 # device_ready: the device is attached and unlocked; the screen is woken, never unlocked. A locked
 # device is a SKIP (exit 2); a device whose lock cannot be read, a FAIL.
@@ -26,7 +26,7 @@ device_ready() {
     esac
 }
 
-# require_focus: Sill check owns the focused window, else nothing is tapped, typed or photographed:
+# require_focus: Vyu check owns the focused window, else nothing is tapped, typed or photographed:
 # a SKIP (exit 2) when the device locked meanwhile, else a FAIL (exit 1).
 require_focus() {
     local focus hash owner keyguard
@@ -34,7 +34,7 @@ require_focus() {
     case "$focus" in
         *"$app/"*) return 0 ;;
     esac
-    # A popup of Sill check's own (the window lights) has no component name, only a localized title:
+    # A popup of Vyu check's own (the window lights) has no component name, only a localized title:
     # decide by the owner of the focused window, the `package=` its block in `dumpsys window windows`
     # names. A system window (the shade, a dialog) or another app's overlay names another package.
     hash="$(printf '%s' "$focus" | sed -n 's/.*Window{\([0-9a-f]*\) u0 .*/\1/p')"
@@ -52,7 +52,7 @@ require_focus() {
     exit 1
 }
 
-# app_nodes: the nodes of the screen's uiautomator dump that are Sill check's, one per line (the dump
+# app_nodes: the nodes of the screen's uiautomator dump that are Vyu check's, one per line (the dump
 # goes to the terminal, no file on the device). Every other app's and the system's are left out.
 app_nodes() {
     adb exec-out uiautomator dump /dev/tty 2>/dev/null | tr '>' '\n' | grep -F "package=\"$app\"" || true

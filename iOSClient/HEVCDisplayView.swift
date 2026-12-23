@@ -68,7 +68,7 @@ final class HEVCDisplayView: UIView {
     private static let hudZ: CGFloat = 200
 
     #if DEBUG
-    /// The `-SillHUD 1` readout and its subscriptions to the client. nil unless that argument is set.
+    /// The `-VyuHUD 1` readout and its subscriptions to the client. nil unless that argument is set.
     private var hud: DiagnosticsHUDView?
     private var hudSubscriptions = Set<AnyCancellable>()
     #endif
@@ -90,7 +90,7 @@ final class HEVCDisplayView: UIView {
         backgroundColor = .black
         // The picture takes no touch: the input view over it takes every one. Zoomed (StreamZoom) it is
         // drawn far past its pane, and a clip does not clip hit testing: sideways, where the bar comes
-        // before the picture, UIKit's hit test on the bar's buttons found this view at 5× (-SillHitTest).
+        // before the picture, UIKit's hit test on the bar's buttons found this view at 5× (-VyuHitTest).
         isUserInteractionEnabled = false
         displayLayer.videoGravity = .resizeAspect
         layer.addSublayer(cursorLayer)
@@ -145,7 +145,7 @@ final class HEVCDisplayView: UIView {
     }
 
     #if DEBUG
-    /// Shows the diagnostics readout fed by `client`, when launched with `-SillHUD 1`. Idempotent:
+    /// Shows the diagnostics readout fed by `client`, when launched with `-VyuHUD 1`. Idempotent:
     /// the view is shared across layouts, so every re-host calls this and only the first one counts.
     func attachDiagnostics(to client: StreamClient) {
         guard DiagnosticsHUDView.isEnabled, hud == nil else { return }
@@ -171,7 +171,7 @@ final class HEVCDisplayView: UIView {
     }
 
     #if DEBUG
-    /// The layout harness (`-SillPointer`): the frame size the sprite needs, as the host's parameter
+    /// The layout harness (`-VyuPointer`): the frame size the sprite needs, as the host's parameter
     /// sets would give it, for a mock that never streams; and a dim rectangle where that frame is
     /// drawn, so a photo shows what the sprite points into (the mock's picture is black).
     func debugFrameSize(_ size: CGSize) {

@@ -23,7 +23,7 @@ let rows = R.rows(found: [
     found("network:Mac mini (Office)", "Mac mini (Office)", macID: "M1"),
     found("remote:M2", "MacBook Pro", remote: true, macID: "M2", route: nil),
     found("network:Studio-M2", "Studio-M2", word: .notPaired),
-    found("network:Old iMac", "Old iMac", word: .updateSill, route: "Wired"),
+    found("network:Old iMac", "Old iMac", word: .updateVyu, route: "Wired"),
     found("network:Open Mac", "Open Mac", word: .openDoor),
     found("network:This Mac", "This Mac", word: .notPaired),
     found("network:Mac (2)", "Mac (2)", byName: "M3"),
@@ -46,7 +46,7 @@ check("listed nowhere: absent, dimmed, Forget only", rows2.mine.count == 3 && ro
 let studio = rows.network.first { $0.name == "Studio-M2" }!
 check("not paired: pairs first", studio.kind == .needsPairing && studio.trailing == "Not Paired" && studio.subtitle == wifi && studio.takesPassword)
 let old = rows.network.first { $0.name == "Old iMac" }!
-check("an older Sill: update, no password", old.kind == .needsUpdate && old.trailing == "Update Sill" && old.subtitle == "Wired" && !old.takesPassword)
+check("an older Vyu: update, no password", old.kind == .needsUpdate && old.trailing == "Update Vyu" && old.subtitle == "Wired" && !old.takesPassword)
 let open = rows.network.first { $0.name == "Open Mac" }!
 check("an open door: connects, says so", open.kind == .connects && open.subtitle == "\(wifi) · Open to any device" && open.trailing == nil)
 let plain = R.rows(found: [found("network:Plain", "Plain", word: .method, route: nil), found("network:Cable", "Cable", word: .pairsOverCable, route: "Wired")],
@@ -75,7 +75,7 @@ check("one taken by name alone that reads Not paired: pairs first, still no Forg
 check("a saved Mac's own row stays Connect", mini.trailing == nil && away.trailing == nil)
 check("a row that pairs first opens on Password, with no note, while its Mac takes a password",
       studio.passwordNote == nil && !studio.opensOnCode && removed?.passwordNote == nil && removed?.opensOnCode == false)
-check("an older Sill's row, and a saved one pairing again over the cable without a password, open on Code",
+check("an older Vyu's row, and a saved one pairing again over the cable without a password, open on Code",
       old.opensOnCode && cabled?.opensOnCode == true && cabled?.passwordNote == nil)
 // The security review of 2026-11-08: a look-alike replaying a saved Mac's tag has its pinned dial refused, and the
 // Mac is marked as having a new key, its row Not paired in My Macs. No password may go there (StreamClient's

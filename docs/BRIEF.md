@@ -2,7 +2,7 @@
 
 Last updated 2026-09-22. Owner: Noah.
 
-This is the brief as of 2026-09-22; the README says what Sill does today.
+This is the brief as of 2026-09-22; the README says what Vyu does today.
 
 ## The idea
 
@@ -70,9 +70,9 @@ never span the Duo crease in half-folded posture.
 
 ## Name
 
-Sill. A window sill: the ledge a window sits on. Chosen 2026-09-22 over
+Vyu. A window vyu: the ledge a window sits on. Chosen 2026-09-22 over
 Casement, Folio, Nomos; checked the App Store for collisions (only a small
-unrelated "Sill." social app).
+unrelated "Vyu." social app).
 
 ## Scope
 
@@ -88,7 +88,7 @@ address.
 Out: hole punching, multi-window, layout customization, AV1. Audio moved in on
 2026-09-27 (Noah: "Audio: the plan is done and parked as a v2 feature by your
 earlier decision", first in what he wanted worked on): the sound of what
-streams (Send Audio: off by default until 2026-10-27, on by default in Sill.app
+streams (Send Audio: off by default until 2026-10-27, on by default in Vyu.app
 since, Noah: "Send Audio should be on by default, and mute should be off by
 default"; the CLI's `--audio` still opts in), per docs/audio-plan.md. In, as a beta,
 since 2026-10-20 (Noah, about PR #94: "merge as beta support"): Send Audio says

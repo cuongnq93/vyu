@@ -1,9 +1,9 @@
-# Sill on the App Store: metadata and review material
+# Vyu on the App Store: metadata and review material
 
 Everything App Store Connect asks for the iOS app, in the order it asks, ready
 to paste, and what App Review needs to try it: the review notes, the demo video
-and the screenshots. Only the iOS app (bundle ID `io.github.cuongnq93.sill`) goes through
-App Store Connect. Sill for Mac ships outside it, as a Developer ID download.
+and the screenshots. Only the iOS app (bundle ID `io.github.cuongnq93.vyu`) goes through
+App Store Connect. Vyu for Mac ships outside it, as a Developer ID download.
 
 Every text block below was measured against its limit (see "Checked for this
 file" at the end). Paste blocks keep their line breaks.
@@ -17,28 +17,28 @@ and the command under the table changes every copy in this file.
 | What | Value | Status |
 |---|---|---|
 | Site | `https://getsill.app` | Noah's (bought 2026-09-25); the site is live. |
-| Support URL | `https://getsill.app/support` | The page is `site/support.html`, which gives the contact address. The same link as `SillLinks.support` in the app (guideline 1.5). |
-| Privacy Policy URL | `https://getsill.app/privacy` | `site/privacy.html`; the same link as `SillLinks.privacy` in the app. |
-| Mac download | `https://getsill.app/download` | `site/download.html`; the same link as `SillLinks.download` in the app. |
+| Support URL | `https://getsill.app/support` | The page is `site/support.html`, which gives the contact address. The same link as `VyuLinks.support` in the app (guideline 1.5). |
+| Privacy Policy URL | `https://getsill.app/privacy` | `site/privacy.html`; the same link as `VyuLinks.privacy` in the app. |
+| Mac download | `https://getsill.app/download` | `site/download.html`; the same link as `VyuLinks.download` in the app. |
 | Contact address | `support@getsill.app` | Noah's: Cloudflare Email Routing forwards it to his mailbox (2026-09-25). |
-| Mac requirement | macOS 14 or later, Apple silicon or Intel | Sill.app is universal (arm64 and x86_64) from 0.6.0 on (#62; release.yml's publish job sets `SILL_UNIVERSAL=1`, as the nightlies do); `LSMinimumSystemVersion` is 14.0. The description says "a Mac with macOS 14 or later" and the review notes "A Mac with Apple silicon or Intel and macOS 14 or later" (0.5.1's both said "with Apple silicon"). |
-| App Store Connect record | "Sill – Mac Streaming", Apple ID 6816359860, SKU `sill-ios` | Created 2026-09-26 (section 1). Builds 0.5 (1) to (3) went to TestFlight; 0.5 (3) went to App Review as the first version, live 2026-10-08; 0.5.1 (4), the version both apps share from Sill for Mac 0.5.1 on, live 2026-10-10 (section 5). |
-| Remote Access | In every version since 0.5, and in Sill for Mac since 0.3.0 (PR #13) | The live listing names it; the Remote Access switch below is only for a build without it. |
+| Mac requirement | macOS 14 or later, Apple silicon or Intel | Vyu.app is universal (arm64 and x86_64) from 0.6.0 on (#62; release.yml's publish job sets `VYU_UNIVERSAL=1`, as the nightlies do); `LSMinimumSystemVersion` is 14.0. The description says "a Mac with macOS 14 or later" and the review notes "A Mac with Apple silicon or Intel and macOS 14 or later" (0.5.1's both said "with Apple silicon"). |
+| App Store Connect record | "Vyu – Mac Streaming", Apple ID 6816359860, SKU `vyu-ios` | Created 2026-09-26 (section 1). Builds 0.5 (1) to (3) went to TestFlight; 0.5 (3) went to App Review as the first version, live 2026-10-08; 0.5.1 (4), the version both apps share from Vyu for Mac 0.5.1 on, live 2026-10-10 (section 5). |
+| Remote Access | In every version since 0.5, and in Vyu for Mac since 0.3.0 (PR #13) | The live listing names it; the Remote Access switch below is only for a build without it. |
 
 To change the domain or the contact address in this file, with both values
 filled in (the address first: the domain's expression would change it too):
 
 ```sh
-sed -i '' -e 's#support@getsill\.app#THE.REAL.ADDRESS#g' -e 's#getsill\.app#NEW.DOMAIN#g' docs/app-store-metadata.md
+sed -i '' -e 's#support@getvyu\.app#THE.REAL.ADDRESS#g' -e 's#getvyu\.app#NEW.DOMAIN#g' docs/app-store-metadata.md
 ```
 
 The app's own copy of the site and of the download, support and privacy links
-is `iOSClient/SillLinks.swift`.
+is `iOSClient/VyuLinks.swift`.
 
 **Remote Access switch.** The blocks below describe the app as shipped since
 0.5, with Remote Access; for a build without it, make every one of these cuts,
 since guideline 2.3.1(a) forbids describing what the build lacks.
-Pairing and the camera stay either way: since pairing at home (PR #37, Sill for
+Pairing and the camera stay either way: since pairing at home (PR #37, Vyu for
 Mac 0.4.0 with build 0.5 (2)) every device pairs, at home too.
 
 | Where | Cut |
@@ -60,20 +60,20 @@ These texts are only true once these are:
   Remote Access switch above, the site's included.
 - The support, privacy and download URLs load in a private window, signed out.
   The support page shows a way to reach you (guideline 1.5).
-- Sill for Mac at the download URL is Developer ID signed, notarized and
+- Vyu for Mac at the download URL is Developer ID signed, notarized and
   stapled, and opens on a Mac that never had it.
 - Guideline 4.2.7 (as Apple published it on 2026-09-27) binds a remote desktop
   app that mirrors specific software rather than the whole host: the local
-  network only (a), and software rendered on the host (b). Sill mirrors the
+  network only (a), and software rendered on the host (b). Vyu mirrors the
   whole Mac (the Desktop, any window, an Apps list of what is installed),
   which is how the audit of 2026-09-25 read it. A reviewer who reads it the
   other way would question Remote Access and the Mac's menus shown in the
   device's own menus (PR #36): the review notes say plainly that the device
   shows the Mac app's menus and that the Mac runs them.
-- Sill for Mac at the download URL has pairing at home (PR #37: 0.4.0 and
+- Vyu for Mac at the download URL has pairing at home (PR #37: 0.4.0 and
   later; 0.3.1, the download until 2026-09-27, does not). A Release build of
-  the iOS app never connects to an older Sill for Mac: its row reads "Update
-  Sill", and App Review could not connect at all. For 0.5.1, Sill for Mac
+  the iOS app never connects to an older Vyu for Mac: its row reads "Update
+  Vyu", and App Review could not connect at all. For 0.5.1, Vyu for Mac
   0.5.1 is the download first: the away quality and the notice when the link
   can't keep up, which the description and the review notes name, come from
   the Mac.
@@ -81,7 +81,7 @@ These texts are only true once these are:
   (section 6).
 - The version record's Version is the build's: the first App Store version
   is 0.5 (Noah, 2026-09-26; `MARKETING_VERSION` in both configurations of
-  the Sill target since PR #19). App Store Connect names a new app's first
+  the Vyu target since PR #19). App Store Connect names a new app's first
   version 1.0, and only a build whose version matches can be added to it, so
   set the record's Version to 0.5 (section 5). The second version is 0.5.1,
   the number both apps share from this release on (Noah, 2026-10-09): App
@@ -102,20 +102,20 @@ These texts are only true once these are:
   (iPad)"), sound from the Mac, a beta (docs/audio-plan.md's P1 to P16:
   heard on the device in step with the picture, the Send Audio and Mute
   switches, headphones and AirPods, the silent switch; until they pass, leave
-  its bullet and its What's New paragraph out, but delete "Sill doesn’t play
+  its bullet and its What's New paragraph out, but delete "Vyu doesn’t play
   sound from your Mac." all the same from any version whose build carries the
   sound: a device plays it once Send Audio is on), Apple Pencil hover, and 120
   frames per second, which no device has shown yet (the iPad mini is 60 Hz).
   For that one, stream a moving window, then the whole desktop, to a
-  ProMotion iPhone or iPad. Sill.app's log should say
+  ProMotion iPhone or iPad. Vyu.app's log should say
   "Streaming … 120 fps", and its `client …` lines for the device, or the
-  device's row in the Sill menu, should stay near 120 fps. If they don't,
+  device's row in the Vyu menu, should stay near 120 fps. If they don't,
   delete the bullet "Up to 120 frames per second…". If 120 holds only for
   some sources, say which in the bullet.
 - The screenshots come from the build you submit.
 
-The app record (section 1) exists since 2026-09-26: "Sill" was taken, so it
-holds "Sill – Mac Streaming".
+The app record (section 1) exists since 2026-09-26: "Vyu" was taken, so it
+holds "Vyu – Mac Streaming".
 
 ## 1. New app record
 
@@ -124,10 +124,10 @@ Apps › + › New App:
 | Field | Value |
 |---|---|
 | Platforms | iOS |
-| Name | `Sill – Mac Streaming` (Noah’s pick on 2026-09-26; "Sill" was taken in App Store Connect; section 2) |
+| Name | `Vyu – Mac Streaming` (Noah’s pick on 2026-09-26; "Vyu" was taken in App Store Connect; section 2) |
 | Primary Language | English (U.S.) |
-| Bundle ID | `io.github.cuongnq93.sill` (Xcode's automatic signing on team XGUSCP933D should have registered it; if the menu lacks it, add it under Certificates, Identifiers & Profiles. It can't change after the first upload.) |
-| SKU | `sill-ios` (never shown; can't change) |
+| Bundle ID | `io.github.cuongnq93.vyu` (Xcode's automatic signing on team XGUSCP933D should have registered it; if the menu lacks it, add it under Certificates, Identifiers & Profiles. It can't change after the first upload.) |
+| SKU | `vyu-ios` (never shown; can't change) |
 | User Access | Full Access |
 
 ## 2. App Information
@@ -135,23 +135,23 @@ Apps › + › New App:
 ### Name
 
 ```text
-Sill
+Vyu
 ```
 
-No live app is called exactly Sill (the audit searched the App Store on
-2026-09-25; the closest is "Sill Notes", released 2026-09-15), but a name held
+No live app is called exactly Vyu (the audit searched the App Store on
+2026-09-25; the closest is "Vyu Notes", released 2026-09-15), but a name held
 by an unreleased app record doesn't show in search. If App Store Connect
 refuses it, use this (2 to 30 characters, no Apple product name in the name
 itself):
 
 ```text
-Sill – Mac Streaming
+Vyu – Mac Streaming
 ```
 
-(Noah chose "Sill – Mac Streaming" on 2026-09-26; "Sill – Window Streaming" was the
+(Noah chose "Vyu – Mac Streaming" on 2026-09-26; "Vyu – Window Streaming" was the
 fallback this file first proposed.)
 
-The dash is an en dash (U+2013). The Home Screen label stays "Sill" whatever
+The dash is an en dash (U+2013). The Home Screen label stays "Vyu" whatever
 the store name is (`CFBundleDisplayName`). Keep other apps' names, Sidecar
 included, out of the name, the subtitle and the keywords (2.3.7), and keep
 "Windows" out of the name: in a remote display app it reads as Microsoft's
@@ -174,7 +174,7 @@ which reads like a window-tiling utility; paste this one at the next version
 
 ### Content Rights
 
-"Does your app contain, show, or access third-party content?" **No.** Sill
+"Does your app contain, show, or access third-party content?" **No.** Vyu
 ships no third-party content. What it shows is the user's own Mac, drawn by
 apps the user runs there. ("Yes, and I have the rights" would also be
 defensible; don't change the answer later without a reason.)
@@ -197,10 +197,10 @@ gives **4+**:
 | Age Categories and Override | | Not Applicable |
 | Age Suitability URL | | Leave empty |
 
-Unrestricted Web Access: Sill has no browser of its own. It shows the user's
+Unrestricted Web Access: Vyu has no browser of its own. It shows the user's
 own Mac, and a browser there is the Mac's app. That is how the category
 answers: Jump Desktop, RealVNC Viewer, Screens 5, AnyDesk, TeamViewer, Windows
-App and Mirage were all 4+ on 2026-09-25. Checking the box would make Sill 16+.
+App and Mirage were all 4+ on 2026-09-25. Checking the box would make Vyu 16+.
 Either passes review; pick one and keep it across updates.
 
 ### EU Digital Services Act (trader status)
@@ -227,7 +227,7 @@ one who skips the EU, and Apple can't decide it for you.
   no French declaration (section 6).
 - iPhone and iPad Apps on Apple Silicon Mac: **uncheck** "Make this app
   available". Otherwise the iPad app shows up in the Mac App Store, where
-  people look for Sill for Mac, and on a Mac it would only stream that Mac to
+  people look for Vyu for Mac, and on a Mac it would only stream that Mac to
   itself.
 - iPhone and iPad Apps on Apple Vision Pro: **uncheck** "Make this app
   available on Apple Vision Pro". Nobody has tried it there.
@@ -242,14 +242,14 @@ one who skips the EU, and Apple can't decide it for you.
 Why that is the right answer. Apple: "'Collect' refers to transmitting data off
 the device in a way that allows you and/or your third-party partners to access
 it for a period longer than what is necessary to service the transmitted
-request in real time." Sill sends data only to the user's own Mac, which the
+request in real time." Vyu sends data only to the user's own Mac, which the
 developer can't reach:
 
 - Once a second, a stats report: frame rate, frame age, round trip, and the
   device's name and model, for example `iPad (iPad14,1)`. iOS gives apps a
   generic name ("iPad"), so the model is what tells devices apart. It goes to
   the Mac the device is connected to, which shows it in its menu and writes it
-  in its own log on that Mac (`~/Library/Logs/Sill`).
+  in its own log on that Mac (`~/Library/Logs/Vyu`).
 - Taps, pointer moves, scrolls, three-finger gestures, keys, typed text, the
   menu items chosen and the panel size go to the same Mac. The Mac sends back the picture, window
   titles, thumbnails, app icons, its name, the menus of the app in use (their
@@ -264,7 +264,7 @@ developer can't reach:
   app reads the clipboard only through the system's Paste control, never by
   itself.
 - The sound (from the version after 0.5.1, a beta; docs/audio-plan.md), while
-  Send Audio is on (Sill for Mac's switch, or a device's Settings panel's, which
+  Send Audio is on (Vyu for Mac's switch, or a device's Settings panel's, which
   turns it on for every device): the Mac sends
   the sound of what streams (the window's app, or every app for the Desktop),
   which the device plays as it arrives and never records or saves, and the
@@ -273,13 +273,13 @@ developer can't reach:
   user's own Mac, so the answer stays the same.
 - Pairing (once per device, at home or for Remote Access) sends the device's
   public key, name and model to that Mac, which keeps them in its list of
-  paired devices (Sill for Mac's Settings › Devices, where they can be
+  paired devices (Vyu for Mac's Settings › Devices, where they can be
   removed).
 - Kept on the device only: each Mac's thumbnail order, the names of Macs
   seen with Direct Wireless Connection on, which steps of the first-run
   tour were seen (or that it was skipped), whether three-finger gestures,
   Share Clipboard and Paste on ‹Mac› Right Away are on, whether the sound from
-  the Mac is muted, and the clipboard's change count Sill last handled (never
+  the Mac is muted, and the clipboard's change count Vyu last handled (never
   its contents); the
   device's key and the paired
   Macs, each with its key's fingerprint, its name and, with Remote Access, its
@@ -288,7 +288,7 @@ developer can't reach:
 - No analytics, crash reporting, ads, third-party SDKs or servers, and no
   tracking. The iOS app makes no request of its own to anything but the Mac:
   there is no `URLSession` and no web view in it or in StreamProtocol, on main
-  or on the remote-access branch. Its web links (`SillLinks`) open in Safari.
+  or on the remote-access branch. Its web links (`VyuLinks`) open in Safari.
 
 Keep three things saying the same: this label, `PrivacyInfo.xcprivacy`
 (tracking false, no collected data types) and the privacy policy page. Answer
@@ -306,23 +306,23 @@ Free, with no account and no servers. Use any window on your Mac, or the whole d
 ### Description (4,000 characters at most)
 
 0.6.0's description, as entered in App Store Connect on 2026-11-02 (3,350 characters; 0.5.1 had
-another, 3,302 characters, beginning "Sill shows a window from your Mac, or its whole desktop…", which
+another, 3,302 characters, beginning "Vyu shows a window from your Mac, or its whole desktop…", which
 this file doesn't hold). Against the 0.5.1-era block this file held before, it has the clipboard's
 bullet in "Made for touch" (after "Type with"; docs/clipboard-plan.md), the sound's in "Smooth and
 sharp" (after "Set quality"; PR #94, docs/audio-plan.md: Noah's D2 of 2026-11-02 kept the sound in
-0.6.0's words), no "Sill doesn’t play sound from your Mac." in "Good to know", and "a Mac with macOS
-14 or later" without "Apple silicon and" (D1: Sill for Mac is universal from 0.6.0). Both bullets
-need Sill for Mac 0.6.0, the download since that release. "Beta" goes on the sound, never on the
+0.6.0's words), no "Vyu doesn’t play sound from your Mac." in "Good to know", and "a Mac with macOS
+14 or later" without "Apple silicon and" (D1: Vyu for Mac is universal from 0.6.0). Both bullets
+need Vyu for Mac 0.6.0, the download since that release. "Beta" goes on the sound, never on the
 app: guideline 2.2 keeps betas and trials of an app off the App Store (TestFlight is for those).
 
 ```text
-Sill puts your Mac on your iPhone and iPad. Pick any window, or the whole desktop, and use it with touch, a trackpad, a keyboard or Apple Pencil. Your apps keep running on your Mac. Sill shows them and sends back what you do.
+Vyu puts your Mac on your iPhone and iPad. Pick any window, or the whole desktop, and use it with touch, a trackpad, a keyboard or Apple Pencil. Your apps keep running on your Mac. Vyu shows them and sends back what you do.
 
-Sill needs the free Sill for Mac on the Mac you want to use. Get it at getsill.app. It runs on a Mac with macOS 14 or later.
+Vyu needs the free Vyu for Mac on the Mac you want to use. Get it at getsill.app. It runs on a Mac with macOS 14 or later.
 
 Get started
-• Open Sill for Mac and allow Screen Recording and Accessibility.
-• Open Sill on your iPhone or iPad. Your Mac shows up. Tap it. The first time, scan the code your Mac shows.
+• Open Vyu for Mac and allow Screen Recording and Accessibility.
+• Open Vyu on your iPhone or iPad. Your Mac shows up. Tap it. The first time, scan the code your Mac shows.
 • Pick a window from the Apps list, or tap Desktop to see the whole screen.
 • The first time, a short tour shows you the controls.
 
@@ -330,9 +330,9 @@ Made for touch
 • Tap to click. Touch and hold to right-click. Drag to scroll.
 • Apple Pencil works as a mouse, with hover on iPad models that support it.
 • Hold your device upright for a laptop layout: the picture on top, a trackpad and a row of keys below. On iPhone, turn on Larger Picture to give a window’s picture more of the screen.
-• On iPhone Duo, open it flat and your Mac fills the inner display. Half open, it’s a laptop: the picture above the fold, a trackpad and keys below. Closed, Sill runs on the cover display.
+• On iPhone Duo, open it flat and your Mac fills the inner display. Half open, it’s a laptop: the picture above the fold, a trackpad and keys below. Closed, Vyu runs on the cover display.
 • Type with the on-screen keyboard, or on a hardware keyboard as soon as you connect, with shortcuts and Esc. A trackpad or a mouse scrolls the window under the pointer.
-• Copy text on your Mac and paste it on your iPhone or iPad. To paste on your Mac what you copied on your device, tap Paste in Sill: it goes where your Mac’s cursor is.
+• Copy text on your Mac and paste it on your iPhone or iPad. To paste on your Mac what you copied on your device, tap Paste in Vyu: it goes where your Mac’s cursor is.
 • Swipe and pinch with three fingers for Mission Control, App Exposé, Spaces, Apps and Show Desktop.
 • Use the menus of the app you’re in: tap Menus in the bar, or on iPad with iPadOS 26 or later, use the menu bar at the top of the screen.
 • Switch windows from live thumbnails in the bar. Touch and hold one to close, minimize or go full screen. Drag it to reorder.
@@ -342,36 +342,36 @@ Made for touch
 Smooth and sharp
 • Up to 120 frames per second on displays that support it.
 • Set quality, resolution and frame rate from your iPhone or iPad.
-• Hear sound from your Mac in step with the picture, a beta feature that is on unless you turn off Send Audio in Sill’s settings, on your Mac or your iPhone or iPad. Mute it on any device in Sill’s settings.
+• Hear sound from your Mac in step with the picture, a beta feature that is on unless you turn off Send Audio in Vyu’s settings, on your Mac or your iPhone or iPad. Mute it on any device in Vyu’s settings.
 
 Your Mac, your network
 • Connect over Wi-Fi, or over a USB cable.
 • Mac nearby but on another network? Turn on Direct Wireless Connection on the Mac and connect straight to it.
 • Pair each device with your Mac once by scanning a code. Over a USB cable it pairs by itself. By default your Mac lets in only the devices you paired, and every connection is encrypted.
-• Away from home, reach your Mac through your own VPN. Sill starts at a quality a slower connection can carry, tells you when the connection can’t keep up, and moves back to your home network by itself when you get home.
+• Away from home, reach your Mac through your own VPN. Vyu starts at a quality a slower connection can carry, tells you when the connection can’t keep up, and moves back to your home network by itself when you get home.
 
 Private
 • No account, no ads, no tracking.
-• Sill has no servers and collects no data. The picture and what you type go between your devices and your Mac, and to no one else.
-• Sill is free and open source (Apache 2.0): https://github.com/cuongnq93/sill
+• Vyu has no servers and collects no data. The picture and what you type go between your devices and your Mac, and to no one else.
+• Vyu is free and open source (Apache 2.0): https://github.com/cuongnq93/vyu
 
 Good to know
-• Sill shows one window, or the whole desktop, at a time.
-• Sill for Mac comes from getsill.app, not the Mac App Store.
+• Vyu shows one window, or the whole desktop, at a time.
+• Vyu for Mac comes from getsill.app, not the Mac App Store.
 ```
 
 Local-only build: delete the bullet that starts "Away from home" (3,129 characters).
 
 The source is public under the Apache License 2.0 (since 2026-09-26), so the
-listing may call Sill open source, as the live description does and the last
+listing may call Vyu open source, as the live description does and the last
 bullet of "Private" does.
 
-The pairing bullet says "By default" because Require pairing, in Sill for
+The pairing bullet says "By default" because Require pairing, in Vyu for
 Mac's Settings › Devices, can be turned off: then any device on the Mac's
 network can connect, still encrypted. Before pairing at home (PR #37) a bullet
-here said that any iPhone or iPad with Sill on the same network could connect;
+here said that any iPhone or iPad with Vyu on the same network could connect;
 this text is for a build with pairing at home, the first one to App Review, with
-a Sill for Mac that has it at the download URL (Before you submit).
+a Vyu for Mac that has it at the download URL (Before you submit).
 
 Apple's trademark rules keep its product names singular and never possessive
 in public copy, here and on the site: "sound from your Mac" and "Mac computers
@@ -391,7 +391,7 @@ desktop,screen,window,streaming,mirror,control,access,trackpad,keyboard,pencil,w
 ```
 
 The name, the subtitle and the developer name are already searchable, so
-"Sill", "remote", "display" and "Mac" aren't repeated. No other app's or
+"Vyu", "remote", "display" and "Mac" aren't repeated. No other app's or
 company's name.
 
 ### Other version fields
@@ -400,7 +400,7 @@ company's name.
 |---|---|
 | Support URL | `https://getsill.app/support` |
 | Marketing URL (optional) | `https://getsill.app` |
-| Version | 0.6.1 for the next version, the same number as the next Sill for Mac (main says it since App Review approved 0.6.0; docs/release-checklist.md, part 2's first item). 0.6.0 (1276) was the third, shipped, the same number as Sill for Mac 0.6.0 (main said it from 2026-10-31; 0.5.5 was its pre-release number, carried by the TestFlight builds and the nightlies before the release), created in App Store Connect on 2026-11-02. 0.5.1 was the second, the same number as Sill for Mac 0.5.1. The first was 0.5 (App Store Connect proposed 1.0 for a new app; the build said 0.5) |
+| Version | 0.6.1 for the next version, the same number as the next Vyu for Mac (main says it since App Review approved 0.6.0; docs/release-checklist.md, part 2's first item). 0.6.0 (1276) was the third, shipped, the same number as Vyu for Mac 0.6.0 (main said it from 2026-10-31; 0.5.5 was its pre-release number, carried by the TestFlight builds and the nightlies before the release), created in App Store Connect on 2026-11-02. 0.5.1 was the second, the same number as Vyu for Mac 0.5.1. The first was 0.5 (App Store Connect proposed 1.0 for a new app; the build said 0.5) |
 | Copyright | `2026 Noah Saffer` (App Store Connect adds the ©) |
 | App Previews | None for the first version. They are optional, and the sizzle reel can't be one: 2.3.4 allows only captures of the app itself, and previews run 15 to 30 seconds. |
 | Screenshots | Section 9 |
@@ -416,17 +416,17 @@ Test for every build (the build › Test Details): for a later build, say what
 changed since the build before.
 
 ```text
-Made for iPhone Duo. Open it flat and your Mac fills the inner display. Half open, it’s a laptop: the picture above the fold, a trackpad and keys below. Closed, Sill runs on the cover display. Nothing you touch sits on the fold.
+Made for iPhone Duo. Open it flat and your Mac fills the inner display. Half open, it’s a laptop: the picture above the fold, a trackpad and keys below. Closed, Vyu runs on the cover display. Nothing you touch sits on the fold.
 
-Away from home, Sill now starts at a quality a slower connection can carry, tells you when the connection can’t keep up and offers a quality it can, and moves your session back to your home network by itself when you get home. Also fixed: if your Mac showed twice away from home after Sill for Mac 0.4.0 gave it a new key, the row that didn’t work now connects, and the other goes. For the away quality and the notice, update Sill for Mac to 0.5.1 from getsill.app: from this release on, both apps share one version number.
+Away from home, Vyu now starts at a quality a slower connection can carry, tells you when the connection can’t keep up and offers a quality it can, and moves your session back to your home network by itself when you get home. Also fixed: if your Mac showed twice away from home after Vyu for Mac 0.4.0 gave it a new key, the row that didn’t work now connects, and the other goes. For the away quality and the notice, update Vyu for Mac to 0.5.1 from getsill.app: from this release on, both apps share one version number.
 ```
 
 Local-only build (0.5.1's other changes are all away from home's):
 
 ```text
-Made for iPhone Duo. Open it flat and your Mac fills the inner display. Half open, it’s a laptop: the picture above the fold, a trackpad and keys below. Closed, Sill runs on the cover display. Nothing you touch sits on the fold.
+Made for iPhone Duo. Open it flat and your Mac fills the inner display. Half open, it’s a laptop: the picture above the fold, a trackpad and keys below. Closed, Vyu runs on the cover display. Nothing you touch sits on the fold.
 
-Sill for iPhone and iPad and Sill for Mac now share one version number: this is 0.5.1, with Sill for Mac 0.5.1 from getsill.app.
+Vyu for iPhone and iPad and Vyu for Mac now share one version number: this is 0.5.1, with Vyu for Mac 0.5.1 from getsill.app.
 ```
 
 0.6.0's, as entered in App Store Connect on 2026-11-02 (3,395 characters): what changed on the
@@ -445,21 +445,21 @@ Pinch to zoom: two fingers zoom the picture up to 5× around the point between t
 
 Hold a window’s thumbnail and its close, minimize and full-screen controls now show after half a second, not a second and a half. To hold longer or shorter, from 0.2 to 2 seconds, use Hold to Show Window Controls in Settings.
 
-Fixed: after Sill sat in the background for hours, it could stop finding your Mac until you closed and reopened it. Sill now looks again when you come back, keeps trying for a few minutes while your Mac doesn’t answer (when it’s asleep, say), and connects when it does.
+Fixed: after Vyu sat in the background for hours, it could stop finding your Mac until you closed and reopened it. Vyu now looks again when you come back, keeps trying for a few minutes while your Mac doesn’t answer (when it’s asleep, say), and connects when it does.
 
 Type in Chinese, Japanese, Korean and other languages that compose their text, and dictate: you compose and choose on your iPhone or iPad, with the keyboards and dictation languages you set up in Settings, and what you choose is typed on your Mac.
 
-Your Mac computers now show as tiles, each with its screen as you last left it. Touch and hold one to put it in a group, such as Home or Work. To list them instead, tap the button beside Connect to a Mac; Sill remembers your choice.
+Your Mac computers now show as tiles, each with its screen as you last left it. Touch and hold one to put it in a group, such as Home or Work. To list them instead, tap the button beside Connect to a Mac; Vyu remembers your choice.
 
-Copy and paste between your Mac and your iPhone or iPad: text you copy on your Mac is ready to paste here, and Paste in Sill pastes what you copied here where your Mac’s cursor is. Share Clipboard, in Sill’s settings on either, turns it off and on. It needs Sill for Mac from this release.
+Copy and paste between your Mac and your iPhone or iPad: text you copy on your Mac is ready to paste here, and Paste in Vyu pastes what you copied here where your Mac’s cursor is. Share Clipboard, in Vyu’s settings on either, turns it off and on. It needs Vyu for Mac from this release.
 
-Sound from your Mac, a beta feature: your iPhone or iPad plays the sound of the window you’re using, or of every app for the Desktop, a moment behind the picture. Send Audio in Sill’s settings on your iPhone or iPad, or in the Sill menu on your Mac, turns it off and on for every device, and Mute in Sill’s settings silences it on one device. It needs Sill for Mac from this release.
+Sound from your Mac, a beta feature: your iPhone or iPad plays the sound of the window you’re using, or of every app for the Desktop, a moment behind the picture. Send Audio in Vyu’s settings on your iPhone or iPad, or in the Vyu menu on your Mac, turns it off and on for every device, and Mute in Vyu’s settings silences it on one device. It needs Vyu for Mac from this release.
 
-Aa now starts at Off, which leaves your Mac’s window as it is, and sliding it back to Off puts a window Sill resized back to its own size right away. That needs Sill for Mac from this release: with an earlier one, Off only stops the resizing. On Sill’s virtual display a window always fits, so Aa has no Off there. Aa is dimmed while the Desktop shows: it sizes a window.
+Aa now starts at Off, which leaves your Mac’s window as it is, and sliding it back to Off puts a window Vyu resized back to its own size right away. That needs Vyu for Mac from this release: with an earlier one, Off only stops the resizing. On Vyu’s virtual display a window always fits, so Aa has no Off there. Aa is dimmed while the Desktop shows: it sizes a window.
 
-While your Mac is locked, Sill shows its lock screen and nothing else, and while it is switched to another user, your iPhone or iPad says so. The Apps list, your Mac’s menus, its sound and the clipboard wait until it is unlocked.
+While your Mac is locked, Vyu shows its lock screen and nothing else, and while it is switched to another user, your iPhone or iPad says so. The Apps list, your Mac’s menus, its sound and the clipboard wait until it is unlocked.
 
-After this update, the tour of Sill’s controls shows once more, with what’s new marked New. Take the Tour, at the bottom of Settings, shows it again any time.
+After this update, the tour of Vyu’s controls shows once more, with what’s new marked New. Take the Tour, at the bottom of Settings, shows it again any time.
 ```
 
 The pinch's paragraph (PR #196) sat in 0.5.1's block above, which App Store Connect showed for 0.5.1;
@@ -481,7 +481,7 @@ Esc and scrolling with a trackpad or a mouse showed on the iPad through Universa
 description's keyboard bullet, README's How it works and the support page.
 
 Other languages and dictation (#147, issue #138, 247 characters) rest on its author's device test: Zhuyin on a
-Magic Keyboard and on the on-screen keyboard, and Chinese dictation, on an iPad Air against Sill for Mac 0.5.1
+Magic Keyboard and on the on-screen keyboard, and Chinese dictation, on an iPad Air against Vyu for Mac 0.5.1
 (2026-10-17), and on Pinyin, Japanese and Korean in the iPad simulator, each committed once (2026-10-26,
 docs/DEVELOPMENT.md). Its words are in this draft, README's How it works and the support page; the reporter's
 test of the TestFlight build (Pinyin, Japanese, Korean, English dictation, Control-Space with one keyboard) is
@@ -506,7 +506,7 @@ both.
   device's `DeviceTLS` in iOSClient/StreamClient+Home.swift builds on), each
   end pinned to the other's key: away from home since Remote Access (PR #13,
   ba91136), and at home since pairing at home (PR #37). A Release build never
-  opens a plain connection; only a Debug build still dials an older Sill for
+  opens a plain connection; only a Debug build still dials an older Vyu for
   Mac's plain TCP door (`NWParameters(tls: nil, tcp: tcp)`,
   `DeviceTLS.plain`). The iOS app makes no HTTPS requests. Before Remote
   Access, the iOS app and StreamProtocol imported no CryptoKit, CommonCrypto
@@ -521,7 +521,7 @@ both.
   does your app implement?" The answer is "None of the algorithms mentioned
   above". The other choices are for proprietary algorithms, or standard ones
   the app implements itself instead of Apple's.
-- Look again only if Sill ever ships its own cipher code or a third-party
+- Look again only if Vyu ever ships its own cipher code or a third-party
   crypto library.
 - Apple adds that an app with exempt encryption "might" need a year-end
   self-classification report to the U.S. government. BIS's rule of March 29,
@@ -544,36 +544,36 @@ Plain ASCII on purpose, so every character is one byte.
 
 ```text
 PURPOSE AND AUDIENCE
-Sill is a general-purpose remote desktop for the user's own Mac: it mirrors the whole Mac (the Desktop button) or any window of any app the user picks. It sends touch, trackpad, keyboard and Apple Pencil input back, so a Mac app can be used from another room or away from home, with no cloud service. It is for people who own a Mac and an iPhone or iPad. Every app runs and draws on the Mac; the iOS app shows the picture and lists the menus of the Mac app in front so they can be chosen by touch. Its Apps list shows only apps already installed on that Mac.
+Vyu is a general-purpose remote desktop for the user's own Mac: it mirrors the whole Mac (the Desktop button) or any window of any app the user picks. It sends touch, trackpad, keyboard and Apple Pencil input back, so a Mac app can be used from another room or away from home, with no cloud service. It is for people who own a Mac and an iPhone or iPad. Every app runs and draws on the Mac; the iOS app shows the picture and lists the menus of the Mac app in front so they can be chosen by touch. Its Apps list shows only apps already installed on that Mac.
 
 ACCOUNTS AND PURCHASES
 None: no account, no sign-in, no in-app purchase, no ads. No demo account is needed.
 
 EXTERNAL SERVICES
-None. The app talks only to the user's own Mac, found with Bonjour on the local network, over TLS 1.3 after a one-time pairing. Optional Remote Access uses a VPN the user already runs (such as Tailscale) or a port the user forwards; Sill runs no server. No analytics, AI, payment or login service.
+None. The app talks only to the user's own Mac, found with Bonjour on the local network, over TLS 1.3 after a one-time pairing. Optional Remote Access uses a VPN the user already runs (such as Tailscale) or a port the user forwards; Vyu runs no server. No analytics, AI, payment or login service.
 
 REGIONS
 The app works the same in every region.
 
 REGULATED OR THIRD-PARTY MATERIAL
-Not applicable. Sill shows only the user's own Mac and its apps.
+Not applicable. Vyu shows only the user's own Mac and its apps.
 
 NO VPN FUNCTIONALITY
-Sill creates, configures and operates no VPN and uses no Network Extension (no NEVPNManager, tunnel or proxy provider, no such entitlement). It uses only Network.framework (TCP with TLS 1.3). "VPN" appears only because a user may optionally reach their Mac through a VPN they already run themselves. It collects no user information through VPN or anything else, and shares nothing with third parties.
+Vyu creates, configures and operates no VPN and uses no Network Extension (no NEVPNManager, tunnel or proxy provider, no such entitlement). It uses only Network.framework (TCP with TLS 1.3). "VPN" appears only because a user may optionally reach their Mac through a VPN they already run themselves. It collects no user information through VPN or anything else, and shares nothing with third parties.
 
 WHAT YOU NEED
 - A Mac with Apple silicon or Intel and macOS 14 or later.
 - An iPhone or iPad on the same Wi-Fi network.
-- Sill for Mac 0.6.0 or later, free: https://getsill.app/download (Developer ID, notarized).
+- Vyu for Mac 0.6.0 or later, free: https://getsill.app/download (Developer ID, notarized).
 
 SET UP THE MAC (about 2 minutes)
-1. Download Sill for Mac, move it to Applications and open it. It lives in the menu bar and opens its Settings on Permissions.
-2. Screen Recording: click Allow..., turn on Sill in System Settings, then click Quit & Reopen.
-3. Accessibility: click Allow... and turn on Sill.
+1. Download Vyu for Mac, move it to Applications and open it. It lives in the menu bar and opens its Settings on Permissions.
+2. Screen Recording: click Allow..., turn on Vyu in System Settings, then click Quit & Reopen.
+3. Accessibility: click Allow... and turn on Vyu.
 4. If macOS asks about the local network, click Allow. The pane then says "You're all set."
 
 CONNECT AND PAIR (once per device)
-5. Open Sill on the iPhone or iPad and allow Local Network access.
+5. Open Vyu on the iPhone or iPad and allow Local Network access.
 6. The Mac appears under "Connect to a Mac", marked "Not paired". Tap it.
 7. The Mac shows a QR code and a 12-digit code. Scan it with the device's camera, or tap Enter Code Instead and type it. The Mac's desktop appears. Over a USB-C cable the device pairs by itself while the Mac is unlocked.
 
@@ -584,17 +584,17 @@ WHAT TO TRY
 - Hold the device upright for a laptop layout with a trackpad and keys.
 - Settings (gear): Quality, Resolution and Frame Rate; Disconnect at the bottom.
 
-NEW IN 0.6.0 (the first three need Sill for Mac 0.6.0)
-- Clipboard: copy text on the Mac, paste it on the device. Copy on the device, return to Sill, tap Paste on the chip, then Command-V on the Mac.
-- Sound (optional beta feature): Send Audio (Beta), in the Sill menu, is on; the device plays it. Mute is in the device's Settings.
+NEW IN 0.6.0 (the first three need Vyu for Mac 0.6.0)
+- Clipboard: copy text on the Mac, paste it on the device. Copy on the device, return to Vyu, tap Paste on the chip, then Command-V on the Mac.
+- Sound (optional beta feature): Send Audio (Beta), in the Vyu menu, is on; the device plays it. Mute is in the device's Settings.
 - Lock the Mac (Control-Command-Q): the device shows only its lock screen; tap Keyboard and type the password to unlock it.
 - Pinch to zoom the picture. Macs show as tiles on the connect screen. The tour marks what is new after an update.
 
 IF THE MAC DOES NOT APPEAR
-Guest or office networks can keep devices apart: use a USB-C cable, or turn on Direct Wireless Connection in the Sill menu and tap Search Nearby.
+Guest or office networks can keep devices apart: use a USB-C cable, or turn on Direct Wireless Connection in the Vyu menu and tap Search Nearby.
 
 REMOTE ACCESS (optional)
-Turn on Remote Access... in the Sill menu while the device is connected; it can then reach the Mac from another network through the user's own VPN.
+Turn on Remote Access... in the Vyu menu while the device is connected; it can then reach the Mac from another network through the user's own VPN.
 
 VIDEO
 The attached screen recording, on a physical device, shows pairing, streaming a window, input, menus and Settings.
@@ -604,7 +604,7 @@ Local-only build: delete the REMOTE ACCESS (optional) paragraph.
 
 The notes for 0.6.0 are 3,993 bytes (local-only 3,819), all ASCII, as this file's measure counts them
 (the block's last newline included). App Store Connect copies 0.5.1's notes into a new version: replace
-them with this block. Against 0.5.1's they ask for Sill for Mac 0.6.0 (the clipboard, the sound and the
+them with this block. Against 0.5.1's they ask for Vyu for Mac 0.6.0 (the clipboard, the sound and the
 locked Mac are its), say Apple silicon or Intel (the Mac download is universal from 0.6.0), and add NEW
 IN 0.6.0, with the sound's line (a beta feature, PR #94: "Beta" stays on the feature, never on the app,
 guideline 2.2) and Mute. To make room: PURPOSE AND AUDIENCE loses "It lets people use their Mac from
@@ -633,17 +633,17 @@ camera:
 
 | # | Shot | What must be visible |
 |---|---|---|
-| 1 | The Mac and an iPad side by side | Both screens on, Sill not yet installed |
-| 2 | Download Sill for Mac from the download page, move it to Applications, open it | The page, the file, Sill opening its Settings on Permissions |
+| 1 | The Mac and an iPad side by side | Both screens on, Vyu not yet installed |
+| 2 | Download Vyu for Mac from the download page, move it to Applications, open it | The page, the file, Vyu opening its Settings on Permissions |
 | 3 | Screen Recording: Allow…, the switch in System Settings, Quit & Reopen | The System Settings switch turning on |
 | 4 | Accessibility: Allow…, the switch; the pane says "You're all set." | Both permissions allowed |
-| 5 | Open Sill on the iPad, Allow Local Network, the Mac appears ("Not paired"), tap it: the Mac's pairing window comes up, the iPad's camera reads its code | The Mac found without typing anything; the code scanned once; the Mac's desktop on the iPad |
+| 5 | Open Vyu on the iPad, Allow Local Network, the Mac appears ("Not paired"), tap it: the Mac's pairing window comes up, the iPad's camera reads its code | The Mac found without typing anything; the code scanned once; the Mac's desktop on the iPad |
 | 6 | Apps, pick Notes (a note written for the shoot); then Menus, Format, and a style for a line | The same window on both screens; the style chosen on the iPad applied on the Mac |
 | 7 | Touch: tap to click, drag to scroll, touch and hold for a right-click menu; Apple Pencil moving the pointer, with hover if the iPad supports it | Each action landing on the Mac at the same moment |
 | 8 | Keyboard: type a sentence into the note | The letters appearing on the Mac too |
 | 9 | Turn the iPad upright: the laptop layout; move the pointer with the trackpad, click, two-finger scroll; three fingers up for Mission Control and down again; switch windows from a thumbnail; touch and hold one for its window buttons | The trackpad driving the Mac's pointer; Mission Control opening and closing on the Mac |
-| 10 | Settings (the gear): change Quality, show the same value in the Sill menu on the Mac, then Disconnect | The panel and the Mac's menu agreeing; the iPad back on "Connect to a Mac" |
-| 11 | Only for a build with Remote Access: the iPad, paired in shot 5, connected at home; Remote Access… in the Sill menu, turned on while it is connected (its Settings panel then says how it reaches the Mac away from home); then the iPad on cellular or a hotspot with the VPN on, connecting and streaming | The stream with the iPad off the Mac's network, with no second pairing |
+| 10 | Settings (the gear): change Quality, show the same value in the Vyu menu on the Mac, then Disconnect | The panel and the Mac's menu agreeing; the iPad back on "Connect to a Mac" |
+| 11 | Only for a build with Remote Access: the iPad, paired in shot 5, connected at home; Remote Access… in the Vyu menu, turned on while it is connected (its Settings panel then says how it reaches the Mac away from home); then the iPad on cellular or a hotspot with the VPN on, connecting and streaming | The stream with the iPad off the Mac's network, with no second pairing |
 | 12 | The same Mac on an iPhone: pair it (tap the Mac, scan the code), pick a window, type a word | The app on iPhone too |
 
 Optional, if time allows: an iPad on a USB-C cable (the row says "Wired"; an
@@ -691,10 +691,10 @@ The first plan, five per set, before the captions:
 
 ### How to capture them
 
-Use the real app in the simulator, connected to Sill.app on this Mac. The
+Use the real app in the simulator, connected to Vyu.app on this Mac. The
 simulator's Bonjour browsing runs in the Mac's own mDNSResponder, so the app in
-the simulator finds Sill.app exactly as a device on the network would. The
-layout harness (`-SillLayout` and the other `-Sill…` launch arguments) draws a
+the simulator finds Vyu.app exactly as a device on the network would. The
+layout harness (`-VyuLayout` and the other `-Vyu…` launch arguments) draws a
 fake screen with a black picture: it is for checking layouts, not for App Store
 screenshots.
 
@@ -705,10 +705,10 @@ screenshots.
 
    ```sh
    cd ~/Downloads/winstream   # the checkout you submit from
-   xcodebuild -project iOSClient/Sill.xcodeproj -scheme Sill -configuration Release \
-     -destination 'generic/platform=iOS Simulator' -derivedDataPath ~/Desktop/sill-shots/build \
+   xcodebuild -project iOSClient/Vyu.xcodeproj -scheme Vyu -configuration Release \
+     -destination 'generic/platform=iOS Simulator' -derivedDataPath ~/Desktop/vyu-shots/build \
      ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
-   APP=~/Desktop/sill-shots/build/Build/Products/Release-iphonesimulator/Sill.app
+   APP=~/Desktop/vyu-shots/build/Build/Products/Release-iphonesimulator/Vyu.app
    ```
 
 3. Boot the simulator, give it a clean status bar, install and launch:
@@ -719,12 +719,12 @@ screenshots.
    xcrun simctl status_bar "$SIM" override --time 9:41 --dataNetwork wifi --wifiMode active \
      --wifiBars 3 --cellularMode notSupported --batteryState discharging --batteryLevel 100
    xcrun simctl install "$SIM" "$APP"
-   xcrun simctl launch "$SIM" io.github.cuongnq93.sill
+   xcrun simctl launch "$SIM" io.github.cuongnq93.vyu
    ```
 
-4. Pair the simulator once. It runs on this Mac, and Sill for Mac never opens
+4. Pair the simulator once. It runs on this Mac, and Vyu for Mac never opens
    its pairing window for a device on the Mac itself, so choose Pair iPhone or
-   iPad… in the Sill menu first, then click the Mac's row in Simulator, click
+   iPad… in the Vyu menu first, then click the Mac's row in Simulator, click
    Enter Code Instead in the card that opens (the simulator has no camera) and
    type the 12 digits the Mac's window shows; the Mac's desktop then appears.
    Set up each screen with the mouse.
@@ -736,7 +736,7 @@ screenshots.
 5. Capture each one and turn it into a JPEG without alpha:
 
    ```sh
-   cd ~/Desktop/sill-shots
+   cd ~/Desktop/vyu-shots
    xcrun simctl io "$SIM" screenshot --mask=ignored raw.png
    sips -s format jpeg -s formatOptions best raw.png --out iphone-1-laptop.jpg
    sips -g pixelWidth -g pixelHeight -g hasAlpha iphone-1-laptop.jpg
@@ -747,8 +747,8 @@ screenshots.
    landscape shot must read 2868 × 1320 (iPhone) or 2752 × 2064 (iPad). If one
    comes out upright with the picture on its side, turn it with `sips -r 90` or
    `sips -r 270`, whichever puts it right.
-6. Afterwards: `xcrun simctl status_bar "$SIM" clear`, quit Sill in the
-   simulator so it stops streaming, and remove the simulator in Sill's
+6. Afterwards: `xcrun simctl status_bar "$SIM" clear`, quit Vyu in the
+   simulator so it stops streaming, and remove the simulator in Vyu's
    Settings › Devices on the Mac.
 
 Good to know:
@@ -756,9 +756,9 @@ Good to know:
 - The connect row's link word and the Settings panel's readout show what the
   simulator sees, not what a device would. The row said "Wired" on 2026-09-25
   because the Mac's cable link to the iPad was up. Both are real UI.
-- Never `simctl io … recordVideo` while Sill.app streams. The simulator's
+- Never `simctl io … recordVideo` while Vyu.app streams. The simulator's
   recorder takes the Mac's video encoder at a higher priority and starves
-  Sill's stream. Screenshots are fine.
+  Vyu's stream. Screenshots are fine.
 - The simulator has no Apple Pencil hover. Leave Pencil to the demo video.
 
 ### What may appear in the picture
@@ -768,16 +768,16 @@ Everything in the stream is Noah's Mac. Stage it like a set.
 Never in frame:
 
 - The Mac's name if it holds yours. The connect screen and the Settings panel
-  show it ("Noah's MacBook Pro" today). For the shoot, rename the Mac (Sill's
+  show it ("Noah's MacBook Pro" today). For the shoot, rename the Mac (Vyu's
   Settings › General › Change It in Sharing Settings…), for example to
-  "MacBook Pro", quit and reopen Sill.app so Bonjour carries the new name, and
+  "MacBook Pro", quit and reopen Vyu.app so Bonjour carries the new name, and
   change it back after.
 - Mail, Messages, Photos, Contacts, and Calendar or Reminders with real items.
 - A browser with your tabs, bookmarks, history or accounts.
 - Password managers, Terminal (your user name is in the prompt), code editors
   with private code, and Finder windows with your files or your home folder.
 - Tailscale and other VPN menus or admin pages (they show tailnet names and
-  addresses), Sill's log (device names and addresses), and System Settings
+  addresses), Vyu's log (device names and addresses), and System Settings
   panes that show your Apple Account.
 - Notifications: turn on Do Not Disturb on the Mac and on the device.
 - Wi-Fi network names, your location (Weather's "My Location", Maps), desktop
@@ -810,16 +810,16 @@ Safe:
   characters; review notes 3,926 bytes (local-only 3,219) of 4,000, all
   ASCII; the rest unchanged.
 - With pairing at home (PR #37) and the gestures (PR #38), for the release of
-  Sill for Mac 0.4.0 with build 0.5 (2), the same script: description 2,437
+  Vyu for Mac 0.4.0 with build 0.5 (2), the same script: description 2,437
   (local-only 2,382) of 4,000 characters; review notes 3,948
   bytes (local-only 3,592) of 4,000, all ASCII, after they lost the
-  Mac menu's agreeing values, a clause on encryption in WHAT SILL IS and
+  Mac menu's agreeing values, a clause on encryption in WHAT VYU IS and
   REMOTE ACCESS, the pairing that REMOTE ACCESS no longer needs and a sentence
   of IF THE MAC DOES NOT APPEAR, and gained the three-finger gestures and the
   rule that Remote Access is turned on while the paired device is connected
   (a device learns the Mac's addresses only from a session with Remote Access
   on); the rest unchanged.
-- For 0.5.1 (4) with Sill for Mac 0.5.1, PR #39's away from home, PR #46 and
+- For 0.5.1 (4) with Vyu for Mac 0.5.1, PR #39's away from home, PR #46 and
   the iPhone Duo text, the same script: description 2,792 (local-only 2,571)
   of 4,000 characters; review notes 3,995 bytes (local-only 3,592) of 4,000,
   all ASCII; What's New 753 and 358 characters; the rest unchanged.
@@ -837,7 +837,7 @@ Safe:
   description block as it stands here, Larger Picture's sentence included:
   3,044 characters; its keyboard paragraph of the next What's New 247.
 - With the sound (PR #94, a beta feature, 2026-10-20), the blocks as the next version would have
-  them: the description with its sound bullet and without "Sill doesn’t play sound from your Mac."
+  them: the description with its sound bullet and without "Vyu doesn’t play sound from your Mac."
   3,174 characters (3,044 now, and 3,003 without that line while the bullet waits, each without
   the block's last newline); the next What's New's sound paragraph 303 characters (the draft
   1,101); the review notes with their WHAT TO TRY line and without "It lets people use their Mac
@@ -859,20 +859,20 @@ Safe:
   characters; the rest unchanged.
 - With the sound's two switches in the device's Settings panel (Noah, 2026-10-27: Send Audio set
   from a device for every device, Mute for each device, no Sound button), the sound's bullet 207
-  characters ("on unless you turn off", since #236) and the description with it 3,211 (without the line "Sill doesn’t play sound from
+  characters ("on unless you turn off", since #236) and the description with it 3,211 (without the line "Vyu doesn’t play sound from
   your Mac."); the next What's New's sound paragraph 363, the draft 1,631; the review notes
-  unchanged (their WHAT TO TRY line names the Sill menu, which still turns it on).
+  unchanged (their WHAT TO TRY line names the Vyu menu, which still turns it on).
 - With Send Audio on by default on the Mac (2026-10-27, PR #236) the What's New's sound paragraph
   says it turns it off and on; the counts above were each taken on its own branch and are read again
   at the next release (docs/release-checklist.md).
 - With Aa's Off and Aa dimmed over the Desktop (PR #181, issue #179; Noah, 2026-10-29), a paragraph
   of 371 characters at the end of the next What's New (its review, 2026-10-29: the instant return
-  needs Sill for Mac from this release, an earlier one only stops the resizing): the draft 2,258
+  needs Vyu for Mac from this release, an earlier one only stops the resizing): the draft 2,258
   characters, without the block's last newline, with main at 150479b5 merged in; the rest unchanged.
 - With the thumbnail hold (PR #248, issue #113; Noah, 2026-10-29: 0.5 s unless changed, 0.2 to 2 s in
   Settings), a paragraph of 225 characters in the next What's New, after Reverse Scrolling's: the
   draft 2,112 characters (1,885 before); the rest unchanged.
-- With paste right away (2026-10-29, PR #242: Paste in Sill also presses ⌘V on the Mac, unless Paste
+- With paste right away (2026-10-29, PR #242: Paste in Vyu also presses ⌘V on the Mac, unless Paste
   on ‹Mac› Right Away is off), the description's clipboard bullet for the next version says the text
   goes where the Mac's cursor is, 231 characters (222 before); the next What's New gains the
   clipboard's paragraph, 289 characters, before the sound's (the clipboard had none, though it ships
@@ -896,23 +896,23 @@ Safe:
   unchanged (164, 95, 27).
 - The encryption key, now in `iOSClient/Info.plist`: Release builds of this
   branch for the simulator and for a device each have
-  `"ITSAppUsesNonExemptEncryption" => false` in the built Sill.app's
+  `"ITSAppUsesNonExemptEncryption" => false` in the built Vyu.app's
   Info.plist, with the privacy manifest beside it. The device binary linked
   neither Security nor CryptoKit, and its one TLS-named symbol was
   `NWParameters(tls:tcp:)`, called with `tls: nil`. Only the known
   StreamClient capture warning. With main's Remote Access merged in (ba91136),
   the Release simulator and Debug device builds still have the key and the
   manifest; the binary now links Security and CryptoKit, Apple's, and no
-  library of Sill's own (`otool -L`: only /System/Library and /usr/lib).
+  library of Vyu's own (`otool -L`: only /System/Library and /usr/lib).
 - The capture path: that Release build on the iPhone 18 Pro Max simulator
-  listed the real Sill.app on this Mac within 10 seconds, with no connection
+  listed the real Vyu.app on this Mac within 10 seconds, with no connection
   made. `simctl io … screenshot` gave 1320 × 2868; the PNG had an alpha channel
   with and without `--mask=ignored`, and `sips -s format jpeg -s formatOptions
   best` removed it. The `status_bar override` above gave 9:41, Wi-Fi and a full
   white battery. The simulator was shut down and the app removed afterwards.
   Not tried: rotated captures, the iPad simulator (in use by other work; its
   2064 × 2752 size is from its device profile) and a connected stream (it
-  would have streamed from Noah's Sill.app while he used it).
+  would have streamed from Noah's Vyu.app while he used it).
 - Main (76366e8): no TLS, no crypto import and no web address in the iOS app
   or StreamProtocol. The remote-access branch (cb0ec55, merged into main as
   ba91136): TLS 1.3, Security, CryptoKit and CommonCrypto, all Apple's, and no
@@ -925,7 +925,7 @@ Safe:
 - Pairing at home (PR #37, 2026-09-27): the description, the review notes,
   the export compliance, the privacy answers, the demo video and the
   screenshot steps describe it, since every connection at home is TLS with
-  pairing from then on and a Release build never connects to an older Sill for
+  pairing from then on and a Release build never connects to an older Vyu for
   Mac. The names in them match the code: "Not paired" (the row), "Enter Code
   Instead" (the home card, as Add a Mac…'s), "Pair iPhone or iPad…" and
   Settings › Devices (the Mac), and an ask from the Mac itself (the simulator)

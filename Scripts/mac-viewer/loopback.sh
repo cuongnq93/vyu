@@ -1,16 +1,16 @@
 #!/bin/bash
 # TEST ONLY (docs/superpowers/plans/2026-11-05-mac-viewer-2-session.md, 2026-11-05-mac-viewer-3-toolbar-menus-
-# clipboard.md): Sill.app's client against a synthetic host on this Mac's loopback. Nothing reaches this Mac's
-# keyboard, clipboard or hardware encoder, and Sill.app is never touched:
+# clipboard.md): Vyu.app's client against a synthetic host on this Mac's loopback. Nothing reaches this Mac's
+# keyboard, clipboard or hardware encoder, and Vyu.app is never touched:
 # - both processes are test hosts (`--synthetic`, loopback only, the software encoder, no router);
 # - the host posts nothing (it prints what it would post);
-# - the client is the bare debug SillMenuBar binary: its own defaults domain SillMenuBar (deleted at the
+# - the client is the bare debug VyuMenuBar binary: its own defaults domain VyuMenuBar (deleted at the
 #   end), its device key in a test folder (never a keychain), and it never browses;
-# - the menus are the test app's (Scripts/menufixture.swift, SILL_TEST_MENU_PID), which never takes the front;
+# - the menus are the test app's (Scripts/menufixture.swift, VYU_TEST_MENU_PID), which never takes the front;
 #   the host reads them over Accessibility, which the shell running this needs (as Scripts/menu-check does);
 # - the clipboard on both sides is a named test pasteboard (Scripts/mac-viewer/pasteboard.swift reads and
 #   writes them), never this Mac's clipboard;
-# - the features run's client is muted (-Sill.soundMuted 1): the host's test tone never plays here;
+# - the features run's client is muted (-Vyu.soundMuted 1): the host's test tone never plays here;
 # - the sheet run's code sheet shows on a screen, behind every window, for a few seconds (AppKit brings a
 #   window with a sheet onto a screen), never key.
 # Runs:
@@ -29,23 +29,23 @@
 #   8. guest: the one-time password, typed in lower case with a dash: a guest session, nothing saved, ended by
 #      the Mac 6 s in with its words;
 #   9. guestsettings: a guest's settings change refused, its kind 18 with no addresses (the test client);
-#   10. oldhost: a host built from before password access answers a password `closed`: "Update Sill on …";
+#   10. oldhost: a host built from before password access answers a password `closed`: "Update Vyu on …";
 #   11. otp: a third host, its one-time password not fixed, so it changes: when a guest uses it, after five wrong
 #       tries (the first of them the old one), and when a device already paired types it, which stays paired.
 # The Discovered tab's second source (the main window):
-#   12. tailnet: canned Tailscale status (-SillTailnetStatus, never the CLI) naming two online Macs, one of them
-#       a fifth synthetic host on 127.0.0.1:7455; the client asks both and finds the one running Sill, and the
+#   12. tailnet: canned Tailscale status (-VyuTailnetStatus, never the CLI) naming two online Macs, one of them
+#       a fifth synthetic host on 127.0.0.1:7455; the client asks both and finds the one running Vyu, and the
 #       host it asked logs no connection. Skipped while 127.0.0.1:7455 is busy.
 # The file runs (issue #5), against a sixth host with boards of its own: a copy's files crossing between two
 # Macs (kind 46), both ways, byte for byte, with a limit at each end:
 #   13. files: three files and one with a space in its name from the host, two back from the viewer, each
 #       byte for byte, and a 2 MB copy refused at each end in turn (the viewer's limit is 1 MB), its name
 #       still arriving as text;
-#   14. filesbig: 200 MB from the host through Scripts/sillrelay.py (200 Mbit/s, 20 ms each way, standing in
+#   14. filesbig: 200 MB from the host through Scripts/vyurelay.py (200 Mbit/s, 20 ms each way, standing in
 #       for Tailscale), byte for byte, while the picture keeps streaming;
 #   15. filescancel: the same copy stopped from the viewer 4 s in, with nothing half-copied offered.
 # The password runs' test client is Scripts/mac-viewer/pwclient.swift, built here with StreamProtocol's sources:
-# sillclient.py's --pair-password and --pair-one-time need a Python with TLS 1.3, which this Mac's python3
+# vyuclient.py's --pair-password and --pair-one-time need a Python with TLS 1.3, which this Mac's python3
 # (3.9.6, LibreSSL 2.8.3) is not. Nothing prints the password: the runs check it is in no log.
 # Every run has a watchdog: a client still running long after its Quit is stopped, and fails.
 #   Scripts/mac-viewer/loopback.sh    exit 0 when every expectation holds; logs in .build/mac-viewer/loopback/
@@ -65,23 +65,23 @@ build_pwclient() {
     sed '/^import StreamProtocol$/d' Scripts/mac-viewer/pwclient.swift > "$src/main.swift"
     swiftc "$src"/*.swift -o "$T/pwclient"
 }
-{ swift build --product SillHost && swift build --product SillMenuBar \
+{ swift build --product VyuHost && swift build --product VyuMenuBar \
     && swiftc -O Scripts/menufixture.swift -o "$T/menufixture" -framework AppKit \
     && swiftc -O Scripts/mac-viewer/pasteboard.swift -o "$T/pasteboard" -framework AppKit \
     && build_pwclient; } > "$out/build.log" 2>&1 \
     || { echo "loopback: the build failed (see $out/build.log)" >&2; exit 1; }
 bin="$(swift build --show-bin-path)"
 printf '0 756 474\n' > "$T/path"
-# SILL_TEST_LOCK_IGNORE_MAC: this Mac's own console and screen are not read, so every host here counts as
-# unlocked (SessionLock; a test host's hook, which Sill.app ignores). Without it a run started while the
+# VYU_TEST_LOCK_IGNORE_MAC: this Mac's own console and screen are not read, so every host here counts as
+# unlocked (SessionLock; a test host's hook, which Vyu.app ignores). Without it a run started while the
 # screen is locked proves nothing: a locked Mac shows no window, pauses the clipboard, withholds the sound
 # and will not show a pairing code, which is what LockPolicy is for and what Scripts/lock-check tests. On an
 # unlocked Mac it changes nothing.
-test_env=(SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 SILL_TEST_LOCK_IGNORE_MAC=1)
-hostboard=io.github.cuongnq93.sill.test.loopback.host
-viewerboard=io.github.cuongnq93.sill.test.loopback.viewer
-filesboard=io.github.cuongnq93.sill.test.loopback.files.host
-fileviewerboard=io.github.cuongnq93.sill.test.loopback.files.viewer
+test_env=(VYU_TEST_LOOPBACK=1 VYU_TEST_SOFTWARE_ENCODER=1 VYU_TEST_NO_ROUTER=1 VYU_TEST_LOCK_IGNORE_MAC=1)
+hostboard=io.github.cuongnq93.vyu.test.loopback.host
+viewerboard=io.github.cuongnq93.vyu.test.loopback.viewer
+filesboard=io.github.cuongnq93.vyu.test.loopback.files.host
+fileviewerboard=io.github.cuongnq93.vyu.test.loopback.files.viewer
 fail=0
 expect() {   # file, extended regex, what
     if grep -qE -- "$2" "$1"; then echo "ok: $3"; else echo "FAIL: $3 (no /$2/ in ${1##*/})"; fail=1; fi
@@ -131,18 +131,18 @@ cleanup() {
     "$T/pasteboard" release "$filesboard" 2>/dev/null; "$T/pasteboard" release "$fileviewerboard" 2>/dev/null
     if [ -n "$fixture" ]; then kill -TERM "$fixture" 2>/dev/null; wait "$fixture" 2>/dev/null; fi
     "$T/pasteboard" release "$hostboard" 2>/dev/null; "$T/pasteboard" release "$viewerboard" 2>/dev/null
-    # The board of the runs without -SillViewerPasteboard, whose viewer takes its change count as it opens.
-    "$T/pasteboard" release io.github.cuongnq93.sill.test.viewer 2>/dev/null
-    defaults delete SillMenuBar > /dev/null 2>&1 || true
+    # The board of the runs without -VyuViewerPasteboard, whose viewer takes its change count as it opens.
+    "$T/pasteboard" release io.github.cuongnq93.vyu.test.viewer 2>/dev/null
+    defaults delete VyuMenuBar > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
-defaults delete SillMenuBar > /dev/null 2>&1 || true
+defaults delete VyuMenuBar > /dev/null 2>&1 || true
 "$T/pasteboard" clear "$hostboard"; "$T/pasteboard" clear "$viewerboard"
 
 # The host: pairing required at its TLS home door; an ask from this Mac itself is judged as any other.
-env "${test_env[@]}" SILL_TEST_REMOTE_DIR="$T/host" SILL_TEST_INPUT_LOG=1 SILL_TEST_POINTER_PATH="$T/path" \
-    SILL_TEST_ASK_FROM_THIS_MAC=1 \
-    "$bin/SillHost" --synthetic --pairing > "$out/host.log" 2>&1 &
+env "${test_env[@]}" VYU_TEST_REMOTE_DIR="$T/host" VYU_TEST_INPUT_LOG=1 VYU_TEST_POINTER_PATH="$T/path" \
+    VYU_TEST_ASK_FROM_THIS_MAC=1 \
+    "$bin/VyuHost" --synthetic --pairing > "$out/host.log" 2>&1 &
 host=$!
 port=""; code=""
 for _ in $(seq 1 150); do
@@ -155,10 +155,10 @@ done
 echo "host on 127.0.0.1:$port"
 
 # 1. pair
-run_client pair 40 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/pair.log" \
-    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired -SillHomeCode "$code" \
-    -SillViewerInputScript '1 move 0.5,0.5; 1.5 click 0.25,0.25; 2 rclick 0.75,0.75; 2.5 key 0; 3 cmd 13; 3.5 scroll 40; 4.5 wheel 3; 5 tagged 11; 5.5 resign; 6 bardrag' \
-    -SillQuitAfter 20
+run_client pair 40 env "${test_env[@]}" VYU_TEST_DEVICE_DIR="$T/device" "$bin/VyuMenuBar" --synthetic -VyuLogFile "$out/pair.log" \
+    -VyuViewerNoBrowse 1 -VyuConnect "127.0.0.1:$port" -VyuHomeDoor paired -VyuHomeCode "$code" \
+    -VyuViewerInputScript '1 move 0.5,0.5; 1.5 click 0.25,0.25; 2 rclick 0.75,0.75; 2.5 key 0; 3 cmd 13; 3.5 scroll 40; 4.5 wheel 3; 5 tagged 11; 5.5 resign; 6 bardrag' \
+    -VyuQuitAfter 20
 expect "$out/host.log" 'Pairing: .* asked' "the client asked to pair"
 expect "$out/pair.out" 'harness: typing the code into the home card' "the client typed the host's code"
 expect "$out/pair.out" 'Viewer: Type the code .* shows\.' "the ask's line in a Mac's words"
@@ -187,8 +187,8 @@ if [ "$(stat -f %Lp "$T/device/device-key" 2>/dev/null)" = 600 ]; then echo "ok:
 else echo "FAIL: the key file is missing or not 0600"; fail=1; fi
 
 # 2. again, and the status menu's Disconnect: the viewer closes and nothing else shows.
-run_client again 30 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/again.log" \
-    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired -SillViewerInputScript '1 disconnect' -SillQuitAfter 12
+run_client again 30 env "${test_env[@]}" VYU_TEST_DEVICE_DIR="$T/device" "$bin/VyuMenuBar" --synthetic -VyuLogFile "$out/again.log" \
+    -VyuViewerNoBrowse 1 -VyuConnect "127.0.0.1:$port" -VyuHomeDoor paired -VyuViewerInputScript '1 disconnect' -VyuQuitAfter 12
 # The CLI's line for every ask ("Pairing: ‹device› asked; code …"): the host's own "asked to pair" line
 # comes at most once a minute per address, and run 1's ask printed both.
 count "$out/host.log" 'Pairing: .* asked; code' 1 "no second ask"
@@ -198,17 +198,17 @@ expect "$out/again.out" 'Viewer: disconnected \(the person closed the viewer\)' 
 absent "$out/again.out" 'Viewer: the session is over' "and shows no connect window for it"
 
 # 3. self: an open door of its own, no saved Mac, any key.
-run_client self 30 env "${test_env[@]}" "$bin/SillMenuBar" --synthetic -requirePairing NO -SillLogFile "$out/self.log" -SillViewerNoBrowse 1 \
-    -SillHomeDoor open -SillViewerSelfConnect 1 -Sill.savedMacs '[]' -SillQuitAfter 12
+run_client self 30 env "${test_env[@]}" "$bin/VyuMenuBar" --synthetic -requirePairing NO -VyuLogFile "$out/self.log" -VyuViewerNoBrowse 1 \
+    -VyuHomeDoor open -VyuViewerSelfConnect 1 -Vyu.savedMacs '[]' -VyuQuitAfter 12
 expect "$out/self.out" 'This is this Mac\.' "its own host refused"
 expect "$out/self.out" 'not reconnecting' "and no reconnect"
 absent "$out/self.out" 'Viewer: viewing ' "never viewed"
 
 # 4. sheet: a key the host never paired asks, the host shows its code, nobody types it; Quit with the code
-# sheet open must end the run (AppKit's terminate does nothing while a window has a sheet: SillApplication).
-if run_client sheet 25 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device-sheet" "$bin/SillMenuBar" --synthetic \
-    -SillLogFile "$out/sheet.log" -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired \
-    -Sill.savedMacs '[]' -SillQuitAfter 8; then
+# sheet open must end the run (AppKit's terminate does nothing while a window has a sheet: VyuApplication).
+if run_client sheet 25 env "${test_env[@]}" VYU_TEST_DEVICE_DIR="$T/device-sheet" "$bin/VyuMenuBar" --synthetic \
+    -VyuLogFile "$out/sheet.log" -VyuViewerNoBrowse 1 -VyuConnect "127.0.0.1:$port" -VyuHomeDoor paired \
+    -Vyu.savedMacs '[]' -VyuQuitAfter 8; then
     echo "ok: Quit with the code sheet open ended the run"
 fi
 count "$out/host.log" 'Pairing: .* asked; code' 2 "the sheet run asked"
@@ -223,10 +223,10 @@ fixture=$!
 sleep 0.5
 kill -TERM "$host" 2>/dev/null; wait "$host" 2>/dev/null || true
 base="$(wc -l < "$out/host.log")"
-env "${test_env[@]}" SILL_TEST_REMOTE_DIR="$T/host" SILL_TEST_INPUT_LOG=1 SILL_TEST_POINTER_PATH="$T/path" \
-    SILL_TEST_ASK_FROM_THIS_MAC=1 SILL_TEST_MENU_PID="$fixture" SILL_TEST_HOTKEYS=defaults \
-    SILL_TEST_PASTEBOARD="$hostboard" SILL_TEST_CLIPBOARD_LOG=1 \
-    "$bin/SillHost" --synthetic --pairing >> "$out/host.log" 2>&1 &
+env "${test_env[@]}" VYU_TEST_REMOTE_DIR="$T/host" VYU_TEST_INPUT_LOG=1 VYU_TEST_POINTER_PATH="$T/path" \
+    VYU_TEST_ASK_FROM_THIS_MAC=1 VYU_TEST_MENU_PID="$fixture" VYU_TEST_HOTKEYS=defaults \
+    VYU_TEST_PASTEBOARD="$hostboard" VYU_TEST_CLIPBOARD_LOG=1 \
+    "$bin/VyuHost" --synthetic --pairing >> "$out/host.log" 2>&1 &
 host=$!
 port=""
 for _ in $(seq 1 150); do
@@ -248,10 +248,10 @@ done
 driver=$!
 # On the viewer's board before it opens: never sent (StreamClient.viewerOpened), at the first look or after.
 "$T/pasteboard" write "$viewerboard" "already here"
-run_client features 40 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/features.log" \
-    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port" -SillHomeDoor paired -SillViewerPasteboard "$viewerboard" -Sill.soundMuted 1 \
-    -SillViewerInputScript '0.5 becomekey; 1 desktop; 2 aa 1.25; 3 set bitrate=25000000; 3.5 set sendAudio=1; 3.8 chrome report; 4 menu Probe/Set Label A; 4.5 menubar; 5 gesture missionControl; 5.5 swipe 1,0; 6 copy from the viewer; 6.6 chrome off; 7.2 chrome on; 8.8 chrome report; 9 becomekey; 10 hold 0; 10.5 sleepwake' \
-    -SillQuitAfter 18
+run_client features 40 env "${test_env[@]}" VYU_TEST_DEVICE_DIR="$T/device" "$bin/VyuMenuBar" --synthetic -VyuLogFile "$out/features.log" \
+    -VyuViewerNoBrowse 1 -VyuConnect "127.0.0.1:$port" -VyuHomeDoor paired -VyuViewerPasteboard "$viewerboard" -Vyu.soundMuted 1 \
+    -VyuViewerInputScript '0.5 becomekey; 1 desktop; 2 aa 1.25; 3 set bitrate=25000000; 3.5 set sendAudio=1; 3.8 chrome report; 4 menu Probe/Set Label A; 4.5 menubar; 5 gesture missionControl; 5.5 swipe 1,0; 6 copy from the viewer; 6.6 chrome off; 7.2 chrome on; 8.8 chrome report; 9 becomekey; 10 hold 0; 10.5 sleepwake' \
+    -VyuQuitAfter 18
 kill "$driver" 2>/dev/null; wait "$driver" 2>/dev/null
 tail -n +"$((base + 1))" "$out/host.log" > "$out/host.features.log"
 hf="$out/host.features.log"
@@ -280,10 +280,10 @@ expect "$out/fixture.log" "PRESS 'Set Label A' in 'Probe'" "and the test app"
 if [ "$("$T/menufixture" label "$fixture" 2>/dev/null)" = "A" ]; then echo "ok: the test app's label reads A"
 else echo "FAIL: the test app's label is not A (the shell running this needs Accessibility)"; fail=1; fi
 # The menu bar the viewer installs as it becomes key (a test window never is): the test app's menus (its own
-# Edit among them) between Sill and Viewer, Sill's Edit out; then the bar as it was. The keyboard is the
+# Edit among them) between Vyu and Viewer, Vyu's Edit out; then the bar as it was. The keyboard is the
 # Windows popover's while it is open, and the picture's again once its close begins.
-expect "$out/features.out" 'Viewer input script: menubar installed: Sill, menufixture, File, Edit, Probe, Viewer, Window\.' "the other Mac's menus and Viewer in the bar, Sill's Edit out"
-expect "$out/features.out" 'Viewer input script: menubar removed: Sill, Edit, Window\.' "and the bar as it was"
+expect "$out/features.out" 'Viewer input script: menubar installed: Vyu, menufixture, File, Edit, Probe, Viewer, Window\.' "the other Mac's menus and Viewer in the bar, Vyu's Edit out"
+expect "$out/features.out" 'Viewer input script: menubar removed: Vyu, Edit, Window\.' "and the bar as it was"
 expect "$out/features.out" 'menubar: the Windows popover open; keys taken, the key window aside: false\.' "no key taken under a popover"
 expect "$out/features.out" 'menubar: the popover closing; keys taken, the key window aside: true\.' "keys taken again as its close begins"
 expect "$hf" 'Gesture from .*: swipe up → Mission Control .*\(not posted: a test host\)' "the Viewer menu's Mission Control"
@@ -293,8 +293,8 @@ expect "$hf" 'Test clipboard: 15 bytes from .* set on the pasteboard' "the viewe
 same "$(cat "$out/hostboard.txt" 2>/dev/null)" "from the viewer" "the host's board held the viewer's copy"
 expect "$hf" 'Test clipboard: change [0-9]+ sent to 1 device' "the host's copy went to the viewer"
 same "$("$T/pasteboard" read "$viewerboard")" "from the host" "the viewer's board holds the host's copy"
-if "$T/pasteboard" types "$viewerboard" | grep -qx 'io.github.cuongnq93.sill.clipboard'; then echo "ok: marked as this run's own"
-else echo "FAIL: the viewer's board has no io.github.cuongnq93.sill.clipboard"; fail=1; fi
+if "$T/pasteboard" types "$viewerboard" | grep -qx 'io.github.cuongnq93.vyu.clipboard'; then echo "ok: marked as this run's own"
+else echo "FAIL: the viewer's board has no io.github.cuongnq93.vyu.clipboard"; fail=1; fi
 count "$hf" 'Test clipboard: [0-9]+ bytes from ' 1 "the viewer never sends back what it wrote"
 expect "$out/features.out" 'Viewer: clipboard: change [0-9]+ there as the viewer opened; never sent\.' "the clipboard as the viewer opened taken as seen"
 absent "$hf" 'Test clipboard: 12 bytes from ' "what was on it then never went"
@@ -312,11 +312,11 @@ count "$hf" 'Test input: key 0 up' 1 "the key held as this Mac slept came up"
 # host with an unattended password, the one-time password fixed, short pauses and grace, and a guest cut
 # off 6 s after it joins. The first host runs on, unchanged. A pause of 15 s, not the plan's 4: the viewer that
 # types the fifth wrong password quits 5 s after it starts, and the next one must still find the pause.
-# SILL_TEST_NO_SCREEN: no run here needs a real window.
+# VYU_TEST_NO_SCREEN: no run here needs a real window.
 printf 'Tq7-vx2Lp9zWmK\n' > "$T/pw"; chmod 600 "$T/pw"
-env "${test_env[@]}" SILL_TEST_NO_SCREEN=1 SILL_TEST_REMOTE_DIR="$T/host2" SILL_TEST_ONE_TIME=K7M2X9PQ SILL_TEST_PASSWORD_PAUSE=15 \
-    SILL_TEST_GUEST_GRACE=5 SILL_TEST_DISCONNECT_GUEST_AFTER=6 SILL_TEST_ASK_FROM_THIS_MAC=1 \
-    "$bin/SillHost" --synthetic --pairing --password-file "$T/pw" --one-time-password > "$out/host2.log" 2>&1 &
+env "${test_env[@]}" VYU_TEST_NO_SCREEN=1 VYU_TEST_REMOTE_DIR="$T/host2" VYU_TEST_ONE_TIME=K7M2X9PQ VYU_TEST_PASSWORD_PAUSE=15 \
+    VYU_TEST_GUEST_GRACE=5 VYU_TEST_DISCONNECT_GUEST_AFTER=6 VYU_TEST_ASK_FROM_THIS_MAC=1 \
+    "$bin/VyuHost" --synthetic --pairing --password-file "$T/pw" --one-time-password > "$out/host2.log" 2>&1 &
 host2=$!
 port2=""
 for _ in $(seq 1 150); do
@@ -326,18 +326,18 @@ for _ in $(seq 1 150); do
 done
 [ -n "$port2" ] || { echo "loopback: the password host gave no port (see $out/host2.log)" >&2; exit 1; }
 echo "password host on 127.0.0.1:$port2"
-# The client's saved Macs: Sill.savedMacs is one line of JSON, so its Macs are counted by their "macID" keys.
-saved_macs() { defaults read SillMenuBar Sill.savedMacs 2>/dev/null | grep -o '"macID"' | wc -l | tr -d ' '; }
-# -SillHomeDoor paired pins the one saved Mac when exactly one is saved (StreamClient.connectFromLaunchArgument),
+# The client's saved Macs: Vyu.savedMacs is one line of JSON, so its Macs are counted by their "macID" keys.
+saved_macs() { defaults read VyuMenuBar Vyu.savedMacs 2>/dev/null | grep -o '"macID"' | wc -l | tr -d ' '; }
+# -VyuHomeDoor paired pins the one saved Mac when exactly one is saved (StreamClient.connectFromLaunchArgument),
 # and these runs dial a host none of them paired with: each starts with none saved, so the client asks, and
-# -SillHomePassword types the password where it would ask.
-forget_saved() { defaults delete SillMenuBar Sill.savedMacs > /dev/null 2>&1 || true; }
+# -VyuHomePassword types the password where it would ask.
+forget_saved() { defaults delete VyuMenuBar Vyu.savedMacs > /dev/null 2>&1 || true; }
 
 # 6. pwpair: the unattended password pairs a new device for good, and a session follows.
 forget_saved
 saved_before="$(saved_macs)"
-run_client pwpair 30 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device2" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/pwpair.log" \
-    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port2" -SillHomeDoor paired -SillHomePassword 'Tq7-vx2Lp9zWmK' -SillQuitAfter 10
+run_client pwpair 30 env "${test_env[@]}" VYU_TEST_DEVICE_DIR="$T/device2" "$bin/VyuMenuBar" --synthetic -VyuLogFile "$out/pwpair.log" \
+    -VyuViewerNoBrowse 1 -VyuConnect "127.0.0.1:$port2" -VyuHomeDoor paired -VyuHomePassword 'Tq7-vx2Lp9zWmK' -VyuQuitAfter 10
 expect "$out/pwpair.out" 'harness: typing the password instead of asking' "the client typed the password"
 expect "$out/host2.log" 'Password: .* paired with the unattended password from ' "the host paired it with the password"
 expect "$out/pwpair.out" 'Viewer: viewing ' "the session"
@@ -355,13 +355,13 @@ for i in 1 2 3 4; do
     sleep $((i < 4 ? i * 2 : 9))
 done
 forget_saved
-run_client pwpause 20 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device3" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/pwpause.log" \
-    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port2" -SillHomeDoor paired -SillHomePassword 'wrong-Password-1' -SillQuitAfter 5
+run_client pwpause 20 env "${test_env[@]}" VYU_TEST_DEVICE_DIR="$T/device3" "$bin/VyuMenuBar" --synthetic -VyuLogFile "$out/pwpause.log" \
+    -VyuViewerNoBrowse 1 -VyuConnect "127.0.0.1:$port2" -VyuHomeDoor paired -VyuHomePassword 'wrong-Password-1' -VyuQuitAfter 5
 expect "$out/host2.log" 'Password: 5 wrong passwords at the home door; password pairing paused there for 15 seconds' "the fifth wrong one pauses the home door"
 absent "$out/host2.log" 'wrong passwords at the remote door' "and only the home door (each door its own gate; host2 has no remote door)"
 expect "$out/pwpause.out" 'pairing: failed: Too many wrong passwords\. Try again in 15 seconds\.' "the viewer says so in the Mac's words"
-run_client pwpaused 20 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device3" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/pwpaused.log" \
-    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port2" -SillHomeDoor paired -SillHomePassword 'Tq7-vx2Lp9zWmK' -SillQuitAfter 4
+run_client pwpaused 20 env "${test_env[@]}" VYU_TEST_DEVICE_DIR="$T/device3" "$bin/VyuMenuBar" --synthetic -VyuLogFile "$out/pwpaused.log" \
+    -VyuViewerNoBrowse 1 -VyuConnect "127.0.0.1:$port2" -VyuHomeDoor paired -VyuHomePassword 'Tq7-vx2Lp9zWmK' -VyuQuitAfter 4
 expect "$out/pwpaused.out" 'pairing: failed: Too many wrong passwords\. Try again in [0-9]+ seconds?\.' "the right one within the pause, in the Mac's words"
 absent "$out/pwpaused.out" 'Viewer: viewing ' "and no session"
 count "$out/host2.log" 'paired with the unattended password' 1 "only run 6 paired with it"
@@ -369,8 +369,8 @@ count "$out/host2.log" 'paired with the unattended password' 1 "only run 6 paire
 # 8. guest: the one-time password, typed in lower case with a dash: a guest session, nothing saved, cut off at 6 s.
 forget_saved
 saved_before="$(saved_macs)"
-run_client guest 30 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device4" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/guest.log" \
-    -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port2" -SillHomeDoor paired -SillHomePassword 'k7m2-x9pq' -SillQuitAfter 12
+run_client guest 30 env "${test_env[@]}" VYU_TEST_DEVICE_DIR="$T/device4" "$bin/VyuMenuBar" --synthetic -VyuLogFile "$out/guest.log" \
+    -VyuViewerNoBrowse 1 -VyuConnect "127.0.0.1:$port2" -VyuHomeDoor paired -VyuHomePassword 'k7m2-x9pq' -VyuQuitAfter 12
 expect "$out/guest.out" 'harness: typing the password instead of asking' "the guest typed the one-time password"
 expect "$out/host2.log" 'Guest: .* joined with the one-time password from ' "the host let the guest in"
 expect "$out/guest.out" 'Viewer: viewing ' "the guest's session"
@@ -394,7 +394,7 @@ cat "$out/host2.log" "$out"/wrong*.out "$out"/pwpair.* "$out"/pwpause.* "$out"/p
     > "$out/password-runs.txt" 2>/dev/null
 absent "$out/password-runs.txt" 'Tq7-vx2Lp9zWmK|wrong-Password-1' "the passwords typed in no line of runs 6 to 9"
 absent "$out/password-runs.txt" 'K7M2X9PQ|k7m2-x9pq' "nor the one-time password as typed"
-# A guest's reconnect within its grace (spec §8.2, 5) is no run here: a viewer dialled by -SillConnect has no
+# A guest's reconnect within its grace (spec §8.2, 5) is no run here: a viewer dialled by -VyuConnect has no
 # automatic reconnect for a guest (an address session has no row, and a guest's kind 18 no addresses), so
 # nothing would dial again through a relay. The host's half (a session within the grace admitted, one after
 # it refused) is the plan's Task 5 live run and Tests/checks/guest-pass; the device's is for two real Macs.
@@ -402,8 +402,8 @@ absent "$out/password-runs.txt" 'K7M2X9PQ|k7m2-x9pq' "nor the one-time password 
 # 10. oldhost: a Mac from before this plan answers a password `closed`: the client says to update it.
 oldsrc="$T/oldhost"; mkdir -p "$oldsrc"
 git archive 4796b20 | tar -x -C "$oldsrc"
-if ( cd "$oldsrc" && swift build --product SillHost > "$out/oldbuild.log" 2>&1 ); then
-    env "${test_env[@]}" SILL_TEST_NO_SCREEN=1 SILL_TEST_REMOTE_DIR="$T/host3" "$oldsrc/.build/debug/SillHost" --synthetic --pairing > "$out/host3.log" 2>&1 &
+if ( cd "$oldsrc" && swift build --product VyuHost > "$out/oldbuild.log" 2>&1 ); then
+    env "${test_env[@]}" VYU_TEST_NO_SCREEN=1 VYU_TEST_REMOTE_DIR="$T/host3" "$oldsrc/.build/debug/VyuHost" --synthetic --pairing > "$out/host3.log" 2>&1 &
     host3=$!; port3=""
     for _ in $(seq 1 150); do
         port3="$(lsof -nP -a -p "$host3" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { sub(/.*:/, "", $9); print $9; exit }' || true)"
@@ -411,9 +411,9 @@ if ( cd "$oldsrc" && swift build --product SillHost > "$out/oldbuild.log" 2>&1 )
     done
     if [ -n "$port3" ]; then
         forget_saved
-        run_client oldhost 20 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device5" "$bin/SillMenuBar" --synthetic -SillLogFile "$out/oldhost.log" \
-            -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port3" -SillHomeDoor paired -SillHomePassword 'Tq7-vx2Lp9zWmK' -SillQuitAfter 5
-        expect "$out/oldhost.out" 'pairing: failed: Update Sill on .* to use a password\.' "an older Mac: update it"
+        run_client oldhost 20 env "${test_env[@]}" VYU_TEST_DEVICE_DIR="$T/device5" "$bin/VyuMenuBar" --synthetic -VyuLogFile "$out/oldhost.log" \
+            -VyuViewerNoBrowse 1 -VyuConnect "127.0.0.1:$port3" -VyuHomeDoor paired -VyuHomePassword 'Tq7-vx2Lp9zWmK' -VyuQuitAfter 5
+        expect "$out/oldhost.out" 'pairing: failed: Update Vyu on .* to use a password\.' "an older Mac: update it"
         absent "$out/oldhost.out" 'Tq7-vx2Lp9zWmK' "the password in none of its lines"
     else
         echo "FAIL: the old host gave no port (see host3.log)"; fail=1
@@ -424,12 +424,12 @@ else
 fi
 
 # 11. otp: the one-time password not fixed (spec §8.2, 3: "to see it change"), on a host of its own with both
-# passwords and no SILL_TEST_ONE_TIME. It prints each one-time password as Sill.app's menu shows it (K7M2‑X9PQ, a
+# passwords and no VYU_TEST_ONE_TIME. It prints each one-time password as Vyu.app's menu shows it (K7M2‑X9PQ, a
 # non-breaking hyphen); the client types it folded, letters and digits alone, as a device folds it. No line here
 # names one.
 # RUN 11 BEGIN (this block and expect and absent run alone too, after `printf … > "$T/pw"`: the plan's Results)
-env "${test_env[@]}" SILL_TEST_NO_SCREEN=1 SILL_TEST_REMOTE_DIR="$T/host4" \
-    "$bin/SillHost" --synthetic --pairing --password-file "$T/pw" --one-time-password > "$out/host4.log" 2>&1 &
+env "${test_env[@]}" VYU_TEST_NO_SCREEN=1 VYU_TEST_REMOTE_DIR="$T/host4" \
+    "$bin/VyuHost" --synthetic --pairing --password-file "$T/pw" --one-time-password > "$out/host4.log" 2>&1 &
 host4=$!
 # The one-time passwords the host has printed, folded, one a line in order; and a wait for the Nth.
 one_times() { sed -nE 's/.*One-time password: (.*)$/\1/p' "$out/host4.log" | LC_ALL=C sed 's/[^A-Za-z0-9]//g'; }
@@ -511,16 +511,16 @@ kill -TERM "$host4" 2>/dev/null; wait "$host4" 2>/dev/null; host4=""
 # RUN 11 END
 
 # RUN 12: tailnet. The main window's Discovered tab looks on this Mac's Tailscale network too: Tailscale's
-# own status is read, every online Mac of it is asked whether it runs Sill, and the ones that answer get a
-# card. Nothing of Tailscale runs here: -SillTailnetStatus hands the client canned JSON in place of the
+# own status is read, every online Mac of it is asked whether it runs Vyu, and the ones that answer get a
+# card. Nothing of Tailscale runs here: -VyuTailnetStatus hands the client canned JSON in place of the
 # CLI (TEST ONLY, the bare binary alone), and its one reachable peer is a fifth synthetic host on
 # 127.0.0.1:7455, the door every Mac listens on. The run is skipped when that port is busy, which it is
-# while Sill.app's own Remote Access listens here.
+# while Vyu.app's own Remote Access listens here.
 if lsof -nP -iTCP:7455 -sTCP:LISTEN > /dev/null 2>&1; then
     echo "skipped: run 12 (tailnet) needs 127.0.0.1:7455, which is busy"
 else
-    env "${test_env[@]}" SILL_TEST_REMOTE_DIR="$T/host5" \
-        "$bin/SillHost" --synthetic --pairing --remote=7455 > "$out/host5.log" 2>&1 &
+    env "${test_env[@]}" VYU_TEST_REMOTE_DIR="$T/host5" \
+        "$bin/VyuHost" --synthetic --pairing --remote=7455 > "$out/host5.log" 2>&1 &
     host5=$!
     for _ in $(seq 1 100); do grep -q 'Remote access: listening on port 7455' "$out/host5.log" && break; sleep 0.1; done
     cat > "$T/tailnet.json" <<'JSON'
@@ -540,11 +540,11 @@ else
   }
 }
 JSON
-    run_client tailnet 60 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic \
-        -SillLogFile "$out/tailnet.log" -SillViewerNoBrowse 1 -SillTailnetStatus "$T/tailnet.json" \
-        -SillMainWindowAfter 1 -SillQuitAfter 25
-    expect "$out/tailnet.log" 'Tailnet: 1 of 2 Macs on your Tailscale network runs? Sill\.' \
-        "the two online Macs asked, the one running Sill found"
+    run_client tailnet 60 env "${test_env[@]}" VYU_TEST_DEVICE_DIR="$T/device" "$bin/VyuMenuBar" --synthetic \
+        -VyuLogFile "$out/tailnet.log" -VyuViewerNoBrowse 1 -VyuTailnetStatus "$T/tailnet.json" \
+        -VyuMainWindowAfter 1 -VyuQuitAfter 25
+    expect "$out/tailnet.log" 'Tailnet: 1 of 2 Macs on your Tailscale network runs? Vyu\.' \
+        "the two online Macs asked, the one running Vyu found"
     expect "$out/host5.log" 'Remote access: listening on port 7455' "the fifth host's door"
     absent "$out/host5.log" 'Client connected|Paired ' "the probe never connects, pairs or sends a thing"
     absent "$out/tailnet.log" 'a-phone|asleep-mac|this-mac' "no phone, no Mac that is offline, and never this Mac"
@@ -554,10 +554,10 @@ fi
 
 # The file runs (issue #5): a copy's files crossing between two Macs (kind 46), both ways, byte for byte, and
 # a large one through a shaped relay standing in for Tailscale. A fifth host of its own, with boards of its
-# own, so nothing of the runs before it is in the way; SILL_TEST_NO_SCREEN: neither needs a real window.
+# own, so nothing of the runs before it is in the way; VYU_TEST_NO_SCREEN: neither needs a real window.
 #   13. files: three files from the host, two back from the viewer, each byte for byte, and a copy over the
 #       limit at each end refused with its reason, its name still arriving as text;
-#   14. filesbig: 200 MB from the host through Scripts/sillrelay.py (shaped, with a delay), byte for byte,
+#   14. filesbig: 200 MB from the host through Scripts/vyurelay.py (shaped, with a delay), byte for byte,
 #       while the picture keeps streaming.
 mkdir -p "$T/files/src" "$T/files/back"
 for n in 1 2 3; do
@@ -572,9 +572,9 @@ dd if=/dev/urandom of="$T/files/big.bin" bs=1048576 count=2 status=none         
 # device this suite paired is, so it needs no pairing of its own.
 kill -TERM "$host" 2>/dev/null; wait "$host" 2>/dev/null || true; host=""
 if [ -n "$fixture" ]; then kill -TERM "$fixture" 2>/dev/null; wait "$fixture" 2>/dev/null || true; fixture=""; fi
-env "${test_env[@]}" SILL_TEST_NO_SCREEN=1 SILL_TEST_REMOTE_DIR="$T/host" SILL_TEST_ASK_FROM_THIS_MAC=1 \
-    SILL_TEST_PASTEBOARD="$filesboard" SILL_TEST_CLIPBOARD_LOG=1 \
-    "$bin/SillHost" --synthetic --pairing --clipboard-file-limit=1073741824 > "$out/host6.log" 2>&1 &
+env "${test_env[@]}" VYU_TEST_NO_SCREEN=1 VYU_TEST_REMOTE_DIR="$T/host" VYU_TEST_ASK_FROM_THIS_MAC=1 \
+    VYU_TEST_PASTEBOARD="$filesboard" VYU_TEST_CLIPBOARD_LOG=1 \
+    "$bin/VyuHost" --synthetic --pairing --clipboard-file-limit=1073741824 > "$out/host6.log" 2>&1 &
 host6=$!
 port6=""
 for _ in $(seq 1 150); do
@@ -583,7 +583,7 @@ for _ in $(seq 1 150); do
     sleep 0.1
 done
 [ -n "$port6" ] || { echo "loopback: the files host gave no port (see $out/host6.log)" >&2; exit 1; }
-# By now the password runs have left several Macs saved, so `-SillHomeDoor paired` would pin none of them
+# By now the password runs have left several Macs saved, so `-VyuHomeDoor paired` would pin none of them
 # and the client would ask: the saved Macs are forgotten and this host's code pairs it again (its trust list
 # is $T/host's, which this device's key is already in, so the host shows the code and takes it at once).
 code6="$(sed -nE 's/.*Pair with ([0-9]{4} [0-9]{4} [0-9]{4}).*/\1/p' "$out/host6.log" | head -1 | tr -d ' ')"
@@ -607,11 +607,11 @@ echo "files host on 127.0.0.1:$port6"
     sleep 2.5; "$T/pasteboard" writefiles "$fileviewerboard" "$T/files/big.bin"
 ) &
 driver=$!
-run_client files 40 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic \
-    -SillLogFile "$out/files.log" -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$port6" -SillHomeDoor paired \
-    -SillViewerPasteboard "$fileviewerboard" -Sill.clipboardFileLimit 1048576 -Sill.soundMuted 1 \
-    -SillHomeCode "$code6" \
-    -SillViewerInputScript '0.5 becomekey; 6.5 becomekey; 13 becomekey' -SillQuitAfter 18
+run_client files 40 env "${test_env[@]}" VYU_TEST_DEVICE_DIR="$T/device" "$bin/VyuMenuBar" --synthetic \
+    -VyuLogFile "$out/files.log" -VyuViewerNoBrowse 1 -VyuConnect "127.0.0.1:$port6" -VyuHomeDoor paired \
+    -VyuViewerPasteboard "$fileviewerboard" -Vyu.clipboardFileLimit 1048576 -Vyu.soundMuted 1 \
+    -VyuHomeCode "$code6" \
+    -VyuViewerInputScript '0.5 becomekey; 6.5 becomekey; 13 becomekey' -VyuQuitAfter 18
 kill "$driver" 2>/dev/null; wait "$driver" 2>/dev/null
 expect "$out/host6.log" 'Clipboard: sending 4 files .* to ' "the host sent its four files"
 expect "$out/files.out" 'Viewer: Clipboard: receiving 4 files .* from ' "the viewer took them"
@@ -643,7 +643,7 @@ expect "$out/files.out" 'Viewer: clipboard: the other Mac takes up to 1 GB of fi
 # path for a copy's bytes is the sound's, never counted in `inflight`, and the copy's own window
 # (ClipboardFiles.windowBytes) keeps its queue short.
 dd if=/dev/urandom of="$T/files/huge.bin" bs=1048576 count=200 status=none
-python3 Scripts/sillrelay.py --listen 0 --to "127.0.0.1:$port6" --delay-ms 20 --rate-mbps 200 > "$out/relay.log" 2>&1 &
+python3 Scripts/vyurelay.py --listen 0 --to "127.0.0.1:$port6" --delay-ms 20 --rate-mbps 200 > "$out/relay.log" 2>&1 &
 relay=$!
 relayport=""
 for _ in $(seq 1 100); do
@@ -672,10 +672,10 @@ else
     ) &
     bigdriver=$!
     began="$(date +%s)"
-    run_client filesbig 180 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic \
-        -SillLogFile "$out/filesbig.log" -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$relayport" -SillHomeDoor paired \
-        -SillViewerPasteboard "$fileviewerboard" -Sill.clipboardFileLimit 536870912 -Sill.soundMuted 1 \
-        -SillViewerInputScript '1 desktop' -SillQuitAfter 60
+    run_client filesbig 180 env "${test_env[@]}" VYU_TEST_DEVICE_DIR="$T/device" "$bin/VyuMenuBar" --synthetic \
+        -VyuLogFile "$out/filesbig.log" -VyuViewerNoBrowse 1 -VyuConnect "127.0.0.1:$relayport" -VyuHomeDoor paired \
+        -VyuViewerPasteboard "$fileviewerboard" -Vyu.clipboardFileLimit 536870912 -Vyu.soundMuted 1 \
+        -VyuViewerInputScript '1 desktop' -VyuQuitAfter 60
     kill "$bigdriver" 2>/dev/null; wait "$bigdriver" 2>/dev/null
     echo "filesbig: $(( $(date +%s) - began )) s"
     tail -n +"$((base6 + 1))" "$out/host6.log" > "$out/host6.big.log"
@@ -696,10 +696,10 @@ else
     base6="$(wc -l < "$out/host6.log")"
     ( sleep 3; "$T/pasteboard" writefiles "$filesboard" "$T/files/huge.bin" ) &
     canceldriver=$!
-    run_client filescancel 60 env "${test_env[@]}" SILL_TEST_DEVICE_DIR="$T/device" "$bin/SillMenuBar" --synthetic \
-        -SillLogFile "$out/filescancel.log" -SillViewerNoBrowse 1 -SillConnect "127.0.0.1:$relayport" -SillHomeDoor paired \
-        -SillViewerPasteboard "$fileviewerboard" -Sill.clipboardFileLimit 536870912 -Sill.soundMuted 1 \
-        -SillViewerInputScript '1 desktop; 6 cancelfiles' -SillQuitAfter 12
+    run_client filescancel 60 env "${test_env[@]}" VYU_TEST_DEVICE_DIR="$T/device" "$bin/VyuMenuBar" --synthetic \
+        -VyuLogFile "$out/filescancel.log" -VyuViewerNoBrowse 1 -VyuConnect "127.0.0.1:$relayport" -VyuHomeDoor paired \
+        -VyuViewerPasteboard "$fileviewerboard" -Vyu.clipboardFileLimit 536870912 -Vyu.soundMuted 1 \
+        -VyuViewerInputScript '1 desktop; 6 cancelfiles' -VyuQuitAfter 12
     kill "$canceldriver" 2>/dev/null; wait "$canceldriver" 2>/dev/null
     tail -n +"$((base6 + 1))" "$out/host6.log" > "$out/host6.cancel.log"
     expect "$out/filescancel.out" 'Viewer input script: the file copy cancelled\.' "the viewer cancelled it"

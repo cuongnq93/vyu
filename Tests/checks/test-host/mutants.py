@@ -3,35 +3,35 @@ witness of the rule dropped or loosened, the rule before the fix, the note, the 
 with the check by build.sh and must make it fail. usage: mutants.py WORKTREE"""
 import os, subprocess, sys, tempfile
 WT = sys.argv[1]; HERE = os.path.dirname(os.path.abspath(__file__))
-F = os.path.join(WT, "Sources/SillMenuBar/AppIdentity.swift")
-SIGNED = "if let id = f.signingIdentifier, id.lowercased() == sill { return true }"
+F = os.path.join(WT, "Sources/VyuMenuBar/AppIdentity.swift")
+SIGNED = "if let id = f.signingIdentifier, id.lowercased() == vyu { return true }"
 SWITCH = "        case .certificate, .unreadable: return true\n        case .adHoc, .unsigned: break\n"
-BUNDLE = "if let id = f.bundleIdentifier, id.lowercased() == sill { return true }"
+BUNDLE = "if let id = f.bundleIdentifier, id.lowercased() == vyu { return true }"
 FOLDER = "return (f.bundlePath as NSString).pathExtension.lowercased() == \"app\""
-NOTE = "guard isSillApp(f), (f.bundlePath as NSString).pathExtension.lowercased() != \"app\" else { return nil }"
+NOTE = "guard isVyuApp(f), (f.bundlePath as NSString).pathExtension.lowercased() != \"app\" else { return nil }"
 MUTANTS = [
     # The rule.
-    ("Sill's identifier mistyped", "static let sill = \"io.github.cuongnq93.sill.mac\"", "static let sill = \"io.github.cuongnq93.sill.app\""),
+    ("Vyu's identifier mistyped", "static let vyu = \"io.github.cuongnq93.vyu.mac\"", "static let vyu = \"io.github.cuongnq93.vyu.app\""),
     ("the rule before the fix: the folder's extension alone",
      "        " + SIGNED + "\n        switch f.signature {",
      "        return (f.bundlePath as NSString).pathExtension == \"app\"\n        switch f.signature {"),
     ("the signing identifier is no witness", "        " + SIGNED + "\n", ""),
-    ("the signing identifier compared in its own case", SIGNED, SIGNED.replace("id.lowercased() == sill", "id == sill")),
+    ("the signing identifier compared in its own case", SIGNED, SIGNED.replace("id.lowercased() == vyu", "id == vyu")),
     ("a certificate is no witness", SWITCH, "        case .unreadable: return true\n        case .certificate, .adHoc, .unsigned: break\n"),
     ("an unreadable signature is no witness", SWITCH, "        case .certificate: return true\n        case .unreadable, .adHoc, .unsigned: break\n"),
     ("ad hoc counts as a certificate", SWITCH, "        case .certificate, .unreadable, .adHoc: return true\n        case .unsigned: break\n"),
     ("no signature counts as a certificate", SWITCH, "        case .certificate, .unreadable, .unsigned: return true\n        case .adHoc: break\n"),
     ("the bundle identifier is no witness", "        " + BUNDLE + "\n", ""),
-    ("the bundle identifier compared in its own case", BUNDLE, BUNDLE.replace("id.lowercased() == sill", "id == sill")),
+    ("the bundle identifier compared in its own case", BUNDLE, BUNDLE.replace("id.lowercased() == vyu", "id == vyu")),
     ("any bundle identifier counts", BUNDLE, "if let id = f.bundleIdentifier, !id.isEmpty { return true }"),
     ("the .app folder is no witness", "        " + FOLDER + "\n    }", "        return false\n    }"),
     ("the .app folder in its own case", FOLDER, "return (f.bundlePath as NSString).pathExtension == \"app\""),
     # The note.
-    ("a note for Sill.app in its .app too", NOTE, "guard isSillApp(f) else { return nil }"),
+    ("a note for Vyu.app in its .app too", NOTE, "guard isVyuApp(f) else { return nil }"),
     ("a note for the bare binary too", NOTE, "guard (f.bundlePath as NSString).pathExtension.lowercased() != \"app\" else { return nil }"),
-    ("the note's reasons out of order: a certificate before Sill's identifier",
-     "        if let id = f.signingIdentifier, id.lowercased() == sill {\n            why = \"signed \\(id)\"\n        } else if f.signature == .certificate {\n            why = \"signed with a certificate\"\n",
-     "        if f.signature == .certificate {\n            why = \"signed with a certificate\"\n        } else if let id = f.signingIdentifier, id.lowercased() == sill {\n            why = \"signed \\(id)\"\n"),
+    ("the note's reasons out of order: a certificate before Vyu's identifier",
+     "        if let id = f.signingIdentifier, id.lowercased() == vyu {\n            why = \"signed \\(id)\"\n        } else if f.signature == .certificate {\n            why = \"signed with a certificate\"\n",
+     "        if f.signature == .certificate {\n            why = \"signed with a certificate\"\n        } else if let id = f.signingIdentifier, id.lowercased() == vyu {\n            why = \"signed \\(id)\"\n"),
     # The reader.
     ("the kernel's identifier unread: the file on disk's", "signingIdentifier: kernel ?? signed.identifier", "signingIdentifier: signed.identifier"),
     ("the running code's signature unread", "            signed = AppIdentity.signature(of: onDisk)\n", "            _ = onDisk\n"),
@@ -47,12 +47,12 @@ MUTANTS = [
      "guard let id = d[kSecCodeInfoIdentifier as String] as? String else { return (nil, .unreadable) }"),
     ("the bundle's identifier unread", "bundleIdentifier: Bundle.main.bundleIdentifier", "bundleIdentifier: nil"),
     # A switch that bears on who gets in, at launch (the one-time password's; the security review of 2026-11-08).
-    ("Sill.app takes the launch argument (the bug before it)", "        guard bundled else { return (merged, false) }\n        return (saved ?? false, argumentGiven)\n",
+    ("Vyu.app takes the launch argument (the bug before it)", "        guard bundled else { return (merged, false) }\n        return (saved ?? false, argumentGiven)\n",
      "        return (merged, false)\n"),
     ("the bare binary held to what it saved, with a line", "        guard bundled else { return (merged, false) }\n", ""),
-    ("Sill.app takes the argument over what it saved", "        return (saved ?? false, argumentGiven)\n", "        return (argumentGiven ? merged : saved ?? false, argumentGiven)\n"),
-    ("Sill.app on when it never saved", "        return (saved ?? false, argumentGiven)\n", "        return (saved ?? true, argumentGiven)\n"),
-    ("Sill.app ignores the argument without a line", "        return (saved ?? false, argumentGiven)\n", "        return (saved ?? false, false)\n"),
+    ("Vyu.app takes the argument over what it saved", "        return (saved ?? false, argumentGiven)\n", "        return (argumentGiven ? merged : saved ?? false, argumentGiven)\n"),
+    ("Vyu.app on when it never saved", "        return (saved ?? false, argumentGiven)\n", "        return (saved ?? true, argumentGiven)\n"),
+    ("Vyu.app ignores the argument without a line", "        return (saved ?? false, argumentGiven)\n", "        return (saved ?? false, false)\n"),
     ("a line for the bare binary's argument", "        guard bundled else { return (merged, false) }\n", "        guard bundled else { return (merged, argumentGiven) }\n"),
     ("the bare binary takes only what it saved", "        guard bundled else { return (merged, false) }\n", "        guard bundled else { return (saved ?? false, false) }\n"),
 ]

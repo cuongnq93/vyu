@@ -6,7 +6,7 @@ Chuyển động ngắn và có lý do: nó cho thấy cái gì đi đâu khi m�
 
 | Sự kiện | Thời lượng | Đường cong | Mô tả |
 |---|---|---|---|
-| Book → laptop | `duration-posture` | `easing-emphasized` | Hình trượt lên nửa trên; đế trồi lên từ đường gập (dịch từ đường gập xuống, đồng thời hiện dần). Thanh Sill của book thu vào thanh Sill của đế |
+| Book → laptop | `duration-posture` | `easing-emphasized` | Hình trượt lên nửa trên; đế trồi lên từ đường gập (dịch từ đường gập xuống, đồng thời hiện dần). Thanh Vyu của book thu vào thanh Vyu của đế |
 | Laptop → book | `duration-posture` | `easing-emphasized` | Ngược lại: đế lún vào đường gập, hình giãn ra cả màn |
 | Sang hoặc rời màn ngoài | `duration-crossfade` | `easing-linear` | Chuyển mờ |
 | Panel Settings, ngăn Apps mở | `duration-panel-in` | `easing-emphasized-decelerate` | Trượt 24 dp từ nút đã mở nó và hiện dần |
@@ -25,8 +25,8 @@ Chuyển động ngắn và có lý do: nó cho thấy cái gì đi đâu khi m�
 Chuỗi cần vẽ thành storyboard, mỗi bước một khung, phiên không ngắt:
 
 1. **Màn ngoài dọc**: hình trên, hàng 1, thumbnail, hàng phím, trackpad.
-2. Mở máy → **book**: chuyển mờ; thanh Sill nằm ngang trên cùng, hình lớn.
-3. Gập một nửa, xoay cho đường gập nằm ngang → **laptop**: hình trượt lên nửa trên; đế trồi lên từ đường gập: thanh Sill trước, rồi bàn phím, rồi trackpad (lệch nhau 30 ms trong cùng `duration-posture`).
+2. Mở máy → **book**: chuyển mờ; thanh Vyu nằm ngang trên cùng, hình lớn.
+3. Gập một nửa, xoay cho đường gập nằm ngang → **laptop**: hình trượt lên nửa trên; đế trồi lên từ đường gập: thanh Vyu trước, rồi bàn phím, rồi trackpad (lệch nhau 30 ms trong cùng `duration-posture`).
 4. Mở phẳng, xoay lại → **book**: đế lún vào đường gập, hình giãn ra.
 5. Gập lại → **màn ngoài**: chuyển mờ.
 
@@ -36,7 +36,7 @@ Rung nhẹ, chỉ khi người dùng vừa làm một việc. Không có tiếng
 
 | Sự kiện | Token | Hằng số `HapticFeedbackConstants` | Dự phòng |
 |---|---|---|---|
-| Chạm phím (bàn phím Mac, bàn phím số, thanh Sill) | `haptic-key` | `KEYBOARD_PRESS` | `KEYBOARD_TAP` dưới API 27 |
+| Chạm phím (bàn phím Mac, bàn phím số, thanh Vyu) | `haptic-key` | `KEYBOARD_PRESS` | `KEYBOARD_TAP` dưới API 27 |
 | Click trackpad | `haptic-click` | `VIRTUAL_KEY` | |
 | Click phải trackpad | `haptic-right-click` | `CONTEXT_CLICK` | |
 | Bắt đầu kéo-thả, bắt đầu kéo thumbnail | `haptic-drag` | `DRAG_START` | `LONG_PRESS` dưới API 34 |

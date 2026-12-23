@@ -1,9 +1,9 @@
-"""mac-keys mutants: each changes Sources/SillClient/Mac/MacKeyMap.swift in one place, must compile and
+"""mac-keys mutants: each changes Sources/VyuClient/Mac/MacKeyMap.swift in one place, must compile and
 make Tests/checks/mac-keys/main.swift fail. usage: mutants.py ROOT"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import module
-F = "Sources/SillClient/Mac/MacKeyMap.swift"
+F = "Sources/VyuClient/Mac/MacKeyMap.swift"
 M = [
     ("B and C swapped", F, "0: 0x04, 11: 0x05, 8: 0x06,", "0: 0x04, 11: 0x06, 8: 0x05,"),
     ("right command missing", F, "62: 0xE4, 60: 0xE5, 61: 0xE6, 54: 0xE7,\n    ]", "62: 0xE4, 60: 0xE5, 61: 0xE6,\n    ]"),

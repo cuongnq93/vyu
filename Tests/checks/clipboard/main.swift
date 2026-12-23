@@ -1,8 +1,8 @@
 import AppKit
 
 // The clipboard's wire and rules (docs/clipboard-plan.md), against Sources/StreamProtocol compiled
-// into this binary with the host's OwnCopy (Sill's own writes on a pasteboard):
-//   swiftc -O -package-name sill Sources/StreamProtocol/*.swift Sources/SillHost/OwnCopy.swift \
+// into this binary with the host's OwnCopy (Vyu's own writes on a pasteboard):
+//   swiftc -O -package-name vyu Sources/StreamProtocol/*.swift Sources/VyuHost/OwnCopy.swift \
 //       Tests/checks/clipboard/main.swift -o check
 // Kind 32 and Clipboard's JSON both ways, the caps, what a device's message asks of the host, which
 // change of the Mac's pasteboard the host sends (Universal Clipboard's never read), who a device's
@@ -121,12 +121,12 @@ r = Reads()
 check(decide(plain, marker: "L1", reads: r) != .skip(.own) && r.marker == 0, "the marker is read only when its type is there")
 check(decide(plain + [P.ownType, "org.nspasteboard.ConcealedType"], marker: "L0") == .send(P.payload(text: "x")!), "another launch's own type beside a password manager's marker: a copy like any other")
 
-// Sill's own writes (Sources/SillHost/OwnCopy.swift), on a pasteboard of this run's own, released at the
-// end, never the Mac's clipboard. The security review of 2026-11-08: Sill.app's Copy buttons wrote a
+// Vyu's own writes (Sources/VyuHost/OwnCopy.swift), on a pasteboard of this run's own, released at the
+// end, never the Mac's clipboard. The security review of 2026-11-08: Vyu.app's Copy buttons wrote a
 // password plainly, and the look sent it to every device that shared the clipboard, a guest's among them.
 // Each write here is judged as the host's look judges it (HostClipboard.Board's reads, then hostDecides).
 // `.currentHostOnly` (Universal Clipboard stays off it) leaves no type a read can see: no case tells it apart.
-let ownBoard = NSPasteboard(name: NSPasteboard.Name("io.github.cuongnq93.sill.test.check.\(getpid())"))
+let ownBoard = NSPasteboard(name: NSPasteboard.Name("io.github.cuongnq93.vyu.test.check.\(getpid())"))
 func looked(at board: NSPasteboard, launch: String) -> P.HostDecision {
     let types = (board.pasteboardItems ?? []).flatMap { $0.types.map(\.rawValue) }
     return P.hostDecides(types: types, changeCount: board.changeCount, ownChangeCount: nil, launchID: launch,
@@ -138,14 +138,14 @@ let countBefore = ownBoard.changeCount
 let began = OwnCopy.write(secret, to: ownBoard, launchID: "L1")
 check(began > countBefore && began == ownBoard.changeCount,
       "the count the write began with, after its clearing; the write moves it no further (\(countBefore), \(began), \(ownBoard.changeCount))")
-check(looked(at: ownBoard, launch: "L1") == .skip(.own), "a text Sill wrote, as the host's look finds it: its own, never sent")
+check(looked(at: ownBoard, launch: "L1") == .skip(.own), "a text Vyu wrote, as the host's look finds it: its own, never sent")
 check(ownBoard.string(forType: .string) == secret && ownBoard.pasteboardItems?.count == 1, "the text there as the one item, for the person to paste")
 check(looked(at: ownBoard, launch: "L2") == .send(P.payload(text: secret)!),
-      "another launch's host (another Sill on this Mac) takes it for a copy like any other: the marker is this launch's")
+      "another launch's host (another Vyu on this Mac) takes it for a copy like any other: the marker is this launch's")
 check(UUID(uuidString: OwnCopy.launchID) != nil && OwnCopy.launchID == OwnCopy.launchID, "this launch's ID: one UUID for the whole process")
 OwnCopy.copyOnThisMacOnly("K7M2X9PQ", on: ownBoard)
 check(looked(at: ownBoard, launch: OwnCopy.launchID) == .skip(.own) && ownBoard.pasteboardItems?.count == 1,
-      "a password copied with Sill.app's Copy buttons (the one-time password, the suggested unattended one): this launch's own, never sent")
+      "a password copied with Vyu.app's Copy buttons (the one-time password, the suggested unattended one): this launch's own, never sent")
 check(ownBoard.string(forType: .string) == "K7M2X9PQ", "…and the password is what the clipboard holds")
 check(looked(at: ownBoard, launch: "L1") == .send(P.payload(text: "K7M2X9PQ")!), "…marked with this launch's ID, not another")
 ownBoard.clearContents()
@@ -190,19 +190,19 @@ check(P.accessLine(was: .notAsked, now: .asks) == nil && P.accessLine(was: .asks
       "none for a change that keeps the words (asked and not yet asked read the same)")
 check(P.accessLine(was: .asks, now: .denied) == C.macAccessLine(.denied), "a line from asking to denied")
 check(C.macAccessWarning(.allowed) == nil && C.macAccessHint(.allowed) == nil, "Settings says nothing while every read is allowed")
-check(C.macAccessWarning(.notAsked) == "macOS asks before Sill reads the clipboard, so what you copy here stays on this Mac."
+check(C.macAccessWarning(.notAsked) == "macOS asks before Vyu reads the clipboard, so what you copy here stays on this Mac."
       && C.macAccessWarning(.asks) == C.macAccessWarning(.notAsked), "asked: the warning")
-check(C.macAccessWarning(.denied) == "macOS doesn’t let Sill read the clipboard, so what you copy here stays on this Mac.", "denied: the warning")
-check(C.macAccessHint(.notAsked)!.hasPrefix("Click Allow in System Settings: macOS asks about Sill once")
+check(C.macAccessWarning(.denied) == "macOS doesn’t let Vyu read the clipboard, so what you copy here stays on this Mac.", "denied: the warning")
+check(C.macAccessHint(.notAsked)!.hasPrefix("Click Allow in System Settings: macOS asks about Vyu once")
       && C.macAccessHint(.asks) == C.macAccessHint(.denied) && C.macAccessHint(.asks)!.contains("Paste from Other Apps"),
-      "the way to allow it: asked once first while macOS has not asked about Sill (it is not listed until then)")
+      "the way to allow it: asked once first while macOS has not asked about Vyu (it is not listed until then)")
 check(C.macAccessButton == "Allow in System Settings…", "the button")
 check(C.macFootnote == "Text you copy here can be pasted on a connected iPhone or iPad, and text sent from one with Paste becomes this Mac’s.",
       "Settings › General's footnote: the Mac's copies go, a device's text comes with Paste, nothing excepted")
-check(C.macAccessLine(.allowed).hasPrefix("Clipboard: macOS lets Sill read the clipboard again")
-      && C.macAccessLine(.asks).hasPrefix("Clipboard: macOS asks before Sill reads the clipboard")
+check(C.macAccessLine(.allowed).hasPrefix("Clipboard: macOS lets Vyu read the clipboard again")
+      && C.macAccessLine(.asks).hasPrefix("Clipboard: macOS asks before Vyu reads the clipboard")
       && C.macAccessLine(.notAsked) == C.macAccessLine(.asks)
-      && C.macAccessLine(.denied).hasPrefix("Clipboard: macOS does not let Sill read the clipboard"), "the host's lines")
+      && C.macAccessLine(.denied).hasPrefix("Clipboard: macOS does not let Vyu read the clipboard"), "the host's lines")
 
 // MARK: - The host: a device's message
 
@@ -318,7 +318,7 @@ for connected in [false, true] {
         }
     }
 }
-// The chip's 20 s run only while it is on screen, Sill active and VoiceOver off (the review's finding:
+// The chip's 20 s run only while it is on screen, Vyu active and VoiceOver off (the review's finding:
 // it ran out unseen under the tour or the Settings panel, and for VoiceOver in 20 s, and the copy then
 // counted as dealt with).
 for onScreen in [false, true] {

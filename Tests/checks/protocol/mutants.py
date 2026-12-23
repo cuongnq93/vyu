@@ -40,7 +40,7 @@ MUTANTS = [
     ("proof_D label changed", "Pairing.swift", 'Data("\\(label) device".utf8)', 'Data("\\(label) devices".utf8)'),
     ("proof_M fingerprints swapped", "Pairing.swift", "m.append(macFingerprint); m.append(deviceFingerprint)", "m.append(deviceFingerprint); m.append(macFingerprint)"),
     ("PBKDF2 rounds cut", "Pairing.swift", "rounds: UInt32 = 600_000", "rounds: UInt32 = 60_000"),
-    ("tag label changed", "Pairing.swift", 'static let label = "sill-tag-v1"', 'static let label = "sill-tag-v2"'),
+    ("tag label changed", "Pairing.swift", 'static let label = "sill-tag-v1"', 'static let label = "vyu-tag-v2"'),
     ("tag compares 5 bytes", "Pairing.swift", "for (a, b) in zip(expected, bytes.suffix(6))", "for (a, b) in zip(expected.prefix(5), bytes.suffix(6))"),
     ("link skips m == MacID(k)", "Pairing.swift", "guard m == MacID.make(fingerprint: fp) else { return .failure(.macIDMismatch) }", ""),
     ("link takes repeated k", "Pairing.swift", "guard values.count == 1, let v = values[0].value", "guard values.count >= 1, let v = values[0].value"),

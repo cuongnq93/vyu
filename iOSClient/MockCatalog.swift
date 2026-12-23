@@ -55,7 +55,7 @@ enum MockCatalog {
     ///
     /// `active` is what the Mac would be streaming: the default is Code's window, as the boards
     /// draw it. `.none` is the state a fresh connection starts in — nothing picked yet, so the app
-    /// drawer opens by itself — which the harness asks for with `-SillActive none`.
+    /// drawer opens by itself — which the harness asks for with `-VyuActive none`.
     static func client(active: StreamSource = .window(102), settings: SettingsCase = .default,
                        menus: MenuCase? = .code, pointer: String? = nil, pencilPointer: Bool = false) -> StreamClient {
         let client = StreamClient()
@@ -69,14 +69,14 @@ enum MockCatalog {
         client.active = active
         client.apps = mockApps
         client.videoSize = CGSize(width: 2800, height: 1800)
-        // `-SillVideoSize 848x844`: the mock's frame at another shape, so the harness draws a phone's
+        // `-VyuVideoSize 848x844`: the mock's frame at another shape, so the harness draws a phone's
         // Larger Picture pane as a window the Mac fitted to its room would make it (or a taller one).
-        if let raw = UserDefaults.standard.string(forKey: "SillVideoSize") {
+        if let raw = UserDefaults.standard.string(forKey: "VyuVideoSize") {
             let parts = raw.lowercased().split(separator: "x").compactMap { Double($0) }
             if parts.count == 2, parts[0] > 0, parts[1] > 0 {
                 client.videoSize = CGSize(width: parts[0], height: parts[1])
             } else {
-                print("-SillVideoSize \(raw): not WxH")
+                print("-VyuVideoSize \(raw): not WxH")
             }
         }
 
@@ -93,11 +93,11 @@ enum MockCatalog {
         client.thumbnails = thumbnails
 
         seed(client, settings: settings)
-        // `-SillMacLocked 1|2|unlocking` (docs/locked-mac-plan.md): the mock Mac's screen is locked (1), it is
+        // `-VyuMacLocked 1|2|unlocking` (docs/locked-mac-plan.md): the mock Mac's screen is locked (1), it is
         // switched to another user (2), as its LockPolicy sends it (no windows, thumbnails, apps or clipboard,
         // its placeholder streaming as the Desktop, the cover over it), or it was just unlocked and its
         // picture is not back yet ("Unlocking…").
-        switch UserDefaults.standard.string(forKey: "SillMacLocked") {
+        switch UserDefaults.standard.string(forKey: "VyuMacLocked") {
         case let value? where value == "1" || value == "2":
             let why: LockedMac.Why = value == "2" ? .otherUser : .screenLocked
             client.lockWhy = why
@@ -112,10 +112,10 @@ enum MockCatalog {
         default:
             break
         }
-        // `-SillOverlayLine asking|shown|openonmac|locked|noanswer`: Pair This iPad…'s line over a
+        // `-VyuOverlayLine asking|shown|openonmac|locked|noanswer`: Pair This iPad…'s line over a
         // session at home that speaks TLS, as the Mac's answer to its ask sets it (the mock never
         // asks: over it the overlay reads "…is showing a code now." as over a plain door).
-        if let line = UserDefaults.standard.string(forKey: "SillOverlayLine") {
+        if let line = UserDefaults.standard.string(forKey: "VyuOverlayLine") {
             let device = StreamClient.deviceWord
             switch line {
             case "asking": client.overlayAskLine = DiscoveryPolicy.HomeCopy.overlayAsking(mac: "Mac mini")
@@ -126,13 +126,13 @@ enum MockCatalog {
             default: break
             }
         }
-        // The clipboard (docs/clipboard-plan.md): `-SillClipboardChip 1` offers the chip over the
-        // stream (as after a copy on this device), and `-SillClipboardNote sent|long|notsent|pasted` shows a
+        // The clipboard (docs/clipboard-plan.md): `-VyuClipboardChip 1` offers the chip over the
+        // stream (as after a copy on this device), and `-VyuClipboardNote sent|long|notsent|pasted` shows a
         // Paste's note in its place and under the Settings group's Paste (`pasted`: with ⌘V, paste right
         // away); neither goes away by itself here.
         if ClipboardPolicy.hostTakes(client.hostClipboard) {
-            if UserDefaults.standard.bool(forKey: "SillClipboardChip") { client.clipboardChip = true }
-            switch UserDefaults.standard.string(forKey: "SillClipboardNote") {
+            if UserDefaults.standard.bool(forKey: "VyuClipboardChip") { client.clipboardChip = true }
+            switch UserDefaults.standard.string(forKey: "VyuClipboardNote") {
             case "sent":
                 client.clipboardNote = ClipboardNote(text: ClipboardPolicy.Copy.sent(mac: "Mac mini"), spoken: ClipboardPolicy.Copy.sentSpoken(mac: "Mac mini"),
                                                      warning: false, at: 0)
@@ -149,19 +149,19 @@ enum MockCatalog {
                 break
             }
         }
-        // nil under `-SillLive 1`: the mock is never shown then, and must say nothing on the console. A
-        // locked mock Mac has no app's menus (`-SillMacLocked 1`: an empty top level, no Menus button).
+        // nil under `-VyuLive 1`: the mock is never shown then, and must say nothing on the console. A
+        // locked mock Mac has no app's menus (`-VyuMacLocked 1`: an empty top level, no Menus button).
         if let menus { client.showMockMenus(macMenus(client.macLocked ? MenuCase.none : menus)) }
         if let pointer { seedPointer(client, pointer, pencilPointer: pencilPointer) }
         return client
     }
 
-    /// `-SillPointer <state>`: the mock's pointer in one of the plan's states (see the harness's
+    /// `-VyuPointer <state>`: the mock's pointer in one of the plan's states (see the harness's
     /// contract in ContentView and `StreamClient.debugSeedPointer`), over the mock's frame, which the
     /// display view is told of since no parameter sets ever arrive; `pencilPointer` is Q2's flip.
     private static func seedPointer(_ client: StreamClient, _ state: String, pencilPointer: Bool) {
         guard client.debugSeedPointer(state, pencilShows: pencilPointer) else {
-            print("-SillPointer \(state): not a state (mac@X,Y, device@X,Y, hidden or pencil@X,Y)")
+            print("-VyuPointer \(state): not a state (mac@X,Y, device@X,Y, hidden or pencil@X,Y)")
             return
         }
         client.displayView.debugFrameSize(client.videoSize)
@@ -169,7 +169,7 @@ enum MockCatalog {
 
     // MARK: - The Mac's menus
 
-    /// `-SillMacMenu`: the Mac's menus in the harness (docs/menu-bar-plan.md §7.8). The mock Mac
+    /// `-VyuMacMenu`: the Mac's menus in the harness (docs/menu-bar-plan.md §7.8). The mock Mac
     /// answers a menu 0.2 s after it opens and a choice 0.2 s after it is made, unless a case says
     /// otherwise.
     enum MenuCase: String {
@@ -177,8 +177,8 @@ enum MockCatalog {
         case blender    // only Blender and Window, as Blender's menu bar reads over Accessibility
         case long       // a Window menu of 300 windows, and a History of 600 (500 sent, and "100 more on the Mac")
         case stale      // Code not answering on the Mac: every menu disabled under the note
-        case noaccess   // no Accessibility for Sill on the Mac: the note, no menus
-        case none       // no menus (nothing streams, Sill itself frontmost): no Menus button
+        case noaccess   // no Accessibility for Vyu on the Mac: the note, no menus
+        case none       // no menus (nothing streams, Vyu itself frontmost): no Menus button
         case slow       // code's menus, each answered after 1.5 s (UIKit's placeholder meanwhile)
         case timeout    // code's menus, never answered: "Mac mini didn’t answer. Open the menu again." after 4 s
         case refuse     // code's menus, every choice refused: "The menus changed. Open the menu again."
@@ -242,7 +242,7 @@ enum MockCatalog {
                             fetchDelay: 0.2, refusesChoices: false)
         case .noaccess:
             return MacMenus(topLevel: MacMenu(version: 3, app: "Code", bundleID: vscode, menus: [],
-                                              note: "Allow Accessibility for Sill on the Mac (System Settings › Privacy & Security › Accessibility)."),
+                                              note: "Allow Accessibility for Vyu on the Mac (System Settings › Privacy & Security › Accessibility)."),
                             tree: [:], fetchDelay: 0.2, refusesChoices: false)
         case .none:
             return MacMenus(topLevel: MacMenu(version: 3, menus: []), tree: [:], fetchDelay: 0.2, refusesChoices: false)
@@ -312,17 +312,17 @@ enum MockCatalog {
 
     // MARK: - The Mac's settings
 
-    /// `-SillSettingsCase`: the states the Settings panel has to look right in. The mock streams
+    /// `-VyuSettingsCase`: the states the Settings panel has to look right in. The mock streams
     /// 2880×1800 · 60 fps · 15 Mbps over Wi-Fi unless a case says otherwise.
     enum SettingsCase: String {
-        case `default`   // Sill.app: saved, the virtual display available and off, Send Audio off (Mute under it shows)
-        case cli         // SillHost without --virtual-display: kept until it quits, the switch off and disabled; its
+        case `default`   // Vyu.app: saved, the virtual display available and off, Send Audio off (Mute under it shows)
+        case cli         // VyuHost without --virtual-display: kept until it quits, the switch off and disabled; its
                          // plain door is no paired session, so Direct Wireless is disabled too (2026-10-29)
         case software    // the hardware encoder is down: the callout, a 1440×900 stream under Retina / 120 fps targets
         case custom      // a bitrate set by hand on the Mac: "Custom — 12 Mbps"
         case vdproblem   // the virtual display on, but off for this session after repeated losses
         case vdstream    // a window streaming from the virtual display, 120 fps at Extreme, 300 Mbps: the longest readout
-        case legacy      // an older Sill on the Mac: no state ever arrives (connected 10 s ago)
+        case legacy      // an older Vyu on the Mac: no state ever arrives (connected 10 s ago)
         case pending     // a Quality pick sent 1 s ago that is never answered and never expires: its spinner
         case timeout     // the Mac did not answer a pick: the inline problem
         case direct      // Direct Wireless Connection on (every other case has it off, so its row shows)
@@ -337,7 +337,7 @@ enum MockCatalog {
         case remoteoff       // at home over a plain door, Remote Access off: the footnote only
         case noremote        // at home, an older Mac without kind 18: no Away from home group
         // Pairing at home (docs/home-pairing-plan.md §7.6, §7.9): a session at home over TLS.
-        case paired          // a saved Mac, Remote Access on: Paired, and how Sill reaches it from afar
+        case paired          // a saved Mac, Remote Access on: Paired, and how Vyu reaches it from afar
         case pairedoff       // a saved Mac, Remote Access off: Paired, and how to turn it on
         case openpair        // not saved, on a Mac that lets any device in (Require pairing off), Remote Access off: Pair This iPad…,
                              // and Direct Wireless disabled, the session not paired (2026-10-29)
@@ -353,7 +353,7 @@ enum MockCatalog {
         case sound           // the Mac sends its sound: the Send Audio row on, and Mute under it
         case soundoff        // a Mac with sound, Send Audio off: the row off (as `default`), and Mute
         case soundnote       // on, and the Mac could not capture it: the note under the row
-        case nosound         // a Mac without sound (Sill for Mac 0.5.1): the row off and disabled, "Update Sill…", no Mute
+        case nosound         // a Mac without sound (Vyu for Mac 0.5.1): the row off and disabled, "Update Vyu…", no Mute
     }
 
     /// The away and link cases: the Mac's two qualities (home Pro · Retina, away Low · Standard unless
@@ -434,7 +434,7 @@ enum MockCatalog {
         client.hostClipboard = c == .legacy ? nil : ClipboardPolicy.generation
         guard c != .legacy else { return }
         var state = HostSettingsState(
-            // A Mac with sound, Send Audio off, as Sill for Mac has it since the sound came: the panel's
+            // A Mac with sound, Send Audio off, as Vyu for Mac has it since the sound came: the panel's
             // Send Audio switch and Mute under it show. `nosound` and `nodirect` are older Macs. A
             // paired session (`sessionPaired`, 2026-10-29), whose Direct Wireless switch works.
             settings: StreamSettings(maxFPS: 120, bitrate: 15_000_000, captureScale: 2, prioritizeSpeed: false, virtualDisplay: false,
@@ -446,7 +446,7 @@ enum MockCatalog {
         case .cli:
             state.persistent = false
             state.virtualDisplayAvailable = false
-            state.virtualDisplayNote = "Start SillHost with --virtual-display to use it."
+            state.virtualDisplayNote = "Start VyuHost with --virtual-display to use it."
             state.sessionPaired = false   // the plain door sees no key
         case .software:
             state.softwareEncoder = true
@@ -512,18 +512,18 @@ enum MockCatalog {
         case .default, .legacy, .pending, .timeout, .wired, .noroute:
             break
         }
-        // `-SillSound on|muted`: the Mac sends its sound (Send Audio on), and this device plays it or has it
+        // `-VyuSound on|muted`: the Mac sends its sound (Send Audio on), and this device plays it or has it
         // muted (Mute off or on; the mock plays nothing). Never saved.
-        switch UserDefaults.standard.string(forKey: "SillSound") {
+        switch UserDefaults.standard.string(forKey: "VyuSound") {
         case "on"?: state.settings.sendAudio = true; client.soundMuted = false
         case "muted"?: state.settings.sendAudio = true; client.soundMuted = true
         default: break
         }
-        // `-SillLinkLine behind`: the Mac reports the link behind on this connection, whatever the
+        // `-VyuLinkLine behind`: the Mac reports the link behind on this connection, whatever the
         // case, so the stream screen shows its line (with the panel closed). Its suggestion is the
         // host's for a slow link (LinkJudge.suggestion): Low, with Standard from Retina; at Low, the
         // same bitrate at Standard from Retina, and nothing from Low · Standard.
-        if UserDefaults.standard.string(forKey: "SillLinkLine") == "behind", state.link == nil {
+        if UserDefaults.standard.string(forKey: "VyuLinkLine") == "behind", state.link == nil {
             let bitrate = state.settings.bitrate, retina = state.settings.captureScale >= 1.5, low = QualityPreset.low.rawValue
             let suggestion: (bitrate: Int, captureScale: Double?)? = bitrate > low ? (low, retina ? 1 : nil) : (retina ? (bitrate, 1) : nil)
             state.link = LinkReport(state: LinkReport.behind, withheldPerSecond: 52, bitrate: bitrate, carriedKbps: 2_100,
@@ -542,7 +542,7 @@ enum MockCatalog {
 
     // MARK: - The connect screen
 
-    /// `-SillConnectCase`: the connect screen's discovery states. The mock is not connected and never
+    /// `-VyuConnectCase`: the connect screen's discovery states. The mock is not connected and never
     /// browses (`mockDiscovery`): Search Nearby and a row's tap only change what it shows.
     enum ConnectCase: String {
         case looking   // the first seconds: nothing listed yet
@@ -550,7 +550,7 @@ enum MockCatalog {
         case nearby    // searching nearby: a Wi-Fi row, then Direct rows (one with a long name)
         case methods   // every word a row can end in: Wired, Wi-Fi, none, long names with Wired and Wi-Fi, Direct
         case denied    // Local Network access denied: the status says what to do, and no hint
-        case update    // a Mac refused this version: its words, a Wi‑Fi row, the App Store link (with -SillAppStoreURL)
+        case update    // a Mac refused this version: its words, a Wi‑Fi row, the App Store link (with -VyuAppStoreURL)
         case notice    // a goodbye reason this build does not know: the Mac's two-line message, no link
         case remote        // a network row, a Direct row and two Remote rows (a long name, a "(2)")
         case addmac        // Add a Mac unfolded, scanning (a drawn viewfinder: the simulator has no camera)
@@ -558,20 +558,20 @@ enum MockCatalog {
         case addcodeerror  // the typed path after a wrong code: "That code didn’t work…"
         case pairing       // "Pairing with Mac mini…"
         case remotedial    // "Connecting to Mac mini remotely…"
-        case remotefail    // a remote dial's failure, -SillRemoteFailure vpnoff|timeout|timeoutip|refused|dns|wrongmac|revoked|notsill|gaveup|quit|removed|remoteoff
+        case remotefail    // a remote dial's failure, -VyuRemoteFailure vpnoff|timeout|timeoutip|refused|dns|wrongmac|revoked|notvyu|gaveup|quit|removed|remoteoff
         case camera        // Add a Mac with the camera refused
-        case externalpair  // an outside sill://pair link waiting for its confirmation
+        case externalpair  // an outside vyu://pair link waiting for its confirmation
         // Pairing at home (docs/home-pairing-plan.md §7.3–7.9). Each row's word is DiscoveryPolicy.rowWord's.
-        case homerows        // a saved Wi-Fi row, Not paired, an unpaired Wired (the cable), a Wired row through a USB Ethernet adapter (Not paired), an open door's (Not paired), Update Sill, long names
+        case homerows        // a saved Wi-Fi row, Not paired, an unpaired Wired (the cable), a Wired row through a USB Ethernet adapter (Not paired), an open door's (Not paired), Update Vyu, long names
         case homeasking      // a tap on a Not paired row: "Pairing with Mac mini…", the row lit
         case homecard        // the Mac shows its code: the home card, scanning (a drawn viewfinder)
         case homecode        // the home card's typed path, empty
         case homecodeerror   // the typed path after a wrong code: "That code didn’t work… 4 tries left."
         case homelocked      // the Mac is locked (a Wired row over the cable): "Unlock Mac mini, then tap it again."
-        case homeopenonmac   // the Mac showed no code by itself: "…choose Pair iPhone or iPad… in the Sill menu…"
+        case homeopenonmac   // the Mac showed no code by itself: "…choose Pair iPhone or iPad… in the Vyu menu…"
         case homerevoked     // the Mac removed this device: its row reads Not paired
         case homecabledone   // paired over the cable, the session on its way: "Paired with Mac mini over the cable."
-        case homeolder       // a tap on an Update Sill row: "Mac mini runs an older Sill…"
+        case homeolder       // a tap on an Update Vyu row: "Mac mini runs an older Vyu…"
         case pairingrequired // Require pairing turned on while this device was connected without pairing
         case asleep          // the automatic reconnect's dials of a listed row not answered: "Mac mini isn’t answering. It may be asleep…" (issue #69)
         case tiles           // tiles with stored preview pictures and Home / Work / Other groups
@@ -606,7 +606,7 @@ enum MockCatalog {
         /// A row as `recomputeMacs` makes it: Direct only for a Direct row. No wired interface: the
         /// mock never dials.
         func mac(_ name: String, _ method: DiscoveryPolicy.Method?) -> FoundMac {
-            FoundMac(name: name, endpoint: .service(name: name, type: "_sill._tcp", domain: "local.", interface: nil),
+            FoundMac(name: name, endpoint: .service(name: name, type: "_vyu._tcp", domain: "local.", interface: nil),
                      route: method == .direct ? .direct : .network, method: method)
         }
         func remote(_ name: String, _ id: String) -> FoundMac { FoundMac(name: name, endpoint: nil, route: .remote, macID: id) }
@@ -620,7 +620,7 @@ enum MockCatalog {
                   saved: Bool = false, revoked: Bool = false, homeTLS: Bool = false, cable: Bool = false) -> FoundMac {
             let word = DiscoveryPolicy.rowWord(door: door, saved: saved, revoked: revoked, homeTLS: homeTLS,
                                                debug: StreamClient.debugBuild, method: method, cable: cable)
-            return FoundMac(name: name, endpoint: .service(name: name, type: "_sill._tcp", domain: "local.", interface: nil),
+            return FoundMac(name: name, endpoint: .service(name: name, type: "_vyu._tcp", domain: "local.", interface: nil),
                             route: method == .direct ? .direct : .network, macID: saved ? "HOMEPAIRING\(name.count)" : nil,
                             method: method, door: door, homeWord: word)
         }
@@ -663,7 +663,7 @@ enum MockCatalog {
             // the notice beside them. The message is the host's (DeviceGate's), for this device.
             client.macs = [mac("Mac mini", .wifi)]
             let goodbye = c == .update
-                ? Goodbye(reason: Goodbye.update, message: "Update Sill on your \(StreamClient.deviceWord) to keep using Mac mini. It needs version 1.2 or later.",
+                ? Goodbye(reason: Goodbye.update, message: "Update Vyu on your \(StreamClient.deviceWord) to keep using Mac mini. It needs version 1.2 or later.",
                           minimumVersion: "1.2", reconnect: false)
                 // A reason this build does not know ("pairingRequired" is pairing at home's own now).
                 : Goodbye(reason: "pairAgain",
@@ -686,11 +686,11 @@ enum MockCatalog {
             client.status = "Connecting to Mac mini remotely…"
         case .remotefail:
             client.macs = remoteRows
-            client.status = failureCopy(UserDefaults.standard.string(forKey: "SillRemoteFailure") ?? "timeout")
+            client.status = failureCopy(UserDefaults.standard.string(forKey: "VyuRemoteFailure") ?? "timeout")
         case .externalpair:
             client.pendingLink = mockLink
         case .homerows:
-            // The long names check that "Not paired" and "Update Sill" never truncate or wrap: the
+            // The long names check that "Not paired" and "Update Vyu" never truncate or wrap: the
             // title does.
             client.macs = [home("Mac mini", .wifi, saved: true, homeTLS: true),
                            home("Studio", .wifi),
@@ -725,7 +725,7 @@ enum MockCatalog {
             client.status = Copy.pairedOverCable(mac: "Mac mini")
         case .homeolder:
             client.macs = [home("Mac mini", .wifi, door: .plain, saved: true, homeTLS: true), studio]
-            client.status = DiscoveryPolicy.updateSillStatus(mac: "Mac mini")
+            client.status = DiscoveryPolicy.updateVyuStatus(mac: "Mac mini")
         case .pairingrequired:
             client.macs = [home("Mac mini", .wifi), studio]
             client.status = Copy.pairingRequired(mac: "Mac mini", device: device)
@@ -741,7 +741,7 @@ enum MockCatalog {
             // picture kept) show the placeholder.
             let wiredWord = DiscoveryPolicy.rowWord(door: .pairingRequired, saved: true, revoked: false, homeTLS: true,
                                                     debug: StreamClient.debugBuild, method: .wired, cable: true)
-            let mini = FoundMac(name: "Mac mini", endpoint: .service(name: "Mac mini", type: "_sill._tcp", domain: "local.", interface: nil),
+            let mini = FoundMac(name: "Mac mini", endpoint: .service(name: "Mac mini", type: "_vyu._tcp", domain: "local.", interface: nil),
                                 route: .network, savedByName: "HOMEPAIRING8", method: .wired, door: .pairingRequired, homeWord: wiredWord)
             let miniRemote = remote("Mac mini", "HOMEPAIRING8")
             let pro = remote("Noah Saffer’s MacBook Pro in the Studio", "A3C5HR4RBV67YR21")
@@ -750,15 +750,15 @@ enum MockCatalog {
             if client.macGroups.isEmpty {
                 client.macGroups = ["HOMEPAIRING8": "Home", "HOMEPAIRING6": "Home", "A3C5HR4RBV67YR21": "Work"]
             }
-            // `-SillVideoSize WxH`: the pictures at that shape (a 16:9 Desktop, a 2.39:1 ultrawide one), each
+            // `-VyuVideoSize WxH`: the pictures at that shape (a 16:9 Desktop, a 2.39:1 ultrawide one), each
             // 320 pt wide as a session's end keeps it, so a photo shows a tile keeping to its cell.
             var size = CGSize(width: 208, height: 132)
-            if let raw = UserDefaults.standard.string(forKey: "SillVideoSize") {
+            if let raw = UserDefaults.standard.string(forKey: "VyuVideoSize") {
                 let parts = raw.lowercased().split(separator: "x").compactMap { Double($0) }
                 if parts.count == 2, parts[0] > 0, parts[1] > 0 {
                     size = CGSize(width: 320, height: (320 * parts[1] / parts[0]).rounded())
                 } else {
-                    print("-SillVideoSize \(raw): not WxH")
+                    print("-VyuVideoSize \(raw): not WxH")
                 }
             }
             client.macPreviews = ["HOMEPAIRING8": thumbnail(seed: 0, size: size), "HOMEPAIRING6": thumbnail(seed: 1, size: size),
@@ -782,7 +782,7 @@ enum MockCatalog {
         case "dns": return copy(.nameNotFound, name)
         case "wrongmac": return copy(.wrongMac, vpn)
         case "revoked": return copy(.revoked, vpn)
-        case "notsill": return copy(.notSill, router)
+        case "notvyu": return copy(.notVyu, router)
         case "gaveup": return "Stopped trying to reach Mac mini. Tap it to try again."
         // A session's goodbyes, in the words GoodbyePolicy gives them.
         case "quit": return GoodbyePolicy.outcome(Goodbye(reason: Goodbye.quit), mac: "Mac mini", device: device, saved: true).text

@@ -1,5 +1,5 @@
 #!/bin/bash
-# GuestPass (Sources/SillHost): a guest's sessions, its 60 s after the last, Disconnect (spec §5.5).
+# GuestPass (Sources/VyuHost): a guest's sessions, its 60 s after the last, Disconnect (spec §5.5).
 # Compiled with the files in module.txt as one module (../module.py drops their `import StreamProtocol`).
 #   Tests/checks/guest-pass/run.sh             compile and run the check
 #   Tests/checks/guest-pass/run.sh --mutants   one-line mutants of GuestPass.swift; each must fail it

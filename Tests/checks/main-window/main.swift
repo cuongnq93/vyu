@@ -1,6 +1,6 @@
 import Foundation
 
-// Checks MainWindowContent (Sources/SillMenuBar), what Sill's main window lists in its Devices group:
+// Checks MainWindowContent (Sources/VyuMenuBar), what Vyu's main window lists in its Devices group:
 // what streams first, then each device connected to this Mac, then each guest a one-time password let
 // in; a guest whose name is a connected device's is that device's row, which gains its Disconnect and
 // the word "Guest" before the live numbers, so one device is one row; a guest with no connection of its
@@ -142,7 +142,7 @@ check("a test host says so", test.network, MainWindowContent.testPattern)
 let blank = MainWindowContent.thisMac(name: "", advertisedName: "Studio", remoteAccess: nil)
 check("an empty name falls through to Bonjour's", blank.name, "Studio")
 
-// The sidebar's foot: what Sill is doing, or the first thing that needs the user.
+// The sidebar's foot: what Vyu is doing, or the first thing that needs the user.
 check("nothing needs the user: the headline, green",
       MainWindowContent.status(headline: "Streaming to iPad", attention: []),
       MainWindowContent.Status(ok: true, text: "Streaming to iPad"))
@@ -151,7 +151,7 @@ check("something does: the first of them, orange",
       MainWindowContent.Status(ok: false, text: "Allow Screen Recording…"))
 
 // The words, as the window and the status menu use them.
-check("the window's title", MainWindowContent.windowTitle, "Sill")
+check("the window's title", MainWindowContent.windowTitle, "Vyu")
 check("the first group", MainWindowContent.devicesHeading, "Devices")
 check("the second group", MainWindowContent.macsHeading, "Macs")
 check("nothing connected", MainWindowContent.emptyDevices, "No iPhone or iPad is connected.")

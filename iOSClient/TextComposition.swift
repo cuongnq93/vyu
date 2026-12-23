@@ -406,7 +406,7 @@ enum KeyTyping: Equatable {
     /// An input method or dictation is composing (marked text): every key is its own until what it
     /// composes is chosen (the arrows move through its candidates, Return chooses, a shortcut goes to it).
     case composing
-    /// iPadOS's text system types the characters, as it did before: for a Mac that repeats no key (a Sill
+    /// iPadOS's text system types the characters, as it did before: for a Mac that repeats no key (a Vyu
     /// for Mac from before key repeat, whose window list says no `keyRepeat`), for a keyboard in another
     /// script than the Latin alphabet (Russian, Greek, Arabic, Hindi…: the keyboard chosen on the iPad says
     /// which script is meant, and the Mac's own layout would not give it), for one whose input method

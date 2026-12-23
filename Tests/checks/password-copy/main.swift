@@ -19,7 +19,7 @@ check("paused", refusal("paused", after: 900) == "Too many wrong passwords. Try 
 check("paused without a time", refusal("paused") == "Too many wrong passwords. Try again in 1 minute.")
 check("off, unattended", refusal("off") == "Studio-M2 has no password set.")
 check("off, one-time", refusal("off", oneTime: true) == "Studio-M2’s one-time password is off.")
-check("closed: an older Mac", refusal("closed") == "Update Sill on Studio-M2 to use a password.")
+check("closed: an older Mac", refusal("closed") == "Update Vyu on Studio-M2 to use a password.")
 check("busy", refusal("busy") == "Studio-M2 is checking another password. Try again in a moment.")
 check("anything else is the caller's", refusal("code") == nil && refusal("expired") == nil && refusal(nil) == nil && refusal("later") == nil)
 
@@ -42,7 +42,7 @@ check("no route: the time alone", C.savedSubtitle(route: nil, lastConnected: now
 check("nothing at all", C.savedSubtitle(route: nil, lastConnected: nil, now: now) == "")
 
 check("the words", C.tabCode(mac: mac) == "Code on Studio-M2" && C.askButton(mac: mac) == "Ask Studio-M2 for a Code"
-      && C.caption(mac: mac) == "The password set in Sill on Studio-M2, or the one-time password its menu shows."
+      && C.caption(mac: mac) == "The password set in Vyu on Studio-M2, or the one-time password its menu shows."
       && C.guestEnded(mac: mac) == "Your guest session on Studio-M2 ended." && C.checking == "Checking the password…"
       && C.sectionMine == "My Macs" && C.sectionNetwork == "On This Network")
 

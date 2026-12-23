@@ -10,7 +10,7 @@
 // connection controls, and a change from away lands on the away pair and never on the home one, the
 // rest as at home; the whitelist is the same from both routes; who counts as away; when the away
 // quality is the target (and that the flag stays with nobody connected); and the two lines. Also
-// HostConfig's other defaults: Share clipboard, Send Audio, and Sill.app's `app` (the CLI's
+// HostConfig's other defaults: Share clipboard, Send Audio, and Vyu.app's `app` (the CLI's
 // `standard` with the virtual display on); and Direct Wireless, a paired device's alone at home
 // (`accepted`'s `paired`, and `DeviceSettings.paired`: the security scan's finding 8, 2026-10-29).
 import CoreGraphics
@@ -96,7 +96,7 @@ do {
                           virtualDisplay: false, directWireless: false, remoteAccess: false, remotePort: 7455, internetAccess: false,
                           requirePairing: true, shareClipboard: false,
                           clipboardFileLimit: 8 << 20, sendAudio: false)
-    check(!made.shareClipboard, "a HostConfig made with it off has it off (as Sill.app's settings make one)")
+    check(!made.shareClipboard, "a HostConfig made with it off has it off (as Vyu.app's settings make one)")
     eq(made.clipboardFileLimit, 8 << 20, "and keeps the files' limit it was made with")
     let all = HostSettingsChange(token: 1, maxFPS: 60, bitrate: 25_000_000, captureScale: 1, prioritizeSpeed: true, virtualDisplay: true,
                                  directWireless: true)
@@ -117,15 +117,15 @@ do {
           "a device's change never moves it")
 }
 
-// Sill.app's defaults (HostConfig.app, which its HostSettings registers): the CLI's with the virtual
+// Vyu.app's defaults (HostConfig.app, which its HostSettings registers): the CLI's with the virtual
 // display and Send Audio on (Noah, 2026-10-27); the CLI keeps both off unless --virtual-display and
 // --audio.
 do {
     let app = HostConfig.app
     check(!standard.virtualDisplay, "standard (the CLI): the virtual display off")
     check(!standard.sendAudio, "standard (the CLI): Send Audio off")
-    check(app.virtualDisplay, "app (Sill.app): the virtual display on")
-    check(app.sendAudio, "app (Sill.app): Send Audio on")
+    check(app.virtualDisplay, "app (Vyu.app): the virtual display on")
+    check(app.sendAudio, "app (Vyu.app): Send Audio on")
     var sameButTheTwo = app
     sameButTheTwo.virtualDisplay = standard.virtualDisplay
     sameButTheTwo.sendAudio = standard.sendAudio

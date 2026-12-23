@@ -2,7 +2,7 @@ import Foundation
 
 /// Every word of password pairing on a device (docs/superpowers/specs/2026-11-06-password-access-and-connect-window-design.md
 /// §7.1), which words a refused password gets, and which key a typed password's proof may go to
-/// (`passwordPin`). Shared by Sill.app's connect window, and by the iPhone, iPad and Android screens of the
+/// (`passwordPin`). Shared by Vyu.app's connect window, and by the iPhone, iPad and Android screens of the
 /// next two phases. Pure (Foundation only; English, as every word in the app), so it is checked on its own
 /// (Tests/checks/password-copy).
 enum PasswordCopy {
@@ -11,18 +11,18 @@ enum PasswordCopy {
     static let tabPassword = "Password"
     static func tabCode(mac: String) -> String { "Code on \(mac)" }
     static func caption(mac: String) -> String {
-        "The password set in Sill on \(mac), or the one-time password its menu shows."
+        "The password set in Vyu on \(mac), or the one-time password its menu shows."
     }
-    static func olderMac(mac: String) -> String { "Update Sill on \(mac) to use a password." }
+    static func olderMac(mac: String) -> String { "Update Vyu on \(mac) to use a password." }
     static let checking = "Checking the password\u{2026}"
     static func askButton(mac: String) -> String { "Ask \(mac) for a Code" }
     static let away = "Away from home"
     static let notOnNetwork = "Not on this network"
     static let openDoor = "Open to any device"
     static let notPaired = "Not Paired"
-    static let updateSill = "Update Sill"
+    static let updateVyu = "Update Vyu"
     static let emptyTitle = "No Macs Yet"
-    static let emptyText = "Open Sill on the other Mac, on this network, or add one by its address."
+    static let emptyText = "Open Vyu on the other Mac, on this network, or add one by its address."
     static let addTitle = "Add a Mac"
     static let addText = "Type the other Mac’s address, and its password or the code it shows."
     static let guestSession = "Guest session"
@@ -113,7 +113,7 @@ enum PasswordCopy {
     /// "1 minute", "15 minutes", "1 hour", "40 seconds": whole units, rounded up (the host's own words
     /// for its pause, PasswordAccess.duration, say the same). `seconds` is kind 20's `retryAfter`, a number
     /// whatever answered chose: held to 1 s…24 h before it becomes an Int (the security review of 2026-11-08:
-    /// 1e300, or -1e300, trapped, and in Sill.app took this Mac's own host down with the client).
+    /// 1e300, or -1e300, trapped, and in Vyu.app took this Mac's own host down with the client).
     static func duration(_ seconds: Double) -> String {
         let s = Int(min(max(seconds.isNaN ? 1 : seconds, 1), maxDuration).rounded(.up))
         if s < 60 { return "\(s) second\(s == 1 ? "" : "s")" }

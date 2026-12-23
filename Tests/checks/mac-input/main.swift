@@ -1,7 +1,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
-// mac-input: MacInputMapping (Sources/SillClient/Mac), compiled as one module with StreamProtocol.
+// mac-input: MacInputMapping (Sources/VyuClient/Mac), compiled as one module with StreamProtocol.
 var failures = 0, checks = 0
 func check(_ ok: Bool, _ what: @autoclosure () -> String, line: Int = #line) {
     checks += 1
@@ -119,11 +119,11 @@ check(KeyForwarding.flagsChanged(keyCode: 55, flags: 0x10_0108) == .key(hidUsage
 check(KeyForwarding.flagsChanged(keyCode: 55, flags: 0x100) == .key(hidUsage: 0xE3, down: false, modifiers: 0), "left ⌘ up")
 check(KeyForwarding.flagsChanged(keyCode: 57, flags: 0x1_0100) == nil, "Caps Lock's change is not a key")
 check(KeyForwarding.flagsChanged(keyCode: 63, flags: 0x80_0100) == nil, "fn is not a key")
-check(KeyForwarding.isSillChord(0x1C_0000), "⌃⌥⌘")
-check(KeyForwarding.isSillChord(0x1E_0100), "⌃⌥⌘ with ⇧ too")
-check(!KeyForwarding.isSillChord(0x18_0000), "⌥⌘ alone")
-check(!KeyForwarding.isSillChord(0x14_0000), "⌃⌘ alone")
-check(!KeyForwarding.isSillChord(0x0C_0000), "⌃⌥ alone")
+check(KeyForwarding.isVyuChord(0x1C_0000), "⌃⌥⌘")
+check(KeyForwarding.isVyuChord(0x1E_0100), "⌃⌥⌘ with ⇧ too")
+check(!KeyForwarding.isVyuChord(0x18_0000), "⌥⌘ alone")
+check(!KeyForwarding.isVyuChord(0x14_0000), "⌃⌘ alone")
+check(!KeyForwarding.isVyuChord(0x0C_0000), "⌃⌥ alone")
 
 // The other Mac's cursor as this Mac's (ViewerCursor): kind 14's PNG is 2×, and NSImage(data:) sizes a PNG
 // by its pixels, so a 28×40 pt arrow arrives 56×80. The cursor takes the blob's points, hotspot as sent.
@@ -152,12 +152,12 @@ check(MacInputMapping.pointerGoes(.leftUp, drag: true, left: true, right: false)
 check(!MacInputMapping.pointerGoes(.rightUp, drag: true, left: true, right: false), "a right release whose press never went")
 check(MacInputMapping.pointerGoes(.rightUp, drag: true, left: false, right: true), "the right release of a press that went")
 
-// A key's down (KeyForwarding.downGoes): a press by Sill's chord, a repeat by where its press went.
-check(KeyForwarding.downGoes(isRepeat: false, sillChord: false, pressWent: false), "a press goes")
-check(!KeyForwarding.downGoes(isRepeat: false, sillChord: true, pressWent: false), "a press with ⌃⌥⌘ stays Sill's")
-check(KeyForwarding.downGoes(isRepeat: true, sillChord: false, pressWent: true), "a repeat of a press that went")
-check(KeyForwarding.downGoes(isRepeat: true, sillChord: true, pressWent: true), "⌃⌥⌘ pressed mid-hold takes no repeat from the other Mac")
-check(!KeyForwarding.downGoes(isRepeat: true, sillChord: false, pressWent: false), "a repeat of Sill's press stays Sill's")
+// A key's down (KeyForwarding.downGoes): a press by Vyu's chord, a repeat by where its press went.
+check(KeyForwarding.downGoes(isRepeat: false, vyuChord: false, pressWent: false), "a press goes")
+check(!KeyForwarding.downGoes(isRepeat: false, vyuChord: true, pressWent: false), "a press with ⌃⌥⌘ stays Vyu's")
+check(KeyForwarding.downGoes(isRepeat: true, vyuChord: false, pressWent: true), "a repeat of a press that went")
+check(KeyForwarding.downGoes(isRepeat: true, vyuChord: true, pressWent: true), "⌃⌥⌘ pressed mid-hold takes no repeat from the other Mac")
+check(!KeyForwarding.downGoes(isRepeat: true, vyuChord: false, pressWent: false), "a repeat of Vyu's press stays Vyu's")
 
 // The Windows and Apps popovers' lists (ViewerCatalog), as the iPad's Apps drawer has them.
 let catalogWindows = [WindowInfo(id: 1, title: "a", appName: "Safari", bundleID: "s", width: 800, height: 600),

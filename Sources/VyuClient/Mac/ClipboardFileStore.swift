@@ -1,0 +1,1 @@
+../../VyuHost/ClipboardFileStore.swift

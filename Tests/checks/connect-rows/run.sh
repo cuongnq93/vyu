@@ -1,5 +1,5 @@
 #!/bin/bash
-# ConnectRows (Sources/SillClient/Mac): the connect window's two groups, each row's kind, line, trailing word,
+# ConnectRows (Sources/VyuClient/Mac): the connect window's two groups, each row's kind, line, trailing word,
 # symbol and Forget, this Mac's own row left out, and the order (spec §6.2).
 # Compiled with the files in module.txt as one module (../module.py drops their `import StreamProtocol`).
 #   Tests/checks/connect-rows/run.sh             compile and run the check

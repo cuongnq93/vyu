@@ -1,59 +1,59 @@
 #!/bin/bash
-# Makes the Sill.app people download: built and signed with Developer ID, notarized by Apple, the
+# Makes the Vyu.app people download: built and signed with Developer ID, notarized by Apple, the
 # ticket stapled, in a disk image and in a zip, each checked the way Gatekeeper will check it on
 # someone else's Mac.
 #
-#   SILL_SIGN_IDENTITY='Developer ID Application: … (XGUSCP933D)' SILL_NOTARY_PROFILE=sill-notary \
+#   VYU_SIGN_IDENTITY='Developer ID Application: … (XGUSCP933D)' VYU_NOTARY_PROFILE=vyu-notary \
 #     Scripts/release.sh             build, zip, notarize, staple, zip again, verify; then the disk
 #                                    image of the stapled app, signed, notarized, stapled, verified
 #   Scripts/release.sh --dry-run     the same checks, build, first zip and a disk image signed with
 #                                    the same identity, then stops before notarytool and prints what
 #                                    a real run would do next
 #   Scripts/release.sh --publish     everything, then a GitHub Release (tag v<version>) with the
-#                                    assets Sill.dmg, Sill.dmg.sha256, Sill.zip and Sill.zip.sha256,
+#                                    assets Vyu.dmg, Vyu.dmg.sha256, Vyu.zip and Vyu.zip.sha256,
 #                                    fixed names the site's download page links (needs gh, signed
 #                                    in, and the tag pushed: origin's v<version> must name HEAD)
-#   SILL_RELEASE_TAG=v0.3.0 Scripts/release.sh --check-tag
+#   VYU_RELEASE_TAG=v0.3.0 Scripts/release.sh --check-tag
 #                                    only checks the tag against Packaging/Info.plist, then exits
 #   Scripts/release.sh --nightly [--dry-run | --publish]
 #                                    a nightly of main's head (.github/workflows/nightly.yml): built,
 #                                    signed, notarized, stapled and checked exactly as a release, but
-#                                    untagged, its files named Sill-nightly-<yyyymmdd>-<sha7>.dmg and
+#                                    untagged, its files named Vyu-nightly-<yyyymmdd>-<sha7>.dmg and
 #                                    .zip; --publish puts them on the rolling pre-release "nightly"
 #                                    (made when missing, the seven newest nightlies kept, its notes the
 #                                    pull requests merged since the last release and its commit's sha)
 #
-# SILL_RELEASE_TAG, when set, is the tag this release is for: it must be v<CFBundleShortVersionString>
+# VYU_RELEASE_TAG, when set, is the tag this release is for: it must be v<CFBundleShortVersionString>
 # of Packaging/Info.plist (the release this run creates), and when the tag is here, the commit being
 # built. The release workflow (.github/workflows/release.yml) sets it to the tag that started it and
 # runs --publish on a GitHub runner; docs/release-checklist.md, "Releasing from GitHub Actions".
 #
-# SILL_SIGN_IDENTITY names a Developer ID Application identity in your keychain: its name, part of
-# it, or its SHA-1 hash, as for make-app.sh. SILL_NOTARY_PROFILE is the profile name you gave
+# VYU_SIGN_IDENTITY names a Developer ID Application identity in your keychain: its name, part of
+# it, or its SHA-1 hash, as for make-app.sh. VYU_NOTARY_PROFILE is the profile name you gave
 # `xcrun notarytool store-credentials` (a dry run only warns when it is missing).
 # docs/release-checklist.md says how to get both, and what to do with the zip.
 #
-# --publish makes the release in SILL_RELEASE_REPO, by default cuongnq93/sill: the one repository
-# whose releases every Sill.app's update check reads (Sources/SillMenuBar/UpdatePolicy.swift,
-# `feed`). A release anywhere else can be downloaded, but no Sill.app offers it, and the script
+# --publish makes the release in VYU_RELEASE_REPO, by default cuongnq93/vyu: the one repository
+# whose releases every Vyu.app's update check reads (Sources/VyuMenuBar/UpdatePolicy.swift,
+# `feed`). A release anywhere else can be downloaded, but no Vyu.app offers it, and the script
 # warns before it builds and again as it publishes.
 #
 # A nightly (--nightly; docs/release-checklist.md, "Nightlies") skips only what makes a release a
 # release: the tag rule (main's head carries the next release's version untagged; make-app.sh gets
-# SILL_RELEASE_NIGHTLY=1) and the GitHub Release v<version>. Its files carry the night's date (UTC,
-# or SILL_NIGHTLY_DATE=YYYYMMDD) and the commit, and --publish updates the pre-release with the tag
-# "nightly" in SILL_RELEASE_REPO: never "latest", never a plain release (it refuses a release of that
-# tag that isn't a pre-release), so no Sill.app's update check is ever pointed at it (UpdatePolicy reads
+# VYU_RELEASE_NIGHTLY=1) and the GitHub Release v<version>. Its files carry the night's date (UTC,
+# or VYU_NIGHTLY_DATE=YYYYMMDD) and the commit, and --publish updates the pre-release with the tag
+# "nightly" in VYU_RELEASE_REPO: never "latest", never a plain release (it refuses a release of that
+# tag that isn't a pre-release), so no Vyu.app's update check is ever pointed at it (UpdatePolicy reads
 # /releases/latest, which never lists a pre-release, and refuses one anyway). The tag is moved to the
-# commit built; the newest SILL_NIGHTLY_KEEP builds' files stay (7), older ones are deleted; the notes
-# are SILL_NIGHTLY_NOTES (a Markdown file), or Scripts/nightly-notes.sh's, and end with the commit's
+# commit built; the newest VYU_NIGHTLY_KEEP builds' files stay (7), older ones are deleted; the notes
+# are VYU_NIGHTLY_NOTES (a Markdown file), or Scripts/nightly-notes.sh's, and end with the commit's
 # sha in a comment the nightly workflow reads to skip a night main didn't move.
 #
 # Why each step:
 # - make-app.sh --release signs with the hardened runtime and a secure timestamp and without
 #   get-task-allow, which notarization requires, and refuses any signature but Developer ID, and
 #   any HEAD but the commit tagged v<version> (Packaging/Info.plist's CFBundleShortVersionString),
-#   the tag every Sill.app's update check compares with the version it runs. A dry run only
+#   the tag every Vyu.app's update check compares with the version it runs. A dry run only
 #   warns about the tag: it rehearses on any commit, and its zip is never notarized.
 # - ditto -c -k --keepParent is the zip Apple's notarization docs use; it keeps the bundle intact.
 # - Notarization is Apple's automated malware scan, not App Review. Apple also publishes the
@@ -62,22 +62,22 @@
 # - The zip is made again after stapling: the first one, the one sent to Apple, has no ticket.
 # - A copy unpacked from the final zip must pass `stapler validate` and `spctl` as "Notarized
 #   Developer ID": that zip is exactly what people download.
-# - Then Sill.dmg (Scripts/make-dmg.sh, which says how it is made and checks it): the stapled app
+# - Then Vyu.dmg (Scripts/make-dmg.sh, which says how it is made and checks it): the stapled app
 #   beside a link to Applications, the drag every Mac app asks for. The image is signed with the
 #   same Developer ID and sent to Apple on its own, since Gatekeeper judges the image before it
 #   opens it; its ticket is stapled to it. It must pass hdiutil verify, stapler validate, spctl's
 #   open context as "Notarized Developer ID" (how Gatekeeper judges a downloaded image), and the
-#   Sill.app inside it the app's checks. The image is made from the stapled app, so a copy dragged
+#   Vyu.app inside it the app's checks. The image is made from the stapled app, so a copy dragged
 #   out of it carries its own ticket and opens on a Mac that is offline.
 # - The zip stays in every release for now: the site's download page links it until a release
 #   carries the disk image (then the page moves, docs/release-checklist.md, part 2), and links that
-#   name Sill.zip elsewhere, such as v0.3.0's notes, keep working.
+#   name Vyu.zip elsewhere, such as v0.3.0's notes, keep working.
 # - --publish checks origin's tag before it builds: `gh release create` makes a tag the release's
 #   repository lacks from its default branch's tip, so the release (and its source archives) would
 #   name another commit than the one built, and pushing the real tag later would be refused. In
-#   cuongnq93/sill it also passes --verify-tag, so gh itself refuses a tag that isn't there. In
+#   cuongnq93/vyu it also passes --verify-tag, so gh itself refuses a tag that isn't there. In
 #   the release workflow the commit checked out is origin's tag, so there the local tag is checked
-#   (SILL_RELEASE_TAG) and origin is not asked: its checkout keeps no credentials.
+#   (VYU_RELEASE_TAG) and origin is not asked: its checkout keeps no credentials.
 set -euo pipefail
 
 usage() {
@@ -85,8 +85,8 @@ usage() {
 usage: Scripts/release.sh [--dry-run | --publish | --check-tag]
        Scripts/release.sh --nightly [--dry-run | --publish]
 
-  SILL_SIGN_IDENTITY='Developer ID Application: … (TEAMID)' SILL_NOTARY_PROFILE=sill-notary Scripts/release.sh
-      builds Sill.app with make-app.sh --release, zips it, has Apple notarize it, staples the
+  VYU_SIGN_IDENTITY='Developer ID Application: … (TEAMID)' VYU_NOTARY_PROFILE=vyu-notary Scripts/release.sh
+      builds Vyu.app with make-app.sh --release, zips it, has Apple notarize it, staples the
       ticket, zips it again, checks the zip's copy with stapler and spctl; then puts the stapled
       app in a disk image (make-dmg.sh), signs it, has Apple notarize it, staples it, checks it
       with hdiutil, stapler and spctl, and prints both files' paths and SHA-256 (--publish puts
@@ -95,24 +95,24 @@ usage: Scripts/release.sh [--dry-run | --publish | --check-tag]
       the same checks, build, first zip and disk image (signed, not notarized); stops before
       notarytool and prints the rest.
   --publish
-      after the checks, creates the GitHub Release v<version> in $SILL_RELEASE_REPO
-      (default cuongnq93/sill) with Sill.dmg, Sill.zip and their .sha256 files, the names the
+      after the checks, creates the GitHub Release v<version> in $VYU_RELEASE_REPO
+      (default cuongnq93/vyu) with Vyu.dmg, Vyu.zip and their .sha256 files, the names the
       site links.
       Before building, it checks that gh reaches that repository and the release isn't there yet,
       and refuses unless origin has the tag v<version> and it names HEAD (git push origin
-      v<version>). Every Sill.app's update check reads only cuongnq93/sill's releases: one
-      published anywhere else can be downloaded, but no Sill.app offers it.
+      v<version>). Every Vyu.app's update check reads only cuongnq93/vyu's releases: one
+      published anywhere else can be downloaded, but no Vyu.app offers it.
   --check-tag
-      only checks that $SILL_RELEASE_TAG is v<version> of Packaging/Info.plist (and, when the tag
+      only checks that $VYU_RELEASE_TAG is v<version> of Packaging/Info.plist (and, when the tag
       is here, that it names the commit checked out), then exits.
 
   --nightly
       main's head as a nightly: the same build, signature, notarization and checks, without the tag
-      rule, as .build/Sill-nightly-<yyyymmdd>-<sha7>.dmg and .zip; with --publish, the rolling
-      pre-release "nightly" in $SILL_RELEASE_REPO gets them (the seven newest nightlies kept), and its
+      rule, as .build/Vyu-nightly-<yyyymmdd>-<sha7>.dmg and .zip; with --publish, the rolling
+      pre-release "nightly" in $VYU_RELEASE_REPO gets them (the seven newest nightlies kept), and its
       notes (docs/release-checklist.md, "Nightlies").
 
-  With SILL_RELEASE_TAG set, every run makes the same check before it builds anything.
+  With VYU_RELEASE_TAG set, every run makes the same check before it builds anything.
 
 The one-time setup (certificate, notary credentials) is in docs/release-checklist.md.
 USAGE
@@ -138,10 +138,10 @@ identities_matching() {
     fi
 }
 
-# With SILL_RELEASE_TAG set: whether it is the tag of the release this run creates. Prints one
-# problem per line, and nothing when all is well (or when SILL_RELEASE_TAG is not set).
+# With VYU_RELEASE_TAG set: whether it is the tag of the release this run creates. Prints one
+# problem per line, and nothing when all is well (or when VYU_RELEASE_TAG is not set).
 tag_problems() {
-    local tag="${SILL_RELEASE_TAG:-}" version tagged head
+    local tag="${VYU_RELEASE_TAG:-}" version tagged head
     if [ -z "$tag" ]; then return 0; fi
     version="$(plist_value CFBundleShortVersionString Packaging/Info.plist)" || version=""
     if [ -z "$version" ]; then
@@ -162,7 +162,7 @@ tag_problems() {
 # the release already exists. Prints one problem per line, and nothing when all is well.
 # publish_release asks again before it creates the release.
 publish_problems() {
-    local repo="${SILL_RELEASE_REPO:-$feed_repo}" version
+    local repo="${VYU_RELEASE_REPO:-$feed_repo}" version
     if ! command -v gh >/dev/null; then
         echo "gh is not installed (brew install gh), or not on PATH."
         return 0
@@ -171,7 +171,7 @@ publish_problems() {
     # (GET /user), which the release workflow's GITHUB_TOKEN can't answer although it may create
     # this repository's releases.
     if ! gh api "repos/$repo" --silent >/dev/null 2>&1; then
-        echo "gh can't reach $repo: run gh auth login (in the release workflow: GH_TOKEN, or the SILL_RELEASE_TOKEN secret for another repository)."
+        echo "gh can't reach $repo: run gh auth login (in the release workflow: GH_TOKEN, or the VYU_RELEASE_TOKEN secret for another repository)."
         return 0
     fi
     version="$(plist_value CFBundleShortVersionString Packaging/Info.plist)" || return 0
@@ -184,26 +184,26 @@ publish_problems() {
 # Prints one problem per line, and nothing when all is well. $1 is 1 for a dry run, $2 is 1 for
 # --publish, $3 is 1 for --nightly.
 preflight_problems() {
-    local dry_run="$1" publish="${2:-0}" nightly="${3:-0}" identity="${SILL_SIGN_IDENTITY:-}" profile="${SILL_NOTARY_PROFILE:-}"
+    local dry_run="$1" publish="${2:-0}" nightly="${3:-0}" identity="${VYU_SIGN_IDENTITY:-}" profile="${VYU_NOTARY_PROFILE:-}"
     local matches count others tool version tags
     if [ -z "$identity" ]; then
-        echo "SILL_SIGN_IDENTITY is not set. Set it to your Developer ID Application identity, as in SILL_SIGN_IDENTITY='Developer ID Application: Your Name (TEAMID)'."
+        echo "VYU_SIGN_IDENTITY is not set. Set it to your Developer ID Application identity, as in VYU_SIGN_IDENTITY='Developer ID Application: Your Name (TEAMID)'."
     else
         matches="$(identities_matching "$identity")"
         count="$(printf '%s' "$matches" | grep -c . || true)"
         others="$(printf '%s\n' "$matches" | awk -F'\t' 'NF > 1 && index($2, "Developer ID Application: ") != 1 { print $2 }')"
         if [ "$count" -eq 0 ]; then
-            echo "No valid signing identity in your keychain matches SILL_SIGN_IDENTITY ('$identity'). 'security find-identity -v -p codesigning' lists the ones there are; a Developer ID Application certificate counts only with its private key in the login keychain."
+            echo "No valid signing identity in your keychain matches VYU_SIGN_IDENTITY ('$identity'). 'security find-identity -v -p codesigning' lists the ones there are; a Developer ID Application certificate counts only with its private key in the login keychain."
         elif [ -n "$others" ]; then
-            echo "SILL_SIGN_IDENTITY ('$identity') matches '${others%%$'\n'*}', which is not a Developer ID Application identity. Notarization accepts only Developer ID Application signatures."
+            echo "VYU_SIGN_IDENTITY ('$identity') matches '${others%%$'\n'*}', which is not a Developer ID Application identity. Notarization accepts only Developer ID Application signatures."
         elif [ "$count" -gt 1 ]; then
-            echo "SILL_SIGN_IDENTITY ('$identity') matches $count identities, and codesign refuses an ambiguous name. Use the SHA-1 hash of one of them: $(printf '%s\n' "$matches" | awk -F'\t' '{ printf "%s%s (%s)", sep, $1, $2; sep = ", " }')."
+            echo "VYU_SIGN_IDENTITY ('$identity') matches $count identities, and codesign refuses an ambiguous name. Use the SHA-1 hash of one of them: $(printf '%s\n' "$matches" | awk -F'\t' '{ printf "%s%s (%s)", sep, $1, $2; sep = ", " }')."
         fi
     fi
     if [ "$dry_run" = 0 ] && [ "$nightly" = 0 ] && ! head_is_release_tag; then
         version="$(plist_value CFBundleShortVersionString Packaging/Info.plist)" || version="<version>"
         tags="$(git tag --points-at HEAD 2>/dev/null | tr '\n' ' ' | sed 's/ $//' || true)"
-        echo "HEAD is not tagged v$version (it is tagged '${tags:-nothing}'). A release is built only from the commit tagged v + Packaging/Info.plist's CFBundleShortVersionString, which every Sill.app's update check compares with the version it runs: commit the version, then git tag v$version and git push origin v$version."
+        echo "HEAD is not tagged v$version (it is tagged '${tags:-nothing}'). A release is built only from the commit tagged v + Packaging/Info.plist's CFBundleShortVersionString, which every Vyu.app's update check compares with the version it runs: commit the version, then git tag v$version and git push origin v$version."
     fi
     if [ "$dry_run" = 0 ] && [ "$publish" = 1 ] && [ "$nightly" = 0 ] && ! in_release_workflow \
         && version="$(plist_value CFBundleShortVersionString Packaging/Info.plist)"; then
@@ -211,7 +211,7 @@ preflight_problems() {
     fi
     if [ "$dry_run" = 0 ]; then
         if [ -z "$profile" ]; then
-            echo "SILL_NOTARY_PROFILE is not set. Store your notary credentials once with 'xcrun notarytool store-credentials sill-notary', then set SILL_NOTARY_PROFILE=sill-notary."
+            echo "VYU_NOTARY_PROFILE is not set. Store your notary credentials once with 'xcrun notarytool store-credentials vyu-notary', then set VYU_NOTARY_PROFILE=vyu-notary."
         fi
         for tool in notarytool stapler; do
             xcrun --find "$tool" >/dev/null 2>&1 \
@@ -220,8 +220,8 @@ preflight_problems() {
     fi
     # A nightly keeps its identity where the release does (the data-protection keychain), so a device
     # paired with one stays paired with the other: the profile is not optional for it.
-    if [ "$nightly" = 1 ] && [ "$dry_run" = 0 ] && [ ! -f "${SILL_PROVISION_PROFILE:-Packaging/embedded.provisionprofile}" ]; then
-        echo "A nightly embeds the Developer ID provisioning profile, as a release does, so it keeps its identity in the data-protection keychain and a device paired with it stays paired with the release: put the profile at ${SILL_PROVISION_PROFILE:-Packaging/embedded.provisionprofile} (docs/release-checklist.md, Part 1 §5)."
+    if [ "$nightly" = 1 ] && [ "$dry_run" = 0 ] && [ ! -f "${VYU_PROVISION_PROFILE:-Packaging/embedded.provisionprofile}" ]; then
+        echo "A nightly embeds the Developer ID provisioning profile, as a release does, so it keeps its identity in the data-protection keychain and a device paired with it stays paired with the release: put the profile at ${VYU_PROVISION_PROFILE:-Packaging/embedded.provisionprofile} (docs/release-checklist.md, Part 1 §5)."
     fi
     tag_problems
     if [ "$publish" = 1 ] && [ "$nightly" = 1 ]; then
@@ -241,13 +241,13 @@ head_is_release_tag() {
 }
 
 # Whether this run is the release workflow's (.github/workflows/release.yml): on a GitHub runner,
-# with SILL_RELEASE_TAG set to the tag that started it. Its checkout is the commit the run was
+# with VYU_RELEASE_TAG set to the tag that started it. Its checkout is the commit the run was
 # started for (github.sha), with every tag fetched as origin has it, so origin's tag names HEAD
 # exactly when the local one does, which the workflow's own tag check (a tag moved after the run
 # began), tag_problems and head_is_release_tag check; git ls-remote would need the credentials that
 # checkout does not keep (persist-credentials: false) while the repository is private.
 in_release_workflow() {
-    [ "${GITHUB_ACTIONS:-}" = true ] && [ -n "${SILL_RELEASE_TAG:-}" ]
+    [ "${GITHUB_ACTIONS:-}" = true ] && [ -n "${VYU_RELEASE_TAG:-}" ]
 }
 
 # Why --publish can't use origin's tag v$1, or nothing: origin must have it, naming HEAD. gh makes
@@ -270,9 +270,9 @@ remote_tag_problem() {
     fi
 }
 
-# The one repository whose releases every Sill.app's update check reads
-# (Sources/SillMenuBar/UpdatePolicy.swift, `feed`).
-feed_repo=cuongnq93/sill
+# The one repository whose releases every Vyu.app's update check reads
+# (Sources/VyuMenuBar/UpdatePolicy.swift, `feed`).
+feed_repo=cuongnq93/vyu
 
 # Whether $1, a repository as gh takes it ([HOST/]OWNER/REPO, or its URL), is `feed_repo`.
 is_feed_repo() {
@@ -283,22 +283,22 @@ is_feed_repo() {
     [ "$r" = "$want" ] || [ "$r" = "github.com/$want" ]
 }
 
-# A release anywhere but `feed_repo` can be downloaded, but no Sill.app offers it. Said before a
+# A release anywhere but `feed_repo` can be downloaded, but no Vyu.app offers it. Said before a
 # --publish run builds, and again as it publishes.
 feed_warning() {
     if ! is_feed_repo "$1"; then
-        echo "warning: the release goes to $1, not $feed_repo. It can be downloaded there, but no Sill.app will offer it: every Sill.app's update check reads only $feed_repo's releases (docs/release-checklist.md, part 2, Publish)." >&2
+        echo "warning: the release goes to $1, not $feed_repo. It can be downloaded there, but no Vyu.app will offer it: every Vyu.app's update check reads only $feed_repo's releases (docs/release-checklist.md, part 2, Publish)." >&2
     fi
 }
 
 # What notarization requires of the signature, read back from the built app. make-app.sh has
 # already refused anything but Developer ID; this also catches a signing change there. codesign
-# verifies every slice of a universal app (SILL_UNIVERSAL=1, #62) but shows only this Mac's, so each
+# verifies every slice of a universal app (VYU_UNIVERSAL=1, #62) but shows only this Mac's, so each
 # slice's signature is read on its own.
 check_signature() {
     local app="$1" details entitlements arch archs
     codesign --verify --strict --deep "$app" || fail "codesign can't verify $app"
-    archs="$(lipo -archs "$app/Contents/MacOS/Sill")" || fail "lipo can't read $app/Contents/MacOS/Sill"
+    archs="$(lipo -archs "$app/Contents/MacOS/Vyu")" || fail "lipo can't read $app/Contents/MacOS/Vyu"
     for arch in $archs; do
         details="$(codesign -dvvv --architecture "$arch" "$app" 2>&1)"
         grep -q '^Authority=Developer ID Application: ' <<<"$details" || fail "$app ($arch) is not signed with Developer ID"
@@ -355,7 +355,7 @@ cleanup() {
 # Sends $1 to Apple's notary service and waits for its answer: accepted, or the script stops with
 # Apple's reasons. The answer goes to $2 (a plist), Apple's log to $3.
 notarize() {
-    local file="$1" result="$2" log="$3" profile="$SILL_NOTARY_PROFILE" status id submitted=0
+    local file="$1" result="$2" log="$3" profile="$VYU_NOTARY_PROFILE" status id submitted=0
     rm -f "$result" "$log"
     say "Sending $file to Apple's notary service and waiting for its answer (usually a few minutes)"
     xcrun notarytool submit "$file" --keychain-profile "$profile" --wait --output-format plist >"$result" || submitted=$?
@@ -384,7 +384,7 @@ notarize() {
 
 # Gatekeeper's verdict on the disk image, as a browser leaves it in Downloads: its checksum, a valid
 # stapled ticket, "Notarized Developer ID" in spctl's open context (how Gatekeeper judges an image
-# before it mounts it), and the Sill.app inside it judged as check_gatekeeper judges the app.
+# before it mounts it), and the Vyu.app inside it judged as check_gatekeeper judges the app.
 check_disk_image() {
     local dmg="$1" verdict output line mounted
     hdiutil verify "$dmg" >/dev/null 2>&1 || fail "hdiutil verify: $dmg's checksum is wrong"
@@ -393,9 +393,9 @@ check_disk_image() {
         || { printf '%s\n' "$verdict" >&2; fail "Gatekeeper rejects $dmg"; }
     printf '%s\n' "$verdict"
     grep -q '^source=Notarized Developer ID' <<<"$verdict" || fail "Gatekeeper accepts $dmg, but not as notarized Developer ID"
-    # Mounted where Finder doesn't show it (-nobrowse), in a folder of its own, never /Volumes/Sill;
+    # Mounted where Finder doesn't show it (-nobrowse), in a folder of its own, never /Volumes/Vyu;
     # a second and third try, as make-dmg.sh gives hdiutil (a busy runner can answer "Resource busy").
-    dmg_mounts="$(mktemp -d "${TMPDIR:-/tmp}/sill-release-dmg.XXXXXX")"
+    dmg_mounts="$(mktemp -d "${TMPDIR:-/tmp}/vyu-release-dmg.XXXXXX")"
     local try
     for try in 1 2 3; do
         if output="$(hdiutil attach -readonly -nobrowse -noautoopen -mountrandom "$dmg_mounts" "$dmg" 2>&1)"; then break; fi
@@ -407,8 +407,8 @@ check_disk_image() {
     dmg_device="$(printf '%s\n' "$output" | awk -F'\t' '$1 ~ /^\/dev\/disk/ { sub(/[ \t]+$/, "", $1); print $1; exit }')"
     line="$(printf '%s\n' "$output" | awk -F'\t' '$2 ~ /Apple_HFS/ { print; exit }')"
     mounted="$(printf '%s' "$line" | awk -F'\t' '{ print $NF }')"
-    [ -n "$dmg_device" ] && [ -n "$line" ] && [ -d "$mounted/Sill.app" ] || { printf '%s\n' "$output" >&2; fail "$dmg mounted no Sill.app"; }
-    check_gatekeeper "$mounted/Sill.app"
+    [ -n "$dmg_device" ] && [ -n "$line" ] && [ -d "$mounted/Vyu.app" ] || { printf '%s\n' "$output" >&2; fail "$dmg mounted no Vyu.app"; }
+    check_gatekeeper "$mounted/Vyu.app"
     hdiutil detach "$dmg_device" -quiet || hdiutil detach "$dmg_device" -force -quiet
     dmg_device=""
     rmdir "$dmg_mounts" 2>/dev/null || true
@@ -430,8 +430,8 @@ main() {
     cd "$(dirname "${BASH_SOURCE[0]}")/.."
     if [ "$nightly" = 1 ]; then
         if [ "$check_tag" = 1 ] || { [ "$dry_run" = 1 ] && [ "$publish" = 1 ]; }; then usage >&2; exit 2; fi
-        if [ -n "${SILL_RELEASE_TAG:-}" ]; then
-            echo "error: a nightly has no tag of its own, and SILL_RELEASE_TAG is set ($SILL_RELEASE_TAG): unset it, or drop --nightly for the release." >&2
+        if [ -n "${VYU_RELEASE_TAG:-}" ]; then
+            echo "error: a nightly has no tag of its own, and VYU_RELEASE_TAG is set ($VYU_RELEASE_TAG): unset it, or drop --nightly for the release." >&2
             exit 2
         fi
         if ! nightly_stem >/dev/null; then exit 2; fi
@@ -439,8 +439,8 @@ main() {
 
     if [ "$check_tag" = 1 ]; then
         local tag_problem
-        if [ -z "${SILL_RELEASE_TAG:-}" ]; then
-            echo "error: --check-tag checks SILL_RELEASE_TAG, which is not set (SILL_RELEASE_TAG=v0.3.0 Scripts/release.sh --check-tag)" >&2
+        if [ -z "${VYU_RELEASE_TAG:-}" ]; then
+            echo "error: --check-tag checks VYU_RELEASE_TAG, which is not set (VYU_RELEASE_TAG=v0.3.0 Scripts/release.sh --check-tag)" >&2
             exit 2
         fi
         tag_problem="$(tag_problems)"
@@ -448,7 +448,7 @@ main() {
             printf '%s\n' "$tag_problem" | sed 's/^/error: /' >&2
             exit 1
         fi
-        echo "$SILL_RELEASE_TAG matches Packaging/Info.plist."
+        echo "$VYU_RELEASE_TAG matches Packaging/Info.plist."
         exit 0
     fi
 
@@ -463,10 +463,10 @@ main() {
         exit 2
     fi
     if [ "$publish" = 1 ] && [ "$nightly" = 0 ]; then
-        feed_warning "${SILL_RELEASE_REPO:-$feed_repo}"
+        feed_warning "${VYU_RELEASE_REPO:-$feed_repo}"
     fi
-    if [ "$dry_run" = 1 ] && [ -z "${SILL_NOTARY_PROFILE:-}" ]; then
-        echo "warning: SILL_NOTARY_PROFILE is not set; a real run needs it (docs/release-checklist.md)." >&2
+    if [ "$dry_run" = 1 ] && [ -z "${VYU_NOTARY_PROFILE:-}" ]; then
+        echo "warning: VYU_NOTARY_PROFILE is not set; a real run needs it (docs/release-checklist.md)." >&2
     fi
     if [ "$dry_run" = 1 ] && [ "$nightly" = 0 ] && ! head_is_release_tag; then
         echo "warning: HEAD is not tagged v$(plist_value CFBundleShortVersionString Packaging/Info.plist || echo '<version>'); a real run needs that tag (docs/release-checklist.md, part 2)." >&2
@@ -476,24 +476,24 @@ main() {
     fi
 
     if [ "$nightly" = 1 ]; then
-        say "Building and signing Sill.app, a nightly (Scripts/make-app.sh --release)"
-        SILL_RELEASE_NIGHTLY=1 Scripts/make-app.sh --release
+        say "Building and signing Vyu.app, a nightly (Scripts/make-app.sh --release)"
+        VYU_RELEASE_NIGHTLY=1 Scripts/make-app.sh --release
     else
-        say "Building and signing Sill.app (Scripts/make-app.sh --release)"
+        say "Building and signing Vyu.app (Scripts/make-app.sh --release)"
         if [ "$dry_run" = 1 ]; then
-            SILL_RELEASE_DRY_RUN=1 Scripts/make-app.sh --release
+            VYU_RELEASE_DRY_RUN=1 Scripts/make-app.sh --release
         else
             Scripts/make-app.sh --release
         fi
     fi
 
-    local app=.build/Sill.app version build zip dmg stem
+    local app=.build/Vyu.app version build zip dmg stem
     # Read as make-app.sh's last line reads it: the version from Packaging/Info.plist, and the
     # build number (the commit count) it stamped into the bundle.
     version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
     build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")"
-    # The files' names, and their notary logs': Sill-<version> for a release, the night's for a nightly.
-    if [ "$nightly" = 1 ]; then stem="$(nightly_stem)"; else stem="Sill-$version"; fi
+    # The files' names, and their notary logs': Vyu-<version> for a release, the night's for a nightly.
+    if [ "$nightly" = 1 ]; then stem="$(nightly_stem)"; else stem="Vyu-$version"; fi
     zip=".build/$stem.zip"
     dmg=".build/$stem.dmg"
     check_signature "$app"
@@ -501,7 +501,7 @@ main() {
     # them, such as a CI runner, would still build); a release must not ship the generic icon.
     [ -f "$app/Contents/Resources/Assets.car" ] && [ -f "$app/Contents/Resources/AppIcon.icns" ] \
         || fail "$app has no icon (Assets.car and AppIcon.icns): make-app.sh's warning above says why"
-    say "Sill $version ($build) for $(lipo -archs "$app/Contents/MacOS/Sill"). The site says Apple silicon: change that if this ever lists x86_64."
+    say "Vyu $version ($build) for $(lipo -archs "$app/Contents/MacOS/Vyu"). The site says Apple silicon: change that if this ever lists x86_64."
     # The disk image is made only after the app's notarization; its tool and background now, so a
     # problem with either stops the run before anything goes to Apple.
     Scripts/make-dmg.sh --prepare
@@ -514,20 +514,20 @@ main() {
         # The image as a real run makes it, from the app as it is (not stapled yet), signed with the
         # same identity: the layout, the signature and make-dmg.sh's checks, rehearsed.
         say "Making the disk image $dmg (Scripts/make-dmg.sh), signed like a release's"
-        Scripts/make-dmg.sh --sign "$SILL_SIGN_IDENTITY" "$app" "$dmg"
+        Scripts/make-dmg.sh --sign "$VYU_SIGN_IDENTITY" "$app" "$dmg"
         cat <<DRY
 
 Dry run: stopped before notarization. $zip and $dmg are signed but not notarized, so don't publish them.
 A real run goes on with:
-  xcrun notarytool submit $zip --keychain-profile "${SILL_NOTARY_PROFILE:-<SILL_NOTARY_PROFILE>}" --wait --output-format plist
-  xcrun notarytool log <submission id> --keychain-profile "${SILL_NOTARY_PROFILE:-<SILL_NOTARY_PROFILE>}" .build/$stem-notary-log.json
+  xcrun notarytool submit $zip --keychain-profile "${VYU_NOTARY_PROFILE:-<VYU_NOTARY_PROFILE>}" --wait --output-format plist
+  xcrun notarytool log <submission id> --keychain-profile "${VYU_NOTARY_PROFILE:-<VYU_NOTARY_PROFILE>}" .build/$stem-notary-log.json
   xcrun stapler staple $app
   ditto -c -k --keepParent $app $zip   (again, now with the ticket inside)
   xcrun stapler validate and spctl -a -vv -t exec, on $app and on a copy unpacked from $zip
-  Scripts/make-dmg.sh --sign "\$SILL_SIGN_IDENTITY" $app $dmg   (again, now with the stapled app inside)
+  Scripts/make-dmg.sh --sign "\$VYU_SIGN_IDENTITY" $app $dmg   (again, now with the stapled app inside)
   xcrun notarytool submit $dmg (the same way; its log .build/$stem-dmg-notary-log.json), then xcrun stapler staple $dmg
   hdiutil verify, xcrun stapler validate and spctl -a -vv -t open --context context:primary-signature on $dmg,
-    then xcrun stapler validate and spctl -a -vv -t exec on the Sill.app inside it
+    then xcrun stapler validate and spctl -a -vv -t exec on the Vyu.app inside it
   shasum -a 256 $dmg $zip
 DRY
         exit 0
@@ -544,24 +544,24 @@ DRY
 
     say "Checking $app, and a copy unpacked from $zip"
     trap cleanup EXIT
-    unpacked="$(mktemp -d "${TMPDIR:-/tmp}/sill-release.XXXXXX")"
+    unpacked="$(mktemp -d "${TMPDIR:-/tmp}/vyu-release.XXXXXX")"
     ditto -x -k "$zip" "$unpacked"
     check_gatekeeper "$app"
-    check_gatekeeper "$unpacked/Sill.app"
+    check_gatekeeper "$unpacked/Vyu.app"
 
     say "Making the disk image $dmg with the stapled app (Scripts/make-dmg.sh)"
-    Scripts/make-dmg.sh --sign "$SILL_SIGN_IDENTITY" "$app" "$dmg"
+    Scripts/make-dmg.sh --sign "$VYU_SIGN_IDENTITY" "$app" "$dmg"
     notarize "$dmg" ".build/$stem-dmg-notary.plist" ".build/$stem-dmg-notary-log.json"
     say "Stapling the ticket to $dmg"
     xcrun stapler staple "$dmg"
-    say "Checking $dmg, and the Sill.app inside it"
+    say "Checking $dmg, and the Vyu.app inside it"
     check_disk_image "$dmg"
 
     local sha dmg_sha
     sha="$(shasum -a 256 "$zip" | awk '{ print $1 }')"
     dmg_sha="$(shasum -a 256 "$dmg" | awk '{ print $1 }')"
     echo
-    echo "Sill $version ($build) is notarized and stapled, in a disk image and in a zip:"
+    echo "Vyu $version ($build) is notarized and stapled, in a disk image and in a zip:"
     shasum -a 256 "$dmg" "$zip"
     if [ "$publish" = 1 ] && [ "$nightly" = 1 ]; then
         publish_nightly "$zip" "$dmg" "$version" "$build"
@@ -573,19 +573,19 @@ DRY
         echo "  SHA-256  $sha  $(basename "$zip")"
     else
         echo "Next (docs/release-checklist.md): Scripts/release.sh --publish creates the GitHub Release"
-        echo "v$version with Sill.dmg, Sill.zip and their .sha256 files, which https://getsill.app/download links."
+        echo "v$version with Vyu.dmg, Vyu.zip and their .sha256 files, the release page links."
         echo "It refuses to start until origin has the tag: git push origin v$version."
-        echo "  SHA-256  $dmg_sha  Sill.dmg"
-        echo "  SHA-256  $sha  Sill.zip"
+        echo "  SHA-256  $dmg_sha  Vyu.dmg"
+        echo "  SHA-256  $sha  Vyu.zip"
     fi
 }
 
-# The GitHub Release the site's download page links: tag v<version>, assets named exactly Sill.dmg,
-# Sill.dmg.sha256, Sill.zip and Sill.zip.sha256 so /releases/latest/download/<name> keeps working
+# The GitHub Release the site's download page links: tag v<version>, assets named exactly Vyu.dmg,
+# Vyu.dmg.sha256, Vyu.zip and Vyu.zip.sha256 so /releases/latest/download/<name> keeps working
 # release after release.
 publish_release() {
     local zip="$1" dmg="$2" version="$3" build="$4" sha="$5" dmg_sha="$6"
-    local repo="${SILL_RELEASE_REPO:-$feed_repo}" dir problem verify=""
+    local repo="${VYU_RELEASE_REPO:-$feed_repo}" dir problem verify=""
     # Asked before the build too (publish_problems); again here, in case that changed meanwhile.
     problem="$(publish_problems)"
     if [ -n "$problem" ]; then fail "$problem (The notarized files are $dmg and $zip.)"; fi
@@ -593,26 +593,22 @@ publish_release() {
     # gh must find it there too, and never make it from the default branch. Another repository never
     # holds the source's tags, so there gh makes one, which nothing reads.
     if is_feed_repo "$repo"; then verify=1; else feed_warning "$repo"; fi
-    dir="$(mktemp -d "${TMPDIR:-/tmp}/sill-publish.XXXXXX")"
-    cp "$dmg" "$dir/Sill.dmg"
-    cp "$zip" "$dir/Sill.zip"
-    (cd "$dir" && shasum -a 256 Sill.dmg > Sill.dmg.sha256 && shasum -a 256 Sill.zip > Sill.zip.sha256)
+    dir="$(mktemp -d "${TMPDIR:-/tmp}/vyu-publish.XXXXXX")"
+    cp "$dmg" "$dir/Vyu.dmg"
+    cp "$zip" "$dir/Vyu.zip"
+    (cd "$dir" && shasum -a 256 Vyu.dmg > Vyu.dmg.sha256 && shasum -a 256 Vyu.zip > Vyu.zip.sha256)
     say "Creating the GitHub Release v$version in $repo"
-    if ! gh release create "v$version" "$dir/Sill.dmg" "$dir/Sill.dmg.sha256" "$dir/Sill.zip" "$dir/Sill.zip.sha256" \
+    if ! gh release create "v$version" "$dir/Vyu.dmg" "$dir/Vyu.dmg.sha256" "$dir/Vyu.zip" "$dir/Vyu.zip.sha256" \
         --repo "$repo" ${verify:+--verify-tag} \
-        --title "Sill $version" \
-        --notes "Sill for Mac $version ($build), notarized. SHA-256 of Sill.dmg: $dmg_sha. SHA-256 of Sill.zip: $sha. Download at https://getsill.app/download"; then
+        --title "Vyu $version" \
+        --notes "Vyu for Mac $version ($build), notarized. SHA-256 of Vyu.dmg: $dmg_sha. SHA-256 of Vyu.zip: $sha. Download them from this release."; then
         rm -rf "$dir"
         fail "gh release create failed for v$version in $repo (its message is above). If it left a draft release there, delete it before trying again."
     fi
     rm -rf "$dir"
     echo "Published: https://github.com/$repo/releases/tag/v$version"
-    if [ -n "$verify" ]; then
-        echo "The site's Download button already points at the newest release. If site/download.html"
-        echo "still links Sill.zip, this release is the one to move it to Sill.dmg now: the comment there"
-        echo "has the new lines (docs/release-checklist.md, part 2)."
-    else
-        echo "The site's Download button links $feed_repo's newest release: point site/download.html's GitHub links at $repo while releases go there."
+    if [ -z "$verify" ]; then
+        echo "The README's download link points at $feed_repo's newest release: point it at $repo while releases go there."
     fi
 }
 
@@ -620,28 +616,28 @@ publish_release() {
 # (.github/workflows/nightly.yml) runs release.sh --nightly --publish, and sources this file for
 # nightly_last_sha, its skip rule.
 
-# Sill for iPhone and iPad's public beta on TestFlight (docs/release-checklist.md, TestFlight §7): the
+# Vyu for iPhone and iPad's public beta on TestFlight (docs/release-checklist.md, TestFlight §7): the
 # pre-release's notes carry its link, as the README and the download page do, since every night's
 # notes replace the last; a new link is changed here too.
 nightly_testflight_link=https://testflight.apple.com/join/6v7nqyn3
 
-# The night's date, YYYYMMDD in UTC: SILL_NIGHTLY_DATE when it is set (the nightly workflow gives its
+# The night's date, YYYYMMDD in UTC: VYU_NIGHTLY_DATE when it is set (the nightly workflow gives its
 # jobs the same one), else today.
 nightly_date() {
-    local date="${SILL_NIGHTLY_DATE:-$(date -u +%Y%m%d)}"
+    local date="${VYU_NIGHTLY_DATE:-$(date -u +%Y%m%d)}"
     if ! [[ "$date" =~ ^20[0-9][0-9][01][0-9][0-3][0-9]$ ]]; then
-        echo "error: SILL_NIGHTLY_DATE is '$date', not a date such as 20261030" >&2
+        echo "error: VYU_NIGHTLY_DATE is '$date', not a date such as 20261030" >&2
         return 1
     fi
     printf '%s\n' "$date"
 }
 
-# A nightly's files' stem: Sill-nightly-<yyyymmdd>-<the commit's first seven hex digits>.
+# A nightly's files' stem: Vyu-nightly-<yyyymmdd>-<the commit's first seven hex digits>.
 nightly_stem() {
     local date head
     date="$(nightly_date)" || return 1
     head="$(git rev-parse HEAD 2>/dev/null)" || { echo "error: not in a git checkout" >&2; return 1; }
-    printf 'Sill-nightly-%s-%s\n' "$date" "${head:0:7}"
+    printf 'Vyu-nightly-%s-%s\n' "$date" "${head:0:7}"
 }
 
 # The commit the pre-release "nightly" in the repository $1 was built from, as the comment at the end
@@ -649,14 +645,14 @@ nightly_stem() {
 nightly_last_sha() {
     local body
     body="$(gh api "repos/$1/releases/tags/nightly" --jq .body 2>/dev/null)" || return 0
-    printf '%s\n' "$body" | sed -n 's/.*<!-- sill-nightly-sha: \([0-9a-f]\{40\}\) -->.*/\1/p' | tail -n 1
+    printf '%s\n' "$body" | sed -n 's/.*<!-- vyu-nightly-sha: \([0-9a-f]\{40\}\) -->.*/\1/p' | tail -n 1
 }
 
 # What stops --nightly --publish before it builds: gh can't reach the repository, or the release
 # with the tag "nightly" there isn't a pre-release (a nightly never turns a plain release into one, or
 # touches it). Prints one problem per line, and nothing when all is well. publish_nightly asks again.
 nightly_publish_problems() {
-    local repo="${SILL_RELEASE_REPO:-$feed_repo}" prerelease
+    local repo="${VYU_RELEASE_REPO:-$feed_repo}" prerelease
     if ! command -v gh >/dev/null; then
         echo "gh is not installed (brew install gh), or not on PATH."
         return 0
@@ -671,12 +667,12 @@ nightly_publish_problems() {
 }
 
 # Given a release's assets as "<name><tab><created at>" lines on stdin, the stems of the nightlies
-# among them, newest first, one a line: an asset named Sill-nightly-<yyyymmdd>-<sha>.dmg, .zip, or
+# among them, newest first, one a line: an asset named Vyu-nightly-<yyyymmdd>-<sha>.dmg, .zip, or
 # either with .sha256, belongs to the stem before its extension, and a stem is as new as its newest
 # asset (ISO 8601 times, as GitHub gives them, sort as text). Other assets are left out.
 nightly_stems() {
     awk -F '\t' '
-        $1 ~ /^Sill-nightly-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9a-f]+\.(dmg|zip)(\.sha256)?$/ {
+        $1 ~ /^Vyu-nightly-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9a-f]+\.(dmg|zip)(\.sha256)?$/ {
             stem = $1; sub(/\.(dmg|zip)(\.sha256)?$/, "", stem)
             if (!(stem in newest) || $2 > newest[stem]) newest[stem] = $2
         }
@@ -699,9 +695,9 @@ nightly_prune_names() {
     stems="$(printf '%s\n' "$listing" | nightly_stems | tail -n +"$((keep + 1))")"
     [ -n "$stems" ] || return 0
     # The stems through the environment: awk's -v refuses a value with a newline in it (macOS's awk).
-    printf '%s\n' "$listing" | SILL_PRUNE_STEMS="$stems" awk -F '\t' '
-        BEGIN { n = split(ENVIRON["SILL_PRUNE_STEMS"], list, "\n"); for (i = 1; i <= n; i++) old[list[i]] = 1 }
-        $1 ~ /^Sill-nightly-/ { stem = $1; sub(/\.(dmg|zip)(\.sha256)?$/, "", stem); if (stem in old) print $1 }'
+    printf '%s\n' "$listing" | VYU_PRUNE_STEMS="$stems" awk -F '\t' '
+        BEGIN { n = split(ENVIRON["VYU_PRUNE_STEMS"], list, "\n"); for (i = 1; i <= n; i++) old[list[i]] = 1 }
+        $1 ~ /^Vyu-nightly-/ { stem = $1; sub(/\.(dmg|zip)(\.sha256)?$/, "", stem); if (stem in old) print $1 }'
 }
 
 # The pre-release's notes, in Markdown, on stdout: what a nightly is, the newest build's files and
@@ -711,54 +707,54 @@ nightly_body() {
     local repo="$1" version="$2" build="$3" stem="$4" dmg_sha="$5" zip_sha="$6" notes="$7" older="$8"
     local head date url
     head="$(git rev-parse HEAD)"
-    date="${stem#Sill-nightly-}"
+    date="${stem#Vyu-nightly-}"
     date="${date%%-*}"
     url="https://github.com/$repo/releases/download/nightly"
     cat <<BODY
-**Not a release.** A nightly is Sill for Mac built from \`main\` on a night it changed: signed with Developer ID and notarized like a release, but not tried by hand, so it can break. Sill's update check never offers a nightly. To go back, download the release from https://getsill.app/download and replace Sill in your Applications folder: a nightly keeps its settings, permissions and paired devices where the release keeps them, so nothing has to be set up again either way.
+**Not a release.** A nightly is Vyu for Mac built from \`main\` on a night it changed: signed with Developer ID and notarized like a release, but not tried by hand, so it can break. Vyu's update check never offers a nightly. To go back, download the newest release from https://github.com/cuongnq93/vyu/releases/latest and replace Vyu in your Applications folder: a nightly keeps its settings, permissions and paired devices where the release keeps them, so nothing has to be set up again either way.
 
-**Newest: Sill for Mac $version ($build), ${date:0:4}-${date:4:2}-${date:6:2}, from [\`${head:0:7}\`](https://github.com/$repo/commit/$head)**
+**Newest: Vyu for Mac $version ($build), ${date:0:4}-${date:4:2}-${date:6:2}, from [\`${head:0:7}\`](https://github.com/$repo/commit/$head)**
 
 | File | SHA-256 |
 |---|---|
 | [$stem.dmg]($url/$stem.dmg) | \`$dmg_sha\` |
 | [$stem.zip]($url/$stem.zip) | \`$zip_sha\` |
 
-The same night's Sill for iPhone and iPad goes to TestFlight. Sill for iPhone and iPad's public beta: $nightly_testflight_link
+The same night's Vyu for iPhone and iPad goes to TestFlight. Vyu for iPhone and iPad's public beta: $nightly_testflight_link
 
 $(cat "$notes")
 BODY
     if [ -n "$older" ]; then
-        printf '\n**Earlier nightlies on this page** (the newest %s are kept):\n\n%s\n' "${SILL_NIGHTLY_KEEP:-7}" "$older"
+        printf '\n**Earlier nightlies on this page** (the newest %s are kept):\n\n%s\n' "${VYU_NIGHTLY_KEEP:-7}" "$older"
     fi
-    printf '\n<!-- sill-nightly-sha: %s -->\n' "$head"
+    printf '\n<!-- vyu-nightly-sha: %s -->\n' "$head"
 }
 
-# --nightly --publish: the four files on the pre-release "nightly" in SILL_RELEASE_REPO (made when
+# --nightly --publish: the four files on the pre-release "nightly" in VYU_RELEASE_REPO (made when
 # missing, from this commit; otherwise its tag moved here), the nightlies beyond the newest
-# SILL_NIGHTLY_KEEP (7) deleted, then its title and notes, the sha last: a run that stops before the
+# VYU_NIGHTLY_KEEP (7) deleted, then its title and notes, the sha last: a run that stops before the
 # notes leaves the old sha there, so the next night builds again.
 publish_nightly() {
     local zip="$1" dmg="$2" version="$3" build="$4"
-    local repo="${SILL_RELEASE_REPO:-$feed_repo}" keep="${SILL_NIGHTLY_KEEP:-7}" problem head stem dir notes
+    local repo="${VYU_RELEASE_REPO:-$feed_repo}" keep="${VYU_NIGHTLY_KEEP:-7}" problem head stem dir notes
     local dmg_sha zip_sha listing name names older="" kept day
     problem="$(nightly_publish_problems)"
     if [ -n "$problem" ]; then fail "$problem (The notarized files are $dmg and $zip.)"; fi
-    [[ "$keep" =~ ^[1-9][0-9]?$ ]] || fail "SILL_NIGHTLY_KEEP is '$keep', not a number of nightlies from 1 to 99"
+    [[ "$keep" =~ ^[1-9][0-9]?$ ]] || fail "VYU_NIGHTLY_KEEP is '$keep', not a number of nightlies from 1 to 99"
     head="$(git rev-parse HEAD)"
     stem="$(basename "$dmg" .dmg)"
-    dir="$(mktemp -d "${TMPDIR:-/tmp}/sill-nightly.XXXXXX")"
+    dir="$(mktemp -d "${TMPDIR:-/tmp}/vyu-nightly.XXXXXX")"
     cp "$dmg" "$dir/$stem.dmg"
     cp "$zip" "$dir/$stem.zip"
     (cd "$dir" && shasum -a 256 "$stem.dmg" > "$stem.dmg.sha256" && shasum -a 256 "$stem.zip" > "$stem.zip.sha256")
     dmg_sha="$(awk '{ print $1 }' "$dir/$stem.dmg.sha256")"
     zip_sha="$(awk '{ print $1 }' "$dir/$stem.zip.sha256")"
-    notes="${SILL_NIGHTLY_NOTES:-}"
+    notes="${VYU_NIGHTLY_NOTES:-}"
     if [ -z "$notes" ]; then
         notes="$dir/notes.md"
         Scripts/nightly-notes.sh --markdown "$notes" --repo "$repo" || { rm -rf "$dir"; fail "Scripts/nightly-notes.sh couldn't write the notes. The notarized files are $dmg and $zip."; }
     fi
-    [ -f "$notes" ] || { rm -rf "$dir"; fail "SILL_NIGHTLY_NOTES names $notes, which isn't a file. The notarized files are $dmg and $zip."; }
+    [ -f "$notes" ] || { rm -rf "$dir"; fail "VYU_NIGHTLY_NOTES names $notes, which isn't a file. The notarized files are $dmg and $zip."; }
     if gh api "repos/$repo/releases/tags/nightly" --silent >/dev/null 2>&1; then
         say "Moving the tag nightly in $repo to ${head:0:12}"
         if ! gh api -X PATCH "repos/$repo/git/refs/tags/nightly" -f sha="$head" -F force=true --silent >/dev/null 2>&1; then
@@ -773,8 +769,8 @@ publish_nightly() {
         gh api -X PATCH "repos/$repo/git/refs/tags/nightly" -f sha="$head" -F force=true --silent >/dev/null 2>&1 || true
         say "Creating the pre-release nightly in $repo, at ${head:0:12}"
         gh release create nightly "$dir/$stem.dmg" "$dir/$stem.dmg.sha256" "$dir/$stem.zip" "$dir/$stem.zip.sha256" \
-            --repo "$repo" --prerelease --latest=false --target "$head" --title "Sill nightly $version ($build)" \
-            --notes "Sill for Mac's nightly: the notes follow in a moment." \
+            --repo "$repo" --prerelease --latest=false --target "$head" --title "Vyu nightly $version ($build)" \
+            --notes "Vyu for Mac's nightly: the notes follow in a moment." \
             || { rm -rf "$dir"; fail "gh release create failed for the pre-release nightly in $repo (its message is above). The notarized files are $dmg and $zip."; }
     fi
     listing="$(gh api "repos/$repo/releases/tags/nightly" --jq '.assets[] | [.name, .created_at] | @tsv')" \
@@ -788,19 +784,19 @@ publish_nightly() {
     done <<<"$names"
     while IFS= read -r kept; do
         [ -n "$kept" ] && [ "$kept" != "$stem" ] || continue
-        day="${kept#Sill-nightly-}"
+        day="${kept#Vyu-nightly-}"
         day="${day%%-*}"
         older="$older- ${day:0:4}-${day:4:2}-${day:6:2}, \`${kept##*-}\`: [$kept.dmg](https://github.com/$repo/releases/download/nightly/$kept.dmg), [$kept.zip](https://github.com/$repo/releases/download/nightly/$kept.zip)"$'\n'
     done < <(printf '%s\n' "$listing" | nightly_stems | head -n "$keep")
     nightly_body "$repo" "$version" "$build" "$stem" "$dmg_sha" "$zip_sha" "$notes" "${older%$'\n'}" >"$dir/body.md"
     say "Writing the pre-release's title and notes (built from ${head:0:12})"
-    day="${stem#Sill-nightly-}"
+    day="${stem#Vyu-nightly-}"
     day="${day%%-*}"
     gh release edit nightly --repo "$repo" --prerelease --latest=false \
-        --title "Sill nightly $version ($build), ${day:0:4}-${day:4:2}-${day:6:2}" --notes-file "$dir/body.md" \
+        --title "Vyu nightly $version ($build), ${day:0:4}-${day:4:2}-${day:6:2}" --notes-file "$dir/body.md" \
         || { rm -rf "$dir"; fail "gh release edit failed for the pre-release nightly in $repo: its files are up, its notes and sha are not (its message is above)."; }
     rm -rf "$dir"
-    echo "Published: https://github.com/$repo/releases/tag/nightly ($stem: Sill for Mac $version ($build))"
+    echo "Published: https://github.com/$repo/releases/tag/nightly ($stem: Vyu for Mac $version ($build))"
 }
 
 # Sourced (to test its functions), the script only defines them.

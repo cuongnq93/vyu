@@ -47,7 +47,7 @@ addr("   ", .failure(.empty))
 addr("[fd7a:115c:a1e0::1234]", .success(("fd7a:115c:a1e0::1234", nil, .ipv6)))
 addr("[fd7a:115c:a1e0::1234]:7455", .success(("fd7a:115c:a1e0::1234", 7455, .ipv6)))
 addr("[FD7A:115C:A1E0:0:0:0:0:1234]:17455", .success(("fd7a:115c:a1e0::1234", 17455, .ipv6)), "compressed, lowercase")
-addr("[::1]:51234", .success(("::1", 51234, .ipv6)), "-SillConnect's [::1]:P")
+addr("[::1]:51234", .success(("::1", 51234, .ipv6)), "-VyuConnect's [::1]:P")
 addr("[1.2.3.4]", .failure(.ipv6), "brackets around IPv4")
 addr("[::1", .failure(.ipv6), "unclosed bracket")
 addr("[::1]x", .failure(.malformed))
@@ -112,8 +112,8 @@ addr("host:", .failure(.port))
 addr(":7455", .failure(.malformed))
 addr("http://1.2.3.4", .failure(.port))
 // pairing links are handed to PairLink
-addr("sill://pair?v=1", .failure(.pairingLink))
-addr("SILL://PAIR?v=1", .failure(.pairingLink))
+addr("vyu://pair?v=1", .failure(.pairingLink))
+addr("VYU://PAIR?v=1", .failure(.pairingLink))
 check("ParsedAddress.text: [v6]:port", ParsedAddress(host: "fd7a::1", port: 7455, kind: .ipv6).text == "[fd7a::1]:7455")
 check("ParsedAddress.text: v4 without port", ParsedAddress(host: "100.1.2.3", port: nil, kind: .ipv4).text == "100.1.2.3")
 check("ParsedAddress.text round-trips through the parser",
@@ -292,7 +292,7 @@ func linkWith(_ transform: (inout [(String, String)]) -> Void) -> String {
     var items: [(String, String)] = [("v", "1"), ("m", MacID.make(fingerprint: macFP)), ("k", Base64URL.encode(macFP)),
                                      ("s", Base64URL.encode(secret)), ("n", "Mac mini"), ("p", "7455"), ("a", "100.101.102.103")]
     transform(&items)
-    return "sill://pair?" + items.map { "\($0.0)=\($0.1.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~:")))!)" }.joined(separator: "&")
+    return "vyu://pair?" + items.map { "\($0.0)=\($0.1.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~:")))!)" }.joined(separator: "&")
 }
 func refused(_ name: String, _ text: String, _ want: PairLink.Failure) {
     let r = PairLink.parse(text)
@@ -315,7 +315,7 @@ refused("p=65536", linkWith { $0[5].1 = "65536" }, .field("p"))
 refused("an address the parser refuses (1.2.3)", linkWith { $0.append(("a", "1.2.3")) }, .address("1.2.3"))
 refused("a zone", linkWith { $0.append(("a", "fe80::1%en0")) }, .address("fe80::1%en0"))
 refused("http scheme", "http://pair?v=1", .notALink)
-refused("another host", linkWith { _ in }.replacingOccurrences(of: "sill://pair", with: "sill://evil"), .notALink)
+refused("another host", linkWith { _ in }.replacingOccurrences(of: "vyu://pair", with: "vyu://evil"), .notALink)
 if case .success(let l) = PairLink.parse(linkWith { $0.append(("x", "ignored")); $0.append(("zz", "")) }) {
     check("PairLink: unknown parameters ignored", l.addresses.count == 1)
 } else { check("PairLink: unknown parameters ignored", false) }
@@ -510,9 +510,9 @@ func handshake(_ client: RemoteIdentity, alpn: String, pin: Data, paired: Set<Da
             switch st {
             case .ready:
                 ready = true; clientPeer = RemoteTLS.peerFingerprint(c)
-                c.send(content: Data("sill".utf8), completion: .contentProcessed { _ in })
+                c.send(content: Data("vyu".utf8), completion: .contentProcessed { _ in })
                 c.receive(minimumIncompleteLength: 4, maximumLength: 4) { d, _, _, e in
-                    echo = d == Data("sill".utf8)
+                    echo = d == Data("vyu".utf8)
                     if let e { box.lines.append("client read: \(e)") }
                     finish()
                 }

@@ -38,7 +38,7 @@ write("constants.json", [
     "pairingALPN": RemoteTLS.pairingALPN,
     "serverName": RemoteTLS.serverName,
     "dialTimeout": RemoteTLS.dialTimeout,
-    "protocol": SillProtocol.current,
+    "protocol": VyuProtocol.current,
     "caps": ["client": StreamMessage.maxClientPayload, "pairing": StreamMessage.maxPairingPayload,
              "frame": StreamMessage.maxFramePayload, "otherHost": StreamMessage.maxOtherHostPayload],
     "pairingRounds": Int(PairingProof.rounds),
@@ -120,7 +120,7 @@ add("PairResult.busy", PairResult(ok: false, reason: "busy", retryAfter: 1.5))
 add("PairResult.cable", PairResult(ok: true, macID: "GA5CA6G8FS50QJQV", name: "Mac", recognitionKey: "a2V5", method: "cable"))
 add("PairResult.unknown", PairResult(ok: false, reason: "later", message: "Ask later."))
 add("Goodbye.removed", Goodbye(reason: "removed"))
-add("Goodbye.update", Goodbye(reason: "update", message: "Update Sill.", minimumVersion: "1.2", reconnect: false))
+add("Goodbye.update", Goodbye(reason: "update", message: "Update Vyu.", minimumVersion: "1.2", reconnect: false))
 add("MacAddress.port", MacAddress(host: "example.org", port: 17455, kind: "internet", via: "Address name"))
 add("MacInfo", MacInfo(macID: "GA5CA6G8FS50QJQV", name: "Mac mini", issuedAt: 1_760_000_000.5, remoteAccess: true,
     remotePort: 7455, internet: false, addresses: [MacAddress(host: "mac-mini.tail1234.ts.net", kind: "vpn", via: "Tailscale")]))
@@ -228,7 +228,7 @@ write("pairing.json", [
 let linkFP = seq(32, from: 0x20)
 let linkSecret = seq(16, from: 0x90)
 let linkMacID = MacID.make(fingerprint: linkFP)
-func q(_ items: [(String, String)]) -> String { "sill://pair?" + items.map { "\($0.0)=\(PairLink.escape($0.1))" }.joined(separator: "&") }
+func q(_ items: [(String, String)]) -> String { "vyu://pair?" + items.map { "\($0.0)=\(PairLink.escape($0.1))" }.joined(separator: "&") }
 let base: [(String, String)] = [("v", "1"), ("m", linkMacID), ("k", Base64URL.encode(linkFP)), ("s", Base64URL.encode(linkSecret)),
                                 ("n", "Tom & Jerry’s Mac"), ("p", "7455"), ("a", "mac-mini.tail1234.ts.net"),
                                 ("a", "100.101.102.103"), ("a", "[fd7a:115c:a1e0::1234]:17455")]
@@ -240,15 +240,15 @@ func replacing(_ key: String, _ value: String?) -> [(String, String)] {
 let linkInputs: [String] = [
     q(base),
     "  " + q(base) + "\n",
-    q(base).replacingOccurrences(of: "sill://pair", with: "SILL://PAIR"),
-    q(base).replacingOccurrences(of: "sill://pair?", with: "sill://pair/?"),
-    q(base).replacingOccurrences(of: "sill://pair?", with: "sill://pair/x?"),
+    q(base).replacingOccurrences(of: "vyu://pair", with: "VYU://PAIR"),
+    q(base).replacingOccurrences(of: "vyu://pair?", with: "vyu://pair/?"),
+    q(base).replacingOccurrences(of: "vyu://pair?", with: "vyu://pair/x?"),
     q(base) + "#frag",
-    q(base).replacingOccurrences(of: "sill://pair", with: "sill://user@pair:80"),
+    q(base).replacingOccurrences(of: "vyu://pair", with: "vyu://user@pair:80"),
     "https://example.com/?v=1",
-    "sill://pair",
-    "sill://pair?",
-    "sill:pair?v=1",
+    "vyu://pair",
+    "vyu://pair?",
+    "vyu:pair?v=1",
     q(replacing("v", "2")),
     q(replacing("v", nil)),
     q(replacing("m", nil)),
@@ -268,8 +268,8 @@ let linkInputs: [String] = [
     q(base + [("x", "ignored")]),
     q(replacing("n", "a+b c")),
     q(base) + "&n=second",
-    "sill://pair?v=1&m=\(linkMacID)&k=\(Base64URL.encode(linkFP))&s=\(Base64URL.encode(linkSecret))&p=7455&n=a%ZZ b",
-    "sill://pair?v&m=\(linkMacID)",
+    "vyu://pair?v=1&m=\(linkMacID)&k=\(Base64URL.encode(linkFP))&s=\(Base64URL.encode(linkSecret))&p=7455&n=a%ZZ b",
+    "vyu://pair?v&m=\(linkMacID)",
 ]
 func linkFailure(_ f: PairLink.Failure) -> String {
     switch f {
@@ -307,7 +307,7 @@ let addressInputs: [String] = [
     "[fd7a::1", "[1.2.3.4]", "fe80::1%en0", "::ffff:10.0.0.1", "::1", "::", "1:2:3:4:5:6:7:8", "1:0:0:2:0:0:0:3",
     "2001:db8:0:0:1:0:0:1", "2001:db8::1:0:0:1", "::1.2.3.4", "::0.0.0.2", "1:2:3:4:5:6:1.2.3.4", "1:2:3:4:5:6:7:8:9",
     "1::2::3", "gggg::1", "12345::1", "1:", ":1", "1::", "::01.2.3.4", "[::ffff:1.2.3.4]:80",
-    "sill://pair?v=1", "SILL:x", "a b", "", "   ", "a\tb", "host\u{7F}", "a\u{00A0}b",
+    "vyu://pair?v=1", "VYU:x", "a b", "", "   ", "a\tb", "host\u{7F}", "a\u{00A0}b",
 ]
 func addressFailure(_ f: AddressParser.Failure) -> String {
     switch f {

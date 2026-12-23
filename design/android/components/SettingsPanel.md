@@ -10,5 +10,5 @@ Panel Settings mở ở nửa trên, neo cạnh phải, đè lên hình; ở mà
 - Đường kết nối: "Connected through Tailscale · 48 ms" kèm glyph.
 - This device: Touch the picture (bật mặc định), Haptics when typing, Pointer speed.
 - Lựa chọn đang chờ Mac: hiện ngay giá trị mới kèm vòng chờ 12 dp; bị từ chối thì quay về và rung `haptic-reject`.
-- Mac quá cũ: "Update Sill on the Mac to change its settings from here."
+- Mac quá cũ: "Update Vyu on the Mac to change its settings from here."
 - Disconnect ở chân panel, tách bằng đường `outline-variant`.

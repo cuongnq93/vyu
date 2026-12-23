@@ -12,8 +12,8 @@ import Security
 /// `sill/1` (a session: paired devices only) and `sill-pair/1` (pairing, one message each way).
 /// A host offers both for good (`serverALPNs`, the compatibility floor): a device from the first
 /// public build speaks nothing else, and a server that offers neither of its protocols fails its
-/// handshake (-9838 on the device) before a word of Sill is said. A later generation's `sill/2`
-/// goes beside them, never in their place, with `SillProtocol.current` (Compatibility.swift).
+/// handshake (-9838 on the device) before a word of Vyu is said. A later generation's `sill/2`
+/// goes beside them, never in their place, with `VyuProtocol.current` (Compatibility.swift).
 /// Inside TLS: the same 14-byte header and the same kinds as the home door.
 ///
 /// Measured on loopback (2026-09-24): mutual TLS 1.3 is ready in 12–20 ms with suite 0x1302. The
@@ -23,6 +23,8 @@ import Security
 /// An ALPN the server does not offer fails the handshake (server -9810, client -9838).
 public enum RemoteTLS {
     /// A session: the catalog, frames and input, as on the home door.
+    /// A protocol constant kept from Sill byte for byte: renaming it would break pairing with
+    /// every build, Sill's own included (NOTICE).
     public static let sessionALPN = "sill/1"
     /// Pairing: exactly one kind 19 from the device and one kind 20 back, then close.
     public static let pairingALPN = "sill-pair/1"
@@ -35,7 +37,7 @@ public enum RemoteTLS {
     public static let serverALPNs = [sessionALPN, pairingALPN]
     /// The SNI every client sends, so a dynamic DNS or MagicDNS name never crosses the network in
     /// clear. The host ignores it.
-    public static let serverName = "sill"
+    public static let serverName = "vyu"
     /// A device's TCP connect timeout for one attempt, seconds.
     public static let dialTimeout = 10
 

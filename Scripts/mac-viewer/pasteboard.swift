@@ -1,6 +1,6 @@
 // TEST ONLY (docs/superpowers/plans/2026-11-05-mac-viewer-3-toolbar-menus-clipboard.md, Task 7): reads and
-// writes the loopback test's named pasteboards, the host's (SILL_TEST_PASTEBOARD) and the viewer's
-// (-SillViewerPasteboard). Never this Mac's clipboard: it refuses any name not under io.github.cuongnq93.sill.test.
+// writes the loopback test's named pasteboards, the host's (VYU_TEST_PASTEBOARD) and the viewer's
+// (-VyuViewerPasteboard). Never this Mac's clipboard: it refuses any name not under io.github.cuongnq93.vyu.test.
 //
 // Build:  swiftc -O Scripts/mac-viewer/pasteboard.swift -o $T/pasteboard -framework AppKit
 // Run:    $T/pasteboard write NAME TEXT    the text, as another app copies it (no marker)
@@ -20,8 +20,8 @@ func usage() -> Never {
 }
 guard arguments.count >= 3 else { usage() }
 let name = arguments[2]
-guard name.hasPrefix("io.github.cuongnq93.sill.test.") else {
-    FileHandle.standardError.write(Data("pasteboard: \(name) is not a test pasteboard (io.github.cuongnq93.sill.test.…)\n".utf8))
+guard name.hasPrefix("io.github.cuongnq93.vyu.test.") else {
+    FileHandle.standardError.write(Data("pasteboard: \(name) is not a test pasteboard (io.github.cuongnq93.vyu.test.…)\n".utf8))
     exit(2)
 }
 let board = NSPasteboard(name: NSPasteboard.Name(name))

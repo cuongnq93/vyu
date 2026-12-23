@@ -152,7 +152,7 @@
     "name" : "Goodbye.removed"
   },
   {
-    "json" : "{\"message\":\"Update Sill.\",\"reason\":\"update\",\"reconnect\":false,\"minimumVersion\":\"1.2\"}",
+    "json" : "{\"message\":\"Update Vyu.\",\"reason\":\"update\",\"reconnect\":false,\"minimumVersion\":\"1.2\"}",
     "name" : "Goodbye.update"
   },
   {

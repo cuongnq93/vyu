@@ -2,12 +2,12 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import module
-F = "Sources/SillHost/DoorPolicy.swift"
+F = "Sources/VyuHost/DoorPolicy.swift"
 M = [
-    ("older Sill: the menu at the first plain try (as before the review)", F, "        return (kept, kept.count >= olderSillTries)", "        return (kept, true)"),
-    ("older Sill: tries never leave the span", F, "        let kept = tries.filter { now - $0 < olderSillSpan } + [now]", "        let kept = tries + [now]"),
-    ("older Sill: a try exactly a minute old still counts", F, "        let kept = tries.filter { now - $0 < olderSillSpan } + [now]", "        let kept = tries.filter { now - $0 <= olderSillSpan } + [now]"),
-    ("older Sill: this try not counted", F, "        let kept = tries.filter { now - $0 < olderSillSpan } + [now]", "        let kept = tries.filter { now - $0 < olderSillSpan }"),
+    ("older Vyu: the menu at the first plain try (as before the review)", F, "        return (kept, kept.count >= olderVyuTries)", "        return (kept, true)"),
+    ("older Vyu: tries never leave the span", F, "        let kept = tries.filter { now - $0 < olderVyuSpan } + [now]", "        let kept = tries + [now]"),
+    ("older Vyu: a try exactly a minute old still counts", F, "        let kept = tries.filter { now - $0 < olderVyuSpan } + [now]", "        let kept = tries.filter { now - $0 <= olderVyuSpan } + [now]"),
+    ("older Vyu: this try not counted", F, "        let kept = tries.filter { now - $0 < olderVyuSpan } + [now]", "        let kept = tries.filter { now - $0 < olderVyuSpan }"),
     ("kind 19 of a later generation judged as this one's", F, "        guard version == PairRequest.version else { return .closed }\n", ""),
     ("kind 19: only a higher generation is closed", F, "        guard version == PairRequest.version else { return .closed }", "        guard version <= PairRequest.version else { return .closed }"),
     ("kind 19: cancel goes to the window (a wrong code)", F, "        if method == PairRequest.cancel { return door == .home ? .withdraw : .closed }\n", ""),
@@ -60,9 +60,9 @@ M = [
      "        case (.home, RemoteTLS.sessionALPN?):\n            guard remoteSessions < maxRemoteSessions else { return .goodbye(Goodbye.busy) }\n            return trusts(.home, alpn: alpn, t) ? .session : .refuse(\"unpaired\")"),
     ("kind 19: an ask at the remote door goes to the window", F, "return door == .home ? .ask : .closed", "return door == .home ? .ask : .window"),
     ("kind 19: an ask at the remote door runs the ask rule", F, "return door == .home ? .ask : .closed", "return .ask"),
-    ("handshake: -9836 is an older Sill at the remote door too", F, "case -9836 where door == .home: return .olderSill", "case -9836: return .olderSill"),
-    ("handshake: an older Sill counts toward the backoff", F, "case -9836 where door == .home: return .olderSill", "case -9836 where door == .home: return .refused(\"older\")"),
-    ("handshake: an HTTP request is an older Sill", F, "case -9836 where door == .home: return .olderSill", "case -9836 where door == .home, -9858 where door == .home: return .olderSill"),
+    ("handshake: -9836 is an older Vyu at the remote door too", F, "case -9836 where door == .home: return .olderVyu", "case -9836: return .olderVyu"),
+    ("handshake: an older Vyu counts toward the backoff", F, "case -9836 where door == .home: return .olderVyu", "case -9836 where door == .home: return .refused(\"older\")"),
+    ("handshake: an HTTP request is an older Vyu", F, "case -9836 where door == .home: return .olderVyu", "case -9836 where door == .home, -9858 where door == .home: return .olderVyu"),
     ("handshake: -9825 (the peer refused our key) counts", F, "case -9808, -9863, -9810, -9836, -9858: return .refused(\"unpaired\")", "case -9808, -9863, -9810, -9836, -9858, -9825: return .refused(\"unpaired\")"),
     ("ask: step 2 without the device's claim", F, "if cableSeen && cableClaimed && !otherKeyOfDevice { return .pairNow }", "if cableSeen && !otherKeyOfDevice { return .pairNow }"),
     ("ask: step 2 on the claim alone", F, "if cableSeen && cableClaimed && !otherKeyOfDevice { return .pairNow }", "if cableClaimed && !otherKeyOfDevice { return .pairNow }"),
@@ -88,7 +88,7 @@ M = [
     ("other key: the same key counts as another", F, "paired.contains { $0.cableDevice == cableDevice && $0.fingerprint != fingerprint }", "paired.contains { $0.cableDevice == cableDevice }"),
     ("test host: the bundle honours hooks", F, "static func isTestHost(advertises: Bool, bundled: Bool) -> Bool { !advertises && !bundled }",
      "static func isTestHost(advertises: Bool, bundled: Bool) -> Bool { !advertises }"),
-    ("the ask hook on any host", F, "        testHost && environment[\"SILL_TEST_ASK_FROM_THIS_MAC\"] == \"1\"", "        environment[\"SILL_TEST_ASK_FROM_THIS_MAC\"] == \"1\""),
+    ("the ask hook on any host", F, "        testHost && environment[\"VYU_TEST_ASK_FROM_THIS_MAC\"] == \"1\"", "        environment[\"VYU_TEST_ASK_FROM_THIS_MAC\"] == \"1\""),
     ("refusal word: a VPN counted as internet at home", F, "case .home: return origin == .vpn ? \"vpn\" : \"internet\"", "case .home: return \"internet\""),
     ("before start: the remote door ignores the internet switch", F, "case .remote: return OriginPolicy.remoteAdmits(origin, internetAccess: internetAccess)",
      "case .remote: return OriginPolicy.remoteAdmits(origin, internetAccess: true)"),

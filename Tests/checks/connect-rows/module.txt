@@ -1,4 +1,4 @@
 # Compiled as one module by ../module.py, each file's `import StreamProtocol` dropped, with main.swift.
-Sources/SillClient/Mac/ConnectRows.swift
+Sources/VyuClient/Mac/ConnectRows.swift
 iOSClient/PasswordCopy.swift
-flags: -package-name sill
+flags: -package-name vyu

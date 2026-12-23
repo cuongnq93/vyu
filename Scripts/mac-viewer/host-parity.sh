@@ -10,7 +10,7 @@ set -euo pipefail
 bin=$1; out=$2
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 log="$(mktemp)"
-SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 "$bin" --synthetic > "$log" 2>&1 &
+VYU_TEST_LOOPBACK=1 VYU_TEST_SOFTWARE_ENCODER=1 VYU_TEST_NO_ROUTER=1 "$bin" --synthetic > "$log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; rm -f "$log"' EXIT
 port=""
@@ -21,7 +21,7 @@ for _ in $(seq 1 50); do
 done
 [ -n "$port" ] || { echo "host-parity: the host never listened" >&2; exit 1; }
 sleep 4
-python3 "$root/Scripts/sillclient.py" "$port" 6 desktop > /dev/null
+python3 "$root/Scripts/vyuclient.py" "$port" 6 desktop > /dev/null
 sleep 3
 kill -TERM "$pid"
 wait "$pid" 2>/dev/null || true

@@ -3,7 +3,7 @@ of a guest into its device's row, how long a guest reads, the empty line, the wo
 the check by build.sh and must make it fail. usage: mutants.py WORKTREE"""
 import os, subprocess, sys, tempfile
 WT = sys.argv[1]; HERE = os.path.dirname(os.path.abspath(__file__))
-F = os.path.join(WT, "Sources/SillMenuBar/MainWindowContent.swift")
+F = os.path.join(WT, "Sources/VyuMenuBar/MainWindowContent.swift")
 SOURCE_FIRST = "        if let source { rows.append(source) }\n"
 MATCH = "            if let i = left.firstIndex(where: { matches(device: device.title, guest: $0.name) }) {\n"
 MERGED_DETAIL = '                row.detail = ["Guest", device.detail].compactMap { $0 }.joined(separator: " · ")\n'
@@ -49,7 +49,7 @@ MUTANTS = [
     ("a guest alone counts as nothing connected", EMPTY,
      "        return Group(rows: rows, empty: devices.isEmpty ? emptyDevices : nil)\n"),
     # The words.
-    ('the window titled "Devices"', 'static let windowTitle = "Sill"', 'static let windowTitle = "Devices"'),
+    ('the window titled "Devices"', 'static let windowTitle = "Vyu"', 'static let windowTitle = "Devices"'),
     ("the two groups swapped", 'static let devicesHeading = "Devices"\n    static let macsHeading = "Macs"',
      'static let devicesHeading = "Macs"\n    static let macsHeading = "Devices"'),
     ("the empty line is no sentence", 'static let emptyDevices = "No iPhone or iPad is connected."',

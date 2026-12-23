@@ -67,7 +67,7 @@ def medmax(xs):
 
 async def session(ctx, deadline):
     reader, writer = await asyncio.open_connection("127.0.0.1", PORT, ssl=None if PLAIN else ctx,
-                                                   server_hostname=None if PLAIN else "sill")
+                                                   server_hostname=None if PLAIN else "vyu")
     say("connected")
     st = {"last": time.monotonic(), "worst": None, "frames": 0, "ages": [], "rtts": [], "bytes": 0,
           "keys": 0, "open": True, "why": None, "aud": 0, "aages": [], "next": {}, "gaps": 0}

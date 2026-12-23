@@ -2,7 +2,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import module
-FORM = "Sources/SillHost/MacForm.swift"
+FORM = "Sources/VyuHost/MacForm.swift"
 M = [
     ('a battery ignored', FORM, '        if hasInternalBattery { return laptop }\n',
      ''),

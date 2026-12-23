@@ -1,7 +1,7 @@
 # Compiled as one module by ../module.py, each file's `import StreamProtocol` dropped, with main.swift.
 Sources/StreamProtocol/*.swift
-Sources/SillClient/Mac/MacInputMapping.swift
-Sources/SillClient/Mac/MacKeyMap.swift
-Sources/SillClient/Mac/ViewerCursor.swift
-Sources/SillClient/Mac/ViewerCatalog.swift
+Sources/VyuClient/Mac/MacInputMapping.swift
+Sources/VyuClient/Mac/MacKeyMap.swift
+Sources/VyuClient/Mac/ViewerCursor.swift
+Sources/VyuClient/Mac/ViewerCatalog.swift
 iOSClient/TrackpadGestures.swift

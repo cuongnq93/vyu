@@ -1,5 +1,5 @@
 import Foundation
-// mac-keys: MacKeyMap (Sources/SillClient/Mac) against the host's own table, KeyStrokes.virtualKeys.
+// mac-keys: MacKeyMap (Sources/VyuClient/Mac) against the host's own table, KeyStrokes.virtualKeys.
 // Compiled as one module with StreamProtocol (module.txt).
 var failures = 0, checks = 0
 func check(_ ok: Bool, _ what: @autoclosure () -> String, line: Int = #line) {

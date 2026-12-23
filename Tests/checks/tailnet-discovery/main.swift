@@ -167,9 +167,9 @@ check("unreadable's line", T.line(.unready(.unreadable("it has no BackendState")
       == "Couldn’t read Tailscale’s status: it has no BackendState.")
 check("looking", T.line(.looking) == "Looking for Macs on your Tailscale network\u{2026}")
 check("nobody to ask", T.line(.listed(macs: 0, of: 0)) == "No other Mac on your Tailscale network.")
-check("asked, none answered", T.line(.listed(macs: 0, of: 3)) == "None of the 3 Macs on your Tailscale network answered Sill.")
-check("one of one", T.line(.listed(macs: 1, of: 1)) == "1 of 1 Mac on your Tailscale network runs Sill.")
-check("two of five", T.line(.listed(macs: 2, of: 5)) == "2 of 5 Macs on your Tailscale network run Sill.")
+check("asked, none answered", T.line(.listed(macs: 0, of: 3)) == "None of the 3 Macs on your Tailscale network answered Vyu.")
+check("one of one", T.line(.listed(macs: 1, of: 1)) == "1 of 1 Mac on your Tailscale network runs Vyu.")
+check("two of five", T.line(.listed(macs: 2, of: 5)) == "2 of 5 Macs on your Tailscale network run Vyu.")
 check("every line ends in a full stop or an ellipsis", [T.State.off, .unready(.noTailscale), .unready(.stopped),
                                                         .unready(.needsLogin), .unready(.unreadable("x")), .looking,
                                                         .listed(macs: 0, of: 0), .listed(macs: 0, of: 2),
@@ -178,7 +178,7 @@ check("every line ends in a full stop or an ellipsis", [T.State.off, .unready(.n
 
 check("the empty tab with both sources on",
       T.emptyDiscovered(localNetwork: true, tailnet: true)
-      == (title: "Looking for Macs", text: "Macs running Sill on this network or your Tailscale network show here."))
+      == (title: "Looking for Macs", text: "Macs running Vyu on this network or your Tailscale network show here."))
 check("the empty tab promises no source that is off",
       !T.emptyDiscovered(localNetwork: false, tailnet: true).text.contains("this network")
       && !T.emptyDiscovered(localNetwork: true, tailnet: false).text.contains("Tailscale"))
@@ -202,7 +202,7 @@ check("both sources are on unless they are turned off", {
     return on && off
 }())
 check("the keys are never sent anywhere, and say whose they are",
-      DiscoverySources.localNetworkKey == "Sill.discoverLocalNetwork" && DiscoverySources.tailnetKey == "Sill.discoverTailnet")
+      DiscoverySources.localNetworkKey == "Vyu.discoverLocalNetwork" && DiscoverySources.tailnetKey == "Vyu.discoverTailnet")
 
 // MARK: The bounds
 

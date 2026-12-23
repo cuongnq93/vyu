@@ -1,10 +1,10 @@
-# A test SillHost and a check helper, shared by e2e.sh and device-check.sh. TEST ONLY.
+# A test VyuHost and a check helper, shared by e2e.sh and device-check.sh. TEST ONLY.
 # The caller sets $root (the repository), $work (a temporary folder) and host_pid="" before
-# sourcing, builds SillHost, and kills $host_pid in its EXIT trap.
+# sourcing, builds VyuHost, and kills $host_pid in its EXIT trap.
 #
 # The host is a test host only: --synthetic (a test pattern, never this Mac's screen), loopback
 # only, the software encoder, no router, its own identity in a temporary folder, its input logged
-# and never posted. It never touches Sill.app.
+# and never posted. It never touches Vyu.app.
 printf '0 756 474\n' > "$work/pointer.path"
 
 # start_host NAME [flags…]: a fresh test host; sets host_pid, home_port, remote_port, code and link.
@@ -15,9 +15,9 @@ start_host() {
     # The identity folder is the host's own name's, or an existing one (HOST_DIR, kept across runs: look.sh --paired) to keep its identity and trust list.
     local dir="${HOST_DIR:-$work/$name}"
     [ -d "$dir" ] || mkdir -m 700 "$dir"
-    SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 SILL_TEST_NO_SCREEN=1 SILL_TEST_INPUT_LOG=1 \
-        SILL_TEST_POINTER_PATH="$work/pointer.path" SILL_TEST_REMOTE_DIR="$dir" \
-        "$root/.build/release/SillHost" --synthetic --pairing "$@" > "$work/$name.log" 2>&1 &
+    VYU_TEST_LOOPBACK=1 VYU_TEST_SOFTWARE_ENCODER=1 VYU_TEST_NO_ROUTER=1 VYU_TEST_NO_SCREEN=1 VYU_TEST_INPUT_LOG=1 \
+        VYU_TEST_POINTER_PATH="$work/pointer.path" VYU_TEST_REMOTE_DIR="$dir" \
+        "$root/.build/release/VyuHost" --synthetic --pairing "$@" > "$work/$name.log" 2>&1 &
     host_pid=$!
     for _ in $(seq 1 60); do
         if grep -q 'Pair with' "$work/$name.log"; then break; fi
@@ -25,7 +25,7 @@ start_host() {
     done
     grep -q 'Pair with' "$work/$name.log" || { echo "FAIL: the host printed no code"; cat "$work/$name.log"; exit 1; }
     code="$(grep -o 'Pair with [0-9 ]*[0-9]' "$work/$name.log" | head -1 | sed 's/Pair with //; s/ //g' || true)"
-    link="$(grep -o 'sill://pair?[^ ]*' "$work/$name.log" | head -1 || true)"
+    link="$(grep -o 'vyu://pair?[^ ]*' "$work/$name.log" | head -1 || true)"
     remote_port="$(grep -o 'Remote access: listening on port [0-9]*' "$work/$name.log" | grep -o '[0-9]*$' || true)"
     home_port="$(lsof -nP -a -p "$host_pid" -iTCP -sTCP:LISTEN | awk 'NR>1 {sub(/.*:/, "", $9); print $9}' | grep -vx "${remote_port:-none}" | head -1 || true)"
     local problem=""

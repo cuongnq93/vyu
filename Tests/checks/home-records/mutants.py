@@ -2,7 +2,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import module
-H = "Sources/SillHost/HostIdentity.swift"
+H = "Sources/VyuHost/HostIdentity.swift"
 S = "iOSClient/SavedMacs.swift"
 M = [
     ("cableDevice required (older lists no longer decode)", H, ["    package var cableDevice: String?\n", "        self.cableDevice = cableDevice\n"],

@@ -1,2 +1,2 @@
 # Compiled as one module by ../module.py with main.swift.
-Sources/SillClient/Mac/ViewerChrome.swift
+Sources/VyuClient/Mac/ViewerChrome.swift

@@ -6,7 +6,7 @@ import StreamProtocol
 
 /// Sends what this device sees (fps, frame age, RTT) to the host once a second while connected,
 /// so the Mac's log carries the device-side numbers. Created once by `ContentView`, next to the
-/// app's `StreamClient`, or by Sill.app's client (Sources/SillClient); runs in Release too, since it
+/// app's `StreamClient`, or by Vyu.app's client (Sources/VyuClient); runs in Release too, since it
 /// costs one tiny message a second.
 ///
 /// Each report is one second the client closed (`StreamClient.linkStats`), sent as it closes. It

@@ -43,7 +43,7 @@ Nửa nằm trên đường gập luôn là nửa hiện hình, dù máy xoay ch
 │ 12  dải nếp gập (nửa trên), chỉ có hình                     │
 ╞═════════════════════════ đường gập ═════════════════════════╡
 │ 12  dải nếp gập (nửa dưới), trống                           │
-│ 40  [esc][Desktop][▭ ▭ ▭ thumbnail ▭ ▭ ▭][Apps][Aa][⚙]      │  thanh Sill
+│ 40  [esc][Desktop][▭ ▭ ▭ thumbnail ▭ ▭ ▭][Apps][Aa][⚙]      │  thanh Vyu
 │  8                                                          │
 │210  bàn phím ANSI, 5 hàng × 42                              │  NỬA DƯỚI 466
 │ 10                                                          │
@@ -59,7 +59,7 @@ Nửa nằm trên đường gập luôn là nửa hiện hình, dù máy xoay ch
 | Vùng | dp | Token |
 |---|---|---|
 | Dải nếp gập (nửa dưới) | 12 | `size-fold-half` |
-| Thanh Sill | 40 | `size-sill-bar` |
+| Thanh Vyu | 40 | `size-vyu-bar` |
 | Khoảng cách | 8 | `space-2` |
 | Bàn phím, 5 hàng | 210 | 5 × `size-key-pitch-y` |
 | Khoảng cách | 10 | |
@@ -83,7 +83,7 @@ Mỗi hàng đúng 14,5u. Caps lock và return là 1,75u, hai shift là 2,25u (b
 
 Nhãn: chữ cái in hoa căn giữa (`key-letter`). Phím số và dấu hiện hai ký tự (`key-legend`, ký tự trên màu `deck-key-label-muted`). Phím đặc biệt có ký hiệu vector ở góc trên phải và chữ ở góc dưới trái (`key-word`), như MacBook: ⌘ command, ⌥ option, ⌃ control, ⇧ shift, ⇪ caps lock, ⌫ delete, ⏎ return, ⇥ tab. fn🌐: chữ "fn" góc trên phải, quả địa cầu góc dưới trái. Mũi tên chỉ có ký hiệu.
 
-### Thanh Sill
+### Thanh Vyu
 
 Từ trái sang phải trong 672 dp, cao 40, nút cao 32 (`radius-sm`, `deck-key`), khe `space-2`:
 
@@ -114,11 +114,11 @@ Modifier đang chốt áp cả lên trackpad (⌘ chốt rồi chạm là ⌘-cl
 
 ### Ghép đôi ở tư thế laptop
 
-Nửa trên: thẻ ghép đôi với ô mã 12 số. Đế: bàn phím số 3 × 4 cỡ lớn (1 2 3 / 4 5 6 / 7 8 9 / ⌫ 0 ⏎), phím `numpad-digit`, cùng hai nút "Scan QR code" và "Cancel" ở hàng trên (chỗ thanh Sill).
+Nửa trên: thẻ ghép đôi với ô mã 12 số. Đế: bàn phím số 3 × 4 cỡ lớn (1 2 3 / 4 5 6 / 7 8 9 / ⌫ 0 ⏎), phím `numpad-digit`, cùng hai nút "Scan QR code" và "Cancel" ở hàng trên (chỗ thanh Vyu).
 
 ## Book
 
-- Màn trong 933 × 704. Thanh Sill nằm ngang ở trên, cao `size-book-bar`; hình 16:10 chiếm phần còn lại (≈ 933 × 583), dư ≈ 65 dp đen ở đáy.
+- Màn trong 933 × 704. Thanh Vyu nằm ngang ở trên, cao `size-book-bar`; hình 16:10 chiếm phần còn lại (≈ 933 × 583), dư ≈ 65 dp đen ở đáy.
 - Đường gập dọc giữa màn (x ≈ 466). Hình được nằm vắt qua đường gập (chỉ để xem). Không nút nào của thanh trong dải 24 dp quanh đường gập: nhóm thumbnail bên trái, nhóm Apps · Aa · Keyboard · Settings bên phải.
 - Nhập liệu: chạm trực tiếp (chạm là click, giữ là click phải, hai ngón cuộn, một ngón kéo là kéo-thả). Nút Keyboard mở **cùng bàn phím Mac** của đế, neo ở đáy màn, đè lên phần dưới của hình. Không có trackpad.
 - Gợi ý vài lần đầu, một dòng trên thanh: "Fold it like a laptop for a keyboard and trackpad" ("Gập máy như laptop để có bàn phím và trackpad").

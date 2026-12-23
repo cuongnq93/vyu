@@ -2,7 +2,7 @@
 <resources>
     <!-- Android 12+: the system splash shows the icon's foreground on its own teal, on the frame
          screens' surface, light or dark. Earlier versions have no splash screen. -->
-    <style name="Theme.Sill" parent="@android:style/Theme.DeviceDefault.DayNight">
+    <style name="Theme.Vyu" parent="@android:style/Theme.DeviceDefault.DayNight">
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowSplashScreenBackground">@color/splash_background</item>

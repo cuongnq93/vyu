@@ -79,7 +79,7 @@ public enum TextScale {
     /// macOS, off for the session after a problem, or a staging that failed), and there Off is back; a
     /// window still staged after the setting went off keeps 1× until its restart. Otherwise (nothing
     /// or the Desktop streams, whose running stream says nothing of a window, or the Mac has not said)
-    /// the setting as the device knows it: not while it is on, where the next window goes on Sill's
+    /// the setting as the device knows it: not while it is on, where the next window goes on Vyu's
     /// display; offered while it is off, and before the Mac said (an older Mac, or the state not in
     /// yet), where no scale leaves the window alone in regular mode.
     public static func offersOff(virtualDisplay: Bool?, streaming source: StreamSource = .none,

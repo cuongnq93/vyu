@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Vietnamese (design/android/README.md, "Câu chữ"): spoken, short, the next step in every error;
-     "Sill" and "Mac" untranslated; key names, the Mac's quality presets (they come from the protocol)
+     "Vyu" and "Mac" untranslated; key names, the Mac's quality presets (they come from the protocol)
      and units stay as they are. Strings marked translatable="false" in values/ have no entry here.
      Vietnamese plurals have only "other"; each also carries "one", the same words, so no device
      reaches for the English "one". A no-break space (\u00A0) keeps a number with its unit. -->
@@ -42,7 +42,7 @@
         <item quantity="one">Mã chưa đúng. Còn %d lần thử.</item>
         <item quantity="other">Mã chưa đúng. Còn %d lần thử.</item>
     </plurals>
-    <string name="pair_open_on_mac">%1$s chưa hiện mã. Trên Mac, chọn “Pair iPhone or iPad…” trong menu Sill, rồi thử lại.</string>
+    <string name="pair_open_on_mac">%1$s chưa hiện mã. Trên Mac, chọn “Pair iPhone or iPad…” trong menu Vyu, rồi thử lại.</string>
     <string name="pair_locked">Mở khóa %1$s rồi thử lại.</string>
     <string name="pair_expired">Mã của %1$s đã hết hạn. Kết nối lại để nhận mã mới.</string>
     <string name="pair_stopped">%1$s đã dừng ghép đôi. Kết nối lại để ghép đôi từ đầu.</string>
@@ -50,16 +50,16 @@
     <string name="pair_busy">%1$s đang ghép đôi với thiết bị khác. Thử lại sau giây lát.</string>
     <string name="pair_incomplete">Ghép đôi chưa hoàn tất. Hãy thử lại.</string>
 
-    <string name="end_disconnected">%1$s đã ngắt kết nối. Sill sẽ tự kết nối lại khi liên lạc được.</string>
-    <string name="end_quit">%1$s đã thoát Sill. Thiết bị này sẽ tự kết nối lại khi Sill được mở lại.</string>
+    <string name="end_disconnected">%1$s đã ngắt kết nối. Vyu sẽ tự kết nối lại khi liên lạc được.</string>
+    <string name="end_quit">%1$s đã thoát Vyu. Thiết bị này sẽ tự kết nối lại khi Vyu được mở lại.</string>
     <string name="end_removed">%1$s đã gỡ thiết bị này. Để dùng tiếp, hãy ghép đôi lại.</string>
     <string name="end_remote_off">%1$s đã tắt Remote Access.</string>
     <string name="end_internet_off">%1$s đã ngừng nhận kết nối từ internet. Hãy kết nối qua VPN.</string>
     <string name="end_busy">%1$s đã có 8 thiết bị kết nối, mức tối đa.</string>
     <string name="end_pairing_required">%1$s giờ yêu cầu thiết bị phải ghép đôi. Kết nối lại để ghép đôi thiết bị này.</string>
-    <string name="end_update">Cập nhật Sill trên thiết bị này để tiếp tục dùng %1$s.</string>
-    <string name="end_update_version">Cập nhật Sill trên thiết bị này để tiếp tục dùng %1$s. Cần phiên bản %2$s trở lên.</string>
-    <string name="end_closed_reconnect">%1$s đã đóng kết nối. Sill sẽ kết nối lại khi có thể.</string>
+    <string name="end_update">Cập nhật Vyu trên thiết bị này để tiếp tục dùng %1$s.</string>
+    <string name="end_update_version">Cập nhật Vyu trên thiết bị này để tiếp tục dùng %1$s. Cần phiên bản %2$s trở lên.</string>
+    <string name="end_closed_reconnect">%1$s đã đóng kết nối. Vyu sẽ kết nối lại khi có thể.</string>
     <string name="end_closed">%1$s đã đóng kết nối. Hãy thử kết nối lại.</string>
     <string name="keyboard">Bàn phím</string>
     <string name="rows_title">Máy Mac trong mạng này</string>
@@ -67,35 +67,35 @@
     <string name="row_paired">Đã ghép đôi</string>
     <string name="row_not_paired">Chưa ghép đôi</string>
     <string name="row_open">Không cần ghép đôi</string>
-    <string name="row_needs_update">Cập nhật Sill trên Mac</string>
+    <string name="row_needs_update">Cập nhật Vyu trên Mac</string>
     <string name="row_remote">Từ xa</string>
     <string name="row_away">Không ở nhà</string>
     <string name="route_through">qua %1$s</string>
     <string name="route_through_vpn">qua VPN của bạn</string>
     <string name="route_internet">qua internet</string>
     <string name="route_by_address">theo địa chỉ</string>
-    <string name="remote_wrong_mac">Đây không phải %1$s mà thiết bị này đã ghép đôi. Nếu Sill được cài lại trên máy đó, hãy ghép đôi lại.</string>
-    <string name="remote_revoked">%1$s không còn nhận thiết bị này. Hãy ghép đôi lại từ Settings của Sill trên Mac.</string>
+    <string name="remote_wrong_mac">Đây không phải %1$s mà thiết bị này đã ghép đôi. Nếu Vyu được cài lại trên máy đó, hãy ghép đôi lại.</string>
+    <string name="remote_revoked">%1$s không còn nhận thiết bị này. Hãy ghép đôi lại từ Settings của Vyu trên Mac.</string>
     <string name="remote_off">%1$s đã tắt Remote Access.</string>
     <string name="remote_busy">%1$s đã có 8 thiết bị kết nối.</string>
-    <string name="remote_refused">%1$s có trả lời, nhưng Sill ở đó không nhận kết nối từ xa. Hãy kiểm tra Sill đang mở và Remote Access đang bật. Nếu bạn đã đổi cổng, hãy kết nối ở nhà một lần.</string>
+    <string name="remote_refused">%1$s có trả lời, nhưng Vyu ở đó không nhận kết nối từ xa. Hãy kiểm tra Vyu đang mở và Remote Access đang bật. Nếu bạn đã đổi cổng, hãy kết nối ở nhà một lần.</string>
     <string name="remote_vpn_off_named">%1$s có vẻ đang tắt trên thiết bị này. Hãy bật lên rồi chạm vào %2$s.</string>
     <string name="remote_vpn_off">VPN có vẻ đang tắt trên thiết bị này. Hãy bật lên rồi chạm vào %1$s.</string>
     <string name="remote_name_not_found_ts">Thiết bị này không tra được %1$s. Tailscale có đang bật không?</string>
     <string name="remote_name_not_found">Thiết bị này không tra được %1$s.</string>
-    <string name="remote_not_sill">Có máy trả lời ở %1$s, nhưng đó không phải Sill. Địa chỉ internet của nhà bạn có thể đã đổi.</string>
+    <string name="remote_not_vyu">Có máy trả lời ở %1$s, nhưng đó không phải Vyu. Địa chỉ internet của nhà bạn có thể đã đổi.</string>
     <string name="remote_no_answer_internet">%1$s không trả lời ở %2$s. Nếu địa chỉ internet của nhà bạn đã đổi, hãy kết nối ở nhà một lần để cập nhật, hoặc đặt tên địa chỉ trên Mac.</string>
     <string name="remote_no_answer_vpn">%1$s không trả lời. Có thể máy đang ngủ, hoặc %2$s đang tắt trên Mac.</string>
     <string name="remote_no_answer">%1$s không trả lời. Có thể máy đang ngủ.</string>
     <string name="rows_empty_title">Chưa tìm thấy máy Mac nào</string>
-    <string name="rows_empty_body">Cài Sill trên Mac rồi mở ứng dụng. Thiết bị này sẽ tìm thấy Mac khi hai máy dùng chung một mạng.</string>
-    <string name="get_sill">Tải Sill cho Mac</string>
+    <string name="rows_empty_body">Cài Vyu trên Mac rồi mở ứng dụng. Thiết bị này sẽ tìm thấy Mac khi hai máy dùng chung một mạng.</string>
+    <string name="get_vyu">Tải Vyu cho Mac</string>
     <string name="address_field_description">Địa chỉ, gõ trên bàn phím bên dưới</string>
-    <string name="status_needs_update">Cập nhật Sill trên %1$s để kết nối từ thiết bị này.</string>
+    <string name="status_needs_update">Cập nhật Vyu trên %1$s để kết nối từ thiết bị này.</string>
     <string name="link_cant_keep_up">Đường truyền không theo kịp mức %1$s. Hãy giảm chất lượng trong Cài đặt.</string>
     <string name="link_too_slow">Đường truyền tới %1$s không theo kịp.</string>
     <string name="reconnect_line">Đang kết nối lại với %1$s…</string>
-    <string name="reconnect_quiet">%1$s không phản hồi. Có thể máy đang ngủ. Sill vẫn tiếp tục thử.</string>
+    <string name="reconnect_quiet">%1$s không phản hồi. Có thể máy đang ngủ. Vyu vẫn tiếp tục thử.</string>
     <string name="reconnect_stopped">Đã ngừng thử kết nối với %1$s. Hãy thử kết nối lại.</string>
     <string name="settings_kept">%1$s vẫn giữ cài đặt cũ.</string>
     <string name="settings_no_answer">%1$s không phản hồi. Hãy thử lại.</string>
@@ -112,9 +112,9 @@
     <string name="settings_quality_footer">Mức chất lượng tính theo 60\u00A0fps; khi truyền ở 120\u00A0fps, số Mbps được nhân đôi. Ultra và Extreme cần cáp USB hoặc Wi‑Fi rất nhanh; nếu hình bị trễ, hãy hạ một mức.</string>
     <string name="settings_shows_up_to">Thiết bị này hiển thị tối đa %1$d\u00A0fps.</string>
     <string name="settings_applies">Áp dụng cho mọi thiết bị đang truyền từ %1$s. Hình sẽ tạm ngắt trong giây lát.</string>
-    <string name="settings_not_persistent">SillHost giữ các cài đặt này cho tới khi thoát.</string>
+    <string name="settings_not_persistent">VyuHost giữ các cài đặt này cho tới khi thoát.</string>
     <string name="settings_software_encoder">Bộ mã hóa phần cứng của %1$s đang bận hoặc không phản hồi, nên tạm thời chỉ truyền tối đa 60\u00A0fps ở độ phân giải Tiêu chuẩn.</string>
-    <string name="settings_update_mac">Cập nhật Sill trên %1$s để đổi các cài đặt này từ đây.</string>
+    <string name="settings_update_mac">Cập nhật Vyu trên %1$s để đổi các cài đặt này từ đây.</string>
     <string name="settings_loading">Đang tải cài đặt…</string>
     <string name="settings_this_device">Thiết bị này</string>
     <string name="settings_touch_picture">Chạm lên hình</string>
@@ -163,7 +163,7 @@
     <string name="password_no_key">%2$s này không giữ khoá nào cho %1$s. Ghép bằng mã nó hiện.</string>
     <string name="pair_tab_password">Mật khẩu</string>
     <string name="pair_tab_code">Mã trên %1$s</string>
-    <string name="pair_password_caption">Mật khẩu đã đặt trong Sill trên %1$s, hoặc mật khẩu một lần hiện trong menu của nó.</string>
+    <string name="pair_password_caption">Mật khẩu đã đặt trong Vyu trên %1$s, hoặc mật khẩu một lần hiện trong menu của nó.</string>
     <string name="pair_password_field">Mật khẩu</string>
     <string name="pair_password_show">Hiện mật khẩu</string>
     <string name="pair_password_shown">Đang hiện</string>
@@ -175,7 +175,7 @@
     </plurals>
     <string name="pair_checking_password">Đang kiểm tra mật khẩu…</string>
     <string name="pair_ask_button">Yêu cầu %1$s hiện mã</string>
-    <string name="pair_older_mac">Cập nhật Sill trên %1$s để dùng mật khẩu.</string>
+    <string name="pair_older_mac">Cập nhật Vyu trên %1$s để dùng mật khẩu.</string>
     <string name="pair_wrong_password">Mật khẩu chưa đúng.</string>
     <plurals name="pair_wrong_password_tries">
         <item quantity="one">Mật khẩu chưa đúng. Còn %d lần thử.</item>
@@ -194,12 +194,12 @@
     <string name="add_mac">Thêm Mac…</string>
     <string name="add_mac_title">Thêm Mac</string>
     <string name="add_mac_text">Nhập địa chỉ của Mac kia, kèm mật khẩu hoặc mã nó hiện.</string>
-    <string name="add_mac_address_label">Địa chỉ, hoặc một link sill://pair</string>
+    <string name="add_mac_address_label">Địa chỉ, hoặc một link vyu://pair</string>
     <string name="add_mac_link">Ghép đôi bằng link: %1$s.</string>
-    <string name="add_mac_bad_link">Đây không phải link ghép đôi của Sill.</string>
+    <string name="add_mac_bad_link">Đây không phải link ghép đôi của Vyu.</string>
     <string name="pair_and_connect">Ghép đôi và kết nối</string>
     <string name="link_confirm_title">Ghép đôi với %1$s?</string>
-    <string name="link_confirm_text">Một liên kết yêu cầu ghép đôi thiết bị này với %1$s. Chỉ ghép đôi nếu chính bạn đã mở mã ghép đôi của Sill trên máy Mac đó.</string>
+    <string name="link_confirm_text">Một liên kết yêu cầu ghép đôi thiết bị này với %1$s. Chỉ ghép đôi nếu chính bạn đã mở mã ghép đôi của Vyu trên máy Mac đó.</string>
     <string name="link_confirm_at">Địa chỉ: %1$s</string>
     <string name="link_confirm_ends">Việc này kết thúc phiên với %1$s.</string>
     <string name="status_pairing_link">Đang ghép đôi với %1$s…</string>

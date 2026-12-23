@@ -5,7 +5,7 @@ import CryptoKit
 import CommonCrypto
 
 // Pairing (docs/remote-access-plan.md §3.5–3.6): the typed code, the proofs both sides exchange,
-// the Bonjour recognition tag and the sill://pair link. Shared by the Mac, the device and the
+// the Bonjour recognition tag and the vyu://pair link. Shared by the Mac, the device and the
 // checks; the vectors in the plan were computed in Python and these functions must match them.
 
 /// The 12-digit typed code: 11 uniformly random digits, then one Damm check digit, so a typo is
@@ -81,6 +81,8 @@ public enum PairingProof {
     public static let rounds: UInt32 = 600_000
     /// The first generation's label: the typed code's salt and both proofs' messages. Public because
     /// it is the proofs' default `generation`.
+    /// A protocol constant kept from Sill byte for byte: renaming it would break pairing with
+    /// every build, Sill's own included (NOTICE).
     public static let label = "sill-pair-v1"
 
     /// The typed path's key. Nil for a code that is not 12 digits or if CommonCrypto fails.
@@ -164,6 +166,8 @@ public enum PairingProof {
 public enum RecognitionTag {
     /// The TXT key.
     public static let txtKey = "r"
+    /// A protocol constant kept from Sill byte for byte: renaming it would break pairing with
+    /// every build, Sill's own included (NOTICE).
     static let label = "sill-tag-v1"
 
     /// A tag for `recognitionKey` (32 bytes). `nonce` (6 bytes) is for the checks' vector; left
@@ -198,8 +202,8 @@ public enum RecognitionTag {
 
 /// The Bonjour TXT record's `p` (docs/home-pairing-plan.md §3.2), beside the recognition tag `r`:
 /// how the home door speaks. "1": TLS, paired devices only (Require pairing on); "0": TLS, any
-/// device (Require pairing off). No `p`: a plain door (Sill.app from before pairing at home, or
-/// SillHost without --pairing). Any other value reads as "1", the safe side. A device reads it
+/// device (Require pairing off). No `p`: a plain door (Vyu.app from before pairing at home, or
+/// VyuHost without --pairing). Any other value reads as "1", the safe side. A device reads it
 /// before it dials, so it never dials TLS at a plain door, nor plain at a TLS one, by accident.
 /// Not an identifier, and not authentication: anyone can advertise any `p`, which is why a saved
 /// Mac's rows are always dialed pinned, whatever its record says.
@@ -239,7 +243,7 @@ public enum HomeDoorTXT {
 }
 
 /// The QR code's content, also a link another app can hand over (always behind a confirmation on
-/// the device): `sill://pair?v=1&m=<macID>&k=<fp>&s=<secret>&n=<Mac name>&p=<port>&a=<address>…`.
+/// the device): `vyu://pair?v=1&m=<macID>&k=<fp>&s=<secret>&n=<Mac name>&p=<port>&a=<address>…`.
 /// About 230 bytes: a version 11 QR code at level M.
 public struct PairLink: Hashable, Sendable {
     public static let maxAddresses = 5
@@ -270,7 +274,7 @@ public struct PairLink: Hashable, Sendable {
 
     /// Why a link was refused.
     public enum Failure: Error, Equatable, Sendable {
-        /// Not a sill://pair URL at all.
+        /// Not a vyu://pair URL at all.
         case notALink
         /// `v` missing or not 1.
         case version
@@ -289,7 +293,7 @@ public struct PairLink: Hashable, Sendable {
         var items: [(String, String)] = [("v", "1"), ("m", macID), ("k", Base64URL.encode(fingerprint)),
                                          ("s", Base64URL.encode(secret)), ("n", name), ("p", String(port))]
         items += addresses.prefix(Self.maxAddresses).map { ("a", $0.text) }
-        return "sill://pair?" + items.map { "\($0.0)=\(Self.escape($0.1))" }.joined(separator: "&")
+        return "vyu://pair?" + items.map { "\($0.0)=\(Self.escape($0.1))" }.joined(separator: "&")
     }
 
     static func escape(_ s: String) -> String {
@@ -302,7 +306,7 @@ public struct PairLink: Hashable, Sendable {
     /// first 5 addresses, and cleans `n` with SafeText.
     public static func parse(_ text: String) -> Result<PairLink, Failure> {
         guard let c = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
-              c.scheme?.lowercased() == "sill", c.host?.lowercased() == "pair", c.path.isEmpty || c.path == "/",
+              c.scheme?.lowercased() == "vyu", c.host?.lowercased() == "pair", c.path.isEmpty || c.path == "/",
               let items = c.queryItems else { return .failure(.notALink) }
         func single(_ key: String) -> Result<String, Failure> {
             let values = items.filter { $0.name == key }
@@ -338,6 +342,8 @@ public enum PasswordPairing {
     public static let oneTimeAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
     public static let oneTimeLength = 8
     /// The second generation's label, in both proofs' messages (PairingProof.generation(forMethod:)).
+    /// A protocol constant kept from Sill byte for byte: renaming it would break pairing with
+    /// every build, Sill's own included (NOTICE).
     public static let generation = "sill-pair-v2"
     /// What the hyphen-like characters a person may type between the groups are.
     static let dashes: Set<Character> = ["-", "\u{2010}", "\u{2011}", "\u{2012}", "\u{2013}", "\u{2014}", "\u{2212}"]
@@ -403,8 +409,8 @@ public enum PasswordPairing {
 }
 
 /// The Bonjour TXT record's `w` (§4.6): "1" when this Mac's home door takes kind 19's second
-/// generation, a password. Every TLS home door of a Sill that has it carries it, a password set or
-/// not, so the record never says which Macs have one. No `w`: an older Sill, which answers a password
+/// generation, a password. Every TLS home door of a Vyu that has it carries it, a password set or
+/// not, so the record never says which Macs have one. No `w`: an older Vyu, which answers a password
 /// `closed`.
 public enum PasswordTXT {
     public static let key = "w"

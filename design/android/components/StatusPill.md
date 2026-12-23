@@ -9,4 +9,4 @@ Viên thuốc trạng thái đè lên hình ở giữa phía dưới nửa trên
 - Vào và ra với `duration-panel-in` / `duration-panel-out`. TalkBack đọc câu khi nó hiện (live region lịch sự).
 - Câu dài xuống dòng, tối đa rộng 520 dp; không cắt chữ.
 
-Câu mẫu: "Reconnecting to ‹Mac›…", "‹Mac› isn’t answering. It may be asleep. Sill keeps trying.", "The link can’t keep up with Pro. Lower it in Settings."
+Câu mẫu: "Reconnecting to ‹Mac›…", "‹Mac› isn’t answering. It may be asleep. Vyu keeps trying.", "The link can’t keep up with Pro. Lower it in Settings."

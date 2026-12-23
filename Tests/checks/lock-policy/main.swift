@@ -1,4 +1,4 @@
-// LockPolicy (Sources/SillHost/LockPolicy.swift; docs/locked-mac-plan.md), pure, compiled with
+// LockPolicy (Sources/VyuHost/LockPolicy.swift; docs/locked-mac-plan.md), pure, compiled with
 // StreamProtocol's sources as one module (the real files: module.txt): the three readings and how the
 // witnesses make one (unknown counts as locked), what each notification sets, the effective reading's
 // settle (an unlock only after 2 s of every witness saying so and a session read made since), when
@@ -434,7 +434,7 @@ for rd in [Reading.screenLocked, .offConsole] {
 }
 let before = #"{"macName":"Mac mini","windows":[],"active":{"desktop":{}},"launchID":"L","hostVersion":"0.5.1","protocol":1,"gestures":1,"clipboard":1}"#
 check(Wire.decode(WindowList.self, from: Data(before.utf8)).map { $0.locked == nil && $0.offConsole == nil && $0.clipboard == 1 } == true,
-      "an older host's list (Sill for Mac 0.5.1's keys) decodes, locked and offConsole nil")
+      "an older host's list (Vyu for Mac 0.5.1's keys) decodes, locked and offConsole nil")
 struct OlderReader: Decodable { var macName: String; var windows: [WindowInfo]; var active: StreamSource; var clipboard: Int?; var keyRepeat: Int? }
 check(Wire.decode(OlderReader.self, from: Wire.encode(P.list(full, reading: .offConsole))).map { $0.windows.isEmpty && $0.clipboard == nil } == true,
       "an older device reads a locked list (it skips both keys) and sees no windows")
@@ -520,13 +520,13 @@ check(P.fileReading("1") == .screenLocked && P.fileReading("1\n") == .screenLock
 check(P.fileReading("2") == .offConsole && P.fileReading("2\n") == .offConsole, "the file: 2 is off console")
 check(P.fileReading("0") == nil && P.fileReading("") == nil && P.fileReading(nil) == nil && P.fileReading("yes") == nil
       && P.fileReading("11") == nil && P.fileReading("3") == nil && P.fileReading("12") == nil, "the file: anything else says nothing")
-check(P.testNotifyName("io.github.cuongnq93.sill.test.lock.1") == "io.github.cuongnq93.sill.test.lock.1", "a test notify name under the prefix")
-check(P.testNotifyName("com.apple.sessionagent.screenIsLocked") == nil && P.testNotifyName("io.github.cuongnq93.sill.test.") == nil
-      && P.testNotifyName(nil) == nil && P.testNotifyName("io.github.cuongnq93.sill.test." + String(repeating: "x", count: 120)) == nil,
+check(P.testNotifyName("io.github.cuongnq93.vyu.test.lock.1") == "io.github.cuongnq93.vyu.test.lock.1", "a test notify name under the prefix")
+check(P.testNotifyName("com.apple.sessionagent.screenIsLocked") == nil && P.testNotifyName("io.github.cuongnq93.vyu.test.") == nil
+      && P.testNotifyName(nil) == nil && P.testNotifyName("io.github.cuongnq93.vyu.test." + String(repeating: "x", count: 120)) == nil,
       "never a system name, an empty one or a long one")
 let notes = P.testNotes("3 screenIsLocked; 8.5 com.apple.screenIsUnlocked;10 sessionDidResignActive")
 check(notes?.count == 3 && notes?[0].at == 3 && notes?[0].name == "com.apple.screenIsLocked" && notes?[1].at == 8.5
-      && notes?[2].name == "NSWorkspaceSessionDidResignActiveNotification", "SILL_TEST_LOCK_NOTE: times and names")
+      && notes?[2].name == "NSWorkspaceSessionDidResignActiveNotification", "VYU_TEST_LOCK_NOTE: times and names")
 check(P.testNotes("3") == nil && P.testNotes("x screenIsLocked") == nil && P.testNotes("3 screenIsDim") == nil && P.testNotes("-1 screenIsLocked") == nil
       && P.testNotes("") == nil && P.testNotes(nil) == nil, "a part that does not parse: none")
 
@@ -575,7 +575,7 @@ check(LockedMac.why(locked1) == .screenLocked && LockedMac.why(locked2) == .othe
 var odd = WindowList(macName: "M", windows: [], active: .desktop); odd.offConsole = true
 check(LockedMac.why(odd) == nil, "`offConsole` without `locked`: not locked")
 check(LockedMac.line(mac: "Noah’s MacBook Pro", why: .screenLocked) == "Noah’s MacBook Pro is locked. Unlock it to see its windows.", "the line, locked")
-check(LockedMac.line(mac: "Noah’s MacBook Pro", why: .otherUser) == "Another user started controlling this Mac. Log in to your account to reactivate screen sharing with Sill.",
+check(LockedMac.line(mac: "Noah’s MacBook Pro", why: .otherUser) == "Another user started controlling this Mac. Log in to your account to reactivate screen sharing with Vyu.",
       "the line, another user: the cover's two sentences, Noah's words, no Mac's name")
 check(LockedMac.line(mac: "", why: .screenLocked) == "The Mac is locked. Unlock it to see its windows.", "the line without the Mac's name")
 check(LockedMac.title(mac: "Mac mini", shade: .locked(.screenLocked)) == "Mac mini is locked"
@@ -585,8 +585,8 @@ check(LockedMac.detail(shade: .locked(.screenLocked), paired: true) == "To unloc
       && LockedMac.detail(shade: .locked(.screenLocked), paired: false) == "Its windows come back once it is unlocked."
       && LockedMac.detail(shade: .locked(.screenLocked), paired: nil) == "Its windows come back once it is unlocked.",
       "the cover's line at a locked screen: the password only for a paired session")
-check(LockedMac.detail(shade: .locked(.otherUser), paired: true) == "Log in to your account to reactivate screen sharing with Sill."
-      && LockedMac.detail(shade: .locked(.otherUser), paired: false) == "Log in to your account to reactivate screen sharing with Sill."
+check(LockedMac.detail(shade: .locked(.otherUser), paired: true) == "Log in to your account to reactivate screen sharing with Vyu."
+      && LockedMac.detail(shade: .locked(.otherUser), paired: false) == "Log in to your account to reactivate screen sharing with Vyu."
       && LockedMac.detail(shade: .unlocking, paired: true) == nil, "the cover's line for another user (Noah's words), paired or not; none while unlocking")
 check(LockedMac.shade(nil, list: nil) == nil && LockedMac.shade(nil, list: .screenLocked) == nil
       && LockedMac.shade(nil, list: .otherUser) == .locked(.otherUser) && LockedMac.shade(.locked(.otherUser), list: .otherUser) == .locked(.otherUser)

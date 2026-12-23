@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- values-vi has every string here but those marked translatable="false": names (Sill, Wi‑Fi,
+    <!-- values-vi has every string here but those marked translatable="false": names (Vyu, Wi‑Fi,
          Retina), symbols and units, and every key's label and spoken name, which stay English like a
          real keyboard's (design/android/README.md, "Câu chữ"). A key's state is translated. -->
-    <string name="app_title" translatable="false">Sill</string>
+    <string name="app_title" translatable="false">Vyu</string>
     <string name="connect_intro">Stream your Mac’s windows to this device.</string>
     <string name="address_placeholder" translatable="false">192.168.1.20:7455</string>
     <string name="connect">Connect</string>
@@ -42,7 +42,7 @@
         <item quantity="one">Wrong code. %d try left.</item>
         <item quantity="other">Wrong code. %d tries left.</item>
     </plurals>
-    <string name="pair_open_on_mac">%1$s didn’t show a code. On the Mac, choose Pair iPhone or iPad… from the Sill menu, then try again.</string>
+    <string name="pair_open_on_mac">%1$s didn’t show a code. On the Mac, choose Pair iPhone or iPad… from the Vyu menu, then try again.</string>
     <string name="pair_locked">Unlock %1$s, then try again.</string>
     <string name="pair_expired">The code from %1$s expired. Connect again for a new one.</string>
     <string name="pair_stopped">%1$s stopped pairing. Connect again to start over.</string>
@@ -50,16 +50,16 @@
     <string name="pair_busy">%1$s is pairing with another device. Try again in a moment.</string>
     <string name="pair_incomplete">Pairing didn’t complete. Try again.</string>
 
-    <string name="end_disconnected">%1$s disconnected. Sill will reconnect when it can reach it.</string>
-    <string name="end_quit">%1$s quit Sill. This device reconnects when it’s back.</string>
+    <string name="end_disconnected">%1$s disconnected. Vyu will reconnect when it can reach it.</string>
+    <string name="end_quit">%1$s quit Vyu. This device reconnects when it’s back.</string>
     <string name="end_removed">%1$s removed this device. To use it again, pair it again.</string>
     <string name="end_remote_off">%1$s turned off Remote Access.</string>
     <string name="end_internet_off">%1$s stopped accepting connections from the internet. Connect through your VPN.</string>
     <string name="end_busy">%1$s is already serving 8 devices.</string>
     <string name="end_pairing_required">%1$s now asks devices to pair. Connect again to pair this device.</string>
-    <string name="end_update">Update Sill on this device to keep using %1$s.</string>
-    <string name="end_update_version">Update Sill on this device to keep using %1$s. It needs version %2$s or later.</string>
-    <string name="end_closed_reconnect">%1$s closed the connection. Sill will reconnect when it can.</string>
+    <string name="end_update">Update Vyu on this device to keep using %1$s.</string>
+    <string name="end_update_version">Update Vyu on this device to keep using %1$s. It needs version %2$s or later.</string>
+    <string name="end_closed_reconnect">%1$s closed the connection. Vyu will reconnect when it can.</string>
     <string name="end_closed">%1$s closed the connection. Connect again to try.</string>
     <string name="keyboard">Keyboard</string>
     <string name="rows_title">Macs on this network</string>
@@ -67,34 +67,34 @@
     <string name="row_paired">Paired</string>
     <string name="row_not_paired">Not paired</string>
     <string name="row_open">Open</string>
-    <string name="row_needs_update">Update Sill on the Mac</string>
+    <string name="row_needs_update">Update Vyu on the Mac</string>
     <string name="row_remote">Remote</string>
     <string name="row_away">Away from home</string>
     <string name="rows_empty_title">No Mac found yet</string>
-    <string name="rows_empty_body">Install Sill on your Mac and open it. This device finds it on the same network.</string>
-    <string name="get_sill">Get Sill for Mac</string>
+    <string name="rows_empty_body">Install Vyu on your Mac and open it. This device finds it on the same network.</string>
+    <string name="get_vyu">Get Vyu for Mac</string>
     <string name="address_field_description">Address, typed on the deck</string>
-    <string name="status_needs_update">Update Sill on %1$s to connect from this device.</string>
+    <string name="status_needs_update">Update Vyu on %1$s to connect from this device.</string>
     <string name="link_cant_keep_up">The link can’t keep up with %1$s. Lower it in Settings.</string>
     <string name="link_too_slow">The link to %1$s can’t keep up.</string>
     <string name="reconnect_line">Reconnecting to %1$s…</string>
-    <string name="reconnect_quiet">%1$s isn’t answering. It may be asleep. Sill keeps trying.</string>
+    <string name="reconnect_quiet">%1$s isn’t answering. It may be asleep. Vyu keeps trying.</string>
     <string name="reconnect_stopped">Stopped trying to reach %1$s. Connect again to try.</string>
     <string name="route_wifi" translatable="false">Wi‑Fi</string>
     <string name="route_through">through %1$s</string>
     <string name="route_through_vpn">through your VPN</string>
     <string name="route_internet">over the internet</string>
     <string name="route_by_address">by address</string>
-    <string name="remote_wrong_mac">This isn’t the %1$s this device paired with. If Sill was set up again on it, pair it again.</string>
-    <string name="remote_revoked">%1$s no longer accepts this device. Pair it again from Sill’s Settings on the Mac.</string>
+    <string name="remote_wrong_mac">This isn’t the %1$s this device paired with. If Vyu was set up again on it, pair it again.</string>
+    <string name="remote_revoked">%1$s no longer accepts this device. Pair it again from Vyu’s Settings on the Mac.</string>
     <string name="remote_off">%1$s turned off Remote Access.</string>
     <string name="remote_busy">%1$s is already serving 8 devices.</string>
-    <string name="remote_refused">%1$s answered, but Sill isn’t accepting remote connections there. Check that Sill is open and Remote Access is on. If you changed its port, connect at home once.</string>
+    <string name="remote_refused">%1$s answered, but Vyu isn’t accepting remote connections there. Check that Vyu is open and Remote Access is on. If you changed its port, connect at home once.</string>
     <string name="remote_vpn_off_named">%1$s looks off on this device. Turn it on, then tap %2$s.</string>
     <string name="remote_vpn_off">Your VPN looks off on this device. Turn it on, then tap %1$s.</string>
     <string name="remote_name_not_found_ts">This device can’t look up %1$s. Is Tailscale on?</string>
     <string name="remote_name_not_found">This device can’t look up %1$s.</string>
-    <string name="remote_not_sill">Something answered at %1$s, but it isn’t Sill. Your home’s internet address may have changed.</string>
+    <string name="remote_not_vyu">Something answered at %1$s, but it isn’t Vyu. Your home’s internet address may have changed.</string>
     <string name="remote_no_answer_internet">%1$s didn’t answer at %2$s. If your home’s internet address changed, connect at home once to update it, or add an address name on the Mac.</string>
     <string name="remote_no_answer_vpn">%1$s didn’t answer. It may be asleep, or %2$s may be off on the Mac.</string>
     <string name="remote_no_answer">%1$s didn’t answer. It may be asleep.</string>
@@ -120,9 +120,9 @@
     <string name="settings_quality_footer">Quality is per 60 fps; a 120 fps stream gets twice as much. Ultra and Extreme need the USB cable or very fast Wi‑Fi; if the picture lags, step down.</string>
     <string name="settings_shows_up_to">This device shows up to %1$d fps.</string>
     <string name="settings_applies">Applies to every device streaming from %1$s. The stream restarts for a moment.</string>
-    <string name="settings_not_persistent">SillHost keeps these until it quits.</string>
+    <string name="settings_not_persistent">VyuHost keeps these until it quits.</string>
     <string name="settings_software_encoder">%1$s’s hardware encoder is busy or not responding, so for now streams run at up to 60 fps at Standard.</string>
-    <string name="settings_update_mac">Update Sill on %1$s to change these from here.</string>
+    <string name="settings_update_mac">Update Vyu on %1$s to change these from here.</string>
     <string name="settings_loading">Loading settings…</string>
     <string name="check_mark" translatable="false">✓</string>
     <string name="settings_this_device">This device</string>
@@ -190,7 +190,7 @@
     <string name="password_no_key">This %2$s keeps no key for %1$s. Pair with the code it shows.</string>
     <string name="pair_tab_password">Password</string>
     <string name="pair_tab_code">Code on %1$s</string>
-    <string name="pair_password_caption">The password set in Sill on %1$s, or the one-time password its menu shows.</string>
+    <string name="pair_password_caption">The password set in Vyu on %1$s, or the one-time password its menu shows.</string>
     <string name="pair_password_field">Password</string>
     <string name="pair_password_show">Show password</string>
     <string name="pair_password_shown">Shown</string>
@@ -202,7 +202,7 @@
     </plurals>
     <string name="pair_checking_password">Checking the password…</string>
     <string name="pair_ask_button">Ask %1$s for a Code</string>
-    <string name="pair_older_mac">Update Sill on %1$s to use a password.</string>
+    <string name="pair_older_mac">Update Vyu on %1$s to use a password.</string>
     <string name="pair_wrong_password">Wrong password.</string>
     <plurals name="pair_wrong_password_tries">
         <item quantity="one">Wrong password. %d try left.</item>
@@ -222,12 +222,12 @@
     <string name="add_mac">Add a Mac…</string>
     <string name="add_mac_title">Add a Mac</string>
     <string name="add_mac_text">Type the other Mac’s address, and its password or the code it shows.</string>
-    <string name="add_mac_address_label">Address, or a sill://pair link</string>
+    <string name="add_mac_address_label">Address, or a vyu://pair link</string>
     <string name="add_mac_link">Pairs by the link: %1$s.</string>
-    <string name="add_mac_bad_link">That isn’t a Sill pairing link.</string>
+    <string name="add_mac_bad_link">That isn’t a Vyu pairing link.</string>
     <string name="pair_and_connect">Pair and Connect</string>
     <string name="link_confirm_title">Pair with %1$s?</string>
-    <string name="link_confirm_text">A link asks to pair this device with %1$s. Pair only if you opened Sill’s pairing code on that Mac yourself.</string>
+    <string name="link_confirm_text">A link asks to pair this device with %1$s. Pair only if you opened Vyu’s pairing code on that Mac yourself.</string>
     <string name="link_confirm_at">Address: %1$s</string>
     <string name="link_confirm_ends">This ends the session with %1$s.</string>
     <string name="status_pairing_link">Pairing with %1$s…</string>

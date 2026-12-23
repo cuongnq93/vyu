@@ -2,7 +2,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import module
-GATE = "Sources/SillHost/PasswordGate.swift"
+GATE = "Sources/VyuHost/PasswordGate.swift"
 M = [
     ('five allowed before a pause', GATE, 'static let maxWrong = 5',
      'static let maxWrong = 6'),

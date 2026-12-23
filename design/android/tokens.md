@@ -1,6 +1,6 @@
-# Sill Android: token
+# Vyu Android: token
 
-Sinh từ `tokens.json` của Design System "Sill Android" (artifact https://claude.ai/artifact/S4pUn4g2U9KeWBJaWU5z1F), 2026-10-26. Theo §8 và §11.2 của `docs/superpowers/specs/2026-10-26-android-redesign-icons-design-brief.md`.
+Sinh từ `tokens.json` của Design System "Vyu Android" (artifact https://claude.ai/artifact/S4pUn4g2U9KeWBJaWU5z1F), 2026-10-26. Theo §8 và §11.2 của `docs/superpowers/specs/2026-10-26-android-redesign-icons-design-brief.md`.
 
 Đơn vị: dp cho kích thước, sp cho chữ. Theme theo chế độ hệ thống: **Tối · Graphite** (theme chính) và **Sáng · Silver**. Màu động của Android tắt. Giá trị ghi `= tên` là bí danh của token khác.
 
@@ -16,9 +16,9 @@ Sinh từ `tokens.json` của Design System "Sill Android" (artifact https://cla
 | `on-secondary` | `#ffffff` | `#1c3533` | `ColorScheme.onSecondary` | Chữ trên nền `secondary`. |
 | `secondary-container` | `#cce8e5` | `#324b49` | `ColorScheme.secondaryContainer` | Nền chip trạng thái trung tính (Paired, Open), nút Tonal phụ. |
 | `on-secondary-container` | `#324b49` | `#cce8e5` | `ColorScheme.onSecondaryContainer` | Chữ và glyph trên `secondary-container`. |
-| `tertiary` | `#7c5800` | `#f0be50` | `ColorScheme.tertiary` | Cần chú ý nhưng không phải lỗi: Mac cần cập nhật Sill, đường truyền không theo kịp. Luôn đi kèm chữ hoặc glyph. Chữ trên `surface`. |
+| `tertiary` | `#7c5800` | `#f0be50` | `ColorScheme.tertiary` | Cần chú ý nhưng không phải lỗi: Mac cần cập nhật Vyu, đường truyền không theo kịp. Luôn đi kèm chữ hoặc glyph. Chữ trên `surface`. |
 | `on-tertiary` | `#ffffff` | `#412d00` | `ColorScheme.onTertiary` | Chữ trên nền `tertiary`. |
-| `tertiary-container` | `#ffdea6` | `#5e4200` | `ColorScheme.tertiaryContainer` | Nền chip và thẻ cần chú ý (Update Sill on the Mac, thẻ thiếu quyền mạng cục bộ). |
+| `tertiary-container` | `#ffdea6` | `#5e4200` | `ColorScheme.tertiaryContainer` | Nền chip và thẻ cần chú ý (Update Vyu on the Mac, thẻ thiếu quyền mạng cục bộ). |
 | `on-tertiary-container` | `#5e4200` | `#ffdea6` | `ColorScheme.onTertiaryContainer` | Chữ và glyph trên `tertiary-container`. |
 | `error` | `#ba1a1a` | `#ffb4ab` | `ColorScheme.error` | Lỗi: mã ghép đôi sai, không tìm thấy Mac, dòng lỗi dưới ô nhập. Chữ trên `surface` và `surface-container-*`; luôn có câu giải thích. |
 | `on-error` | `#ffffff` | `#690005` | `ColorScheme.onError` | Chữ trên nền `error`. |
@@ -40,34 +40,34 @@ Sinh từ `tokens.json` của Design System "Sill Android" (artifact https://cla
 | `inverse-on-surface` | `#ecf2f0` | `#2b3231` | `ColorScheme.inverseOnSurface` | Chữ trên `inverse-surface`. |
 | `inverse-primary` | `#80d5cf` | `#006a66` | `ColorScheme.inversePrimary` | Vòng chờ và nút hành động trong viên thuốc và Snackbar (trên `inverse-surface`). |
 | `scrim` | `#000000` | `#000000` | `ColorScheme.scrim` | Lớp phủ sau dialog (dùng với alpha 32 %). |
-| `stream-bg` | `#000000` | `#000000` | `DeckColors.streamBg` (riêng của Sill) | Nền màn stream và viền letterbox, ở cả hai theme. Nửa trên ở tư thế laptop luôn đen. |
-| `stream-dim` | `#00000066` | `#00000066` | `DeckColors.streamDim` (riêng của Sill) | Phủ lên khung hình cuối khi đang kết nối lại (40 % đen). |
-| `pointer-fill` | `#000000` | `#000000` | `DeckColors.pointerFill` (riêng của Sill) | Thân mũi tên con trỏ dự phòng, khi Mac chưa gửi hình con trỏ. |
-| `pointer-stroke` | `#ffffff` | `#ffffff` | `DeckColors.pointerStroke` (riêng của Sill) | Viền 1,5 dp của mũi tên con trỏ dự phòng, để thấy trên mọi nội dung. |
-| `pill` | = `inverse-surface` (#2b3231) | = `inverse-surface` (#dde4e2) | `DeckColors.pill` (riêng của Sill) | Viên thuốc trạng thái đè lên hình (Reconnecting to ‹Mac›…). Bí danh của `inverse-surface`. |
-| `on-pill` | = `inverse-on-surface` (#ecf2f0) | = `inverse-on-surface` (#2b3231) | `DeckColors.onPill` (riêng của Sill) | Chữ trong viên thuốc trạng thái. Bí danh của `inverse-on-surface`. |
-| `deck-surface` | `#d4d7db` | `#16171a` | `DeckColors.deckSurface` (riêng của Sill) | Mặt đế: nền nửa dưới ở tư thế laptop và nền bàn phím Mac neo đáy ở tư thế book. Than chì ở theme tối, bạc ở theme sáng. |
-| `deck-palm` | = `deck-surface` (#d4d7db) | = `deck-surface` (#16171a) | `DeckColors.deckPalm` (riêng của Sill) | Chỗ kê tay hai bên trackpad. Cùng màu mặt đế, không viền, không nhận chạm: trông là bề mặt, không phải nút. |
-| `deck-bar` | `#c3c7cc` | `#0b0c0e` | `DeckColors.deckBar` (riêng của Sill) | Nền thanh Sill (dải lõm ở chỗ hàng phím chức năng). |
-| `deck-key` | `#fbfbfc` | `#2b2d31` | `DeckColors.deckKey` (riêng của Sill) | Mặt phím của bàn phím Mac, nút trên thanh Sill, phím bàn phím số khi ghép đôi. |
-| `deck-key-pressed` | `#e1e4e8` | `#3a3d42` | `DeckColors.deckKeyPressed` (riêng của Sill) | Mặt phím trong lúc ngón tay đang chạm (kèm `key-pressed`). |
-| `deck-key-label` | `#1c1e21` | `#eceef1` | `DeckColors.deckKeyLabel` (riêng của Sill) | Nhãn phím (chữ cái, ký hiệu ⌘ ⌥ ⌃ ⇧) trên `deck-key`, `deck-key-pressed` và `deck-bar`. |
-| `deck-key-label-muted` | `#5b6067` | `#a3a8b0` | `DeckColors.deckKeyLabelMuted` (riêng của Sill) | Nhãn phụ: ký tự trên của phím hai ký tự (! trên 1), chữ 'command' dưới ⌘, gợi ý trên trackpad. Trên `deck-key`, `deck-key-pressed` và `deck-trackpad`. |
-| `deck-key-edge` | `#63686f` | `#6a6f77` | `DeckColors.deckKeyEdge` (riêng của Sill) | Viền 1 dp của phím và nút trên thanh Sill. Đạt 3:1 so với `deck-surface` và `deck-bar`. |
-| `deck-mod-latched` | = `primary` (#006a66) | = `primary` (#80d5cf) | `DeckColors.deckModLatched` (riêng của Sill) | Modifier đang chốt hoặc khóa (⇧ ⌃ ⌥ ⌘): tô kín mặt phím. Bí danh của `primary`. |
-| `on-deck-mod-latched` | = `on-primary` (#ffffff) | = `on-primary` (#003735) | `DeckColors.onDeckModLatched` (riêng của Sill) | Nhãn của modifier đang chốt, và vạch khóa 2 dp dưới nhãn. Bí danh của `on-primary`. |
-| `deck-led-on` | `#13864a` | `#4cd889` | `DeckColors.deckLedOn` (riêng của Sill) | Đèn caps lock bật (chấm 4 dp góc trên trái phím). Đạt 3:1 trên `deck-key`. |
-| `deck-led-off` | `#c6cace` | `#45484e` | `DeckColors.deckLedOff` (riêng của Sill) | Đèn caps lock tắt. |
-| `deck-trackpad` | `#e4e6e9` | `#202226` | `DeckColors.deckTrackpad` (riêng của Sill) | Mặt kính trackpad, sáng hơn (tối) hoặc nhạt hơn (sáng) mặt đế một chút. |
-| `deck-trackpad-edge` | `#6b7077` | `#6a6f77` | `DeckColors.deckTrackpadEdge` (riêng của Sill) | Viền trong 1 dp của trackpad. Đạt 3:1 so với `deck-surface` và `deck-trackpad`. |
-| `thumb-active` | = `primary` (#006a66) | = `primary` (#80d5cf) | `DeckColors.thumbActive` (riêng của Sill) | Viền 2 dp quanh thumbnail của cửa sổ đang xem trên thanh Sill. Bí danh của `primary`; luôn kèm vạch dưới (không chỉ dựa vào màu). |
-| `window-close` | `#ff5f57` | `#ff5f57` | `DeckColors.windowClose` (riêng của Sill) | Nút đóng cửa sổ (đỏ), chỉ trong bộ ba nút cửa sổ. |
-| `on-window-close` | `#4d0000` | `#4d0000` | `DeckColors.onWindowClose` (riêng của Sill) | Glyph × trên `window-close`. |
-| `window-minimize` | `#febc2e` | `#febc2e` | `DeckColors.windowMinimize` (riêng của Sill) | Nút thu nhỏ (vàng), chỉ trong bộ ba nút cửa sổ. |
-| `on-window-minimize` | `#7a4500` | `#7a4500` | `DeckColors.onWindowMinimize` (riêng của Sill) | Glyph − trên `window-minimize`. |
-| `window-zoom` | `#28c840` | `#28c840` | `DeckColors.windowZoom` (riêng của Sill) | Nút toàn màn hình (xanh), chỉ trong bộ ba nút cửa sổ. |
-| `on-window-zoom` | `#00480a` | `#00480a` | `DeckColors.onWindowZoom` (riêng của Sill) | Glyph mở rộng trên `window-zoom`. |
-| `window-light-edge` | `#00000059` | `#ffffff1f` | `DeckColors.windowLightEdge` (riêng của Sill) | Viền 1 dp quanh mỗi nút cửa sổ, để vòng tròn tách khỏi nền sáng. Nghĩa của nút nằm ở glyph (luôn hiện), không ở màu. |
+| `stream-bg` | `#000000` | `#000000` | `DeckColors.streamBg` (riêng của Vyu) | Nền màn stream và viền letterbox, ở cả hai theme. Nửa trên ở tư thế laptop luôn đen. |
+| `stream-dim` | `#00000066` | `#00000066` | `DeckColors.streamDim` (riêng của Vyu) | Phủ lên khung hình cuối khi đang kết nối lại (40 % đen). |
+| `pointer-fill` | `#000000` | `#000000` | `DeckColors.pointerFill` (riêng của Vyu) | Thân mũi tên con trỏ dự phòng, khi Mac chưa gửi hình con trỏ. |
+| `pointer-stroke` | `#ffffff` | `#ffffff` | `DeckColors.pointerStroke` (riêng của Vyu) | Viền 1,5 dp của mũi tên con trỏ dự phòng, để thấy trên mọi nội dung. |
+| `pill` | = `inverse-surface` (#2b3231) | = `inverse-surface` (#dde4e2) | `DeckColors.pill` (riêng của Vyu) | Viên thuốc trạng thái đè lên hình (Reconnecting to ‹Mac›…). Bí danh của `inverse-surface`. |
+| `on-pill` | = `inverse-on-surface` (#ecf2f0) | = `inverse-on-surface` (#2b3231) | `DeckColors.onPill` (riêng của Vyu) | Chữ trong viên thuốc trạng thái. Bí danh của `inverse-on-surface`. |
+| `deck-surface` | `#d4d7db` | `#16171a` | `DeckColors.deckSurface` (riêng của Vyu) | Mặt đế: nền nửa dưới ở tư thế laptop và nền bàn phím Mac neo đáy ở tư thế book. Than chì ở theme tối, bạc ở theme sáng. |
+| `deck-palm` | = `deck-surface` (#d4d7db) | = `deck-surface` (#16171a) | `DeckColors.deckPalm` (riêng của Vyu) | Chỗ kê tay hai bên trackpad. Cùng màu mặt đế, không viền, không nhận chạm: trông là bề mặt, không phải nút. |
+| `deck-bar` | `#c3c7cc` | `#0b0c0e` | `DeckColors.deckBar` (riêng của Vyu) | Nền thanh Vyu (dải lõm ở chỗ hàng phím chức năng). |
+| `deck-key` | `#fbfbfc` | `#2b2d31` | `DeckColors.deckKey` (riêng của Vyu) | Mặt phím của bàn phím Mac, nút trên thanh Vyu, phím bàn phím số khi ghép đôi. |
+| `deck-key-pressed` | `#e1e4e8` | `#3a3d42` | `DeckColors.deckKeyPressed` (riêng của Vyu) | Mặt phím trong lúc ngón tay đang chạm (kèm `key-pressed`). |
+| `deck-key-label` | `#1c1e21` | `#eceef1` | `DeckColors.deckKeyLabel` (riêng của Vyu) | Nhãn phím (chữ cái, ký hiệu ⌘ ⌥ ⌃ ⇧) trên `deck-key`, `deck-key-pressed` và `deck-bar`. |
+| `deck-key-label-muted` | `#5b6067` | `#a3a8b0` | `DeckColors.deckKeyLabelMuted` (riêng của Vyu) | Nhãn phụ: ký tự trên của phím hai ký tự (! trên 1), chữ 'command' dưới ⌘, gợi ý trên trackpad. Trên `deck-key`, `deck-key-pressed` và `deck-trackpad`. |
+| `deck-key-edge` | `#63686f` | `#6a6f77` | `DeckColors.deckKeyEdge` (riêng của Vyu) | Viền 1 dp của phím và nút trên thanh Vyu. Đạt 3:1 so với `deck-surface` và `deck-bar`. |
+| `deck-mod-latched` | = `primary` (#006a66) | = `primary` (#80d5cf) | `DeckColors.deckModLatched` (riêng của Vyu) | Modifier đang chốt hoặc khóa (⇧ ⌃ ⌥ ⌘): tô kín mặt phím. Bí danh của `primary`. |
+| `on-deck-mod-latched` | = `on-primary` (#ffffff) | = `on-primary` (#003735) | `DeckColors.onDeckModLatched` (riêng của Vyu) | Nhãn của modifier đang chốt, và vạch khóa 2 dp dưới nhãn. Bí danh của `on-primary`. |
+| `deck-led-on` | `#13864a` | `#4cd889` | `DeckColors.deckLedOn` (riêng của Vyu) | Đèn caps lock bật (chấm 4 dp góc trên trái phím). Đạt 3:1 trên `deck-key`. |
+| `deck-led-off` | `#c6cace` | `#45484e` | `DeckColors.deckLedOff` (riêng của Vyu) | Đèn caps lock tắt. |
+| `deck-trackpad` | `#e4e6e9` | `#202226` | `DeckColors.deckTrackpad` (riêng của Vyu) | Mặt kính trackpad, sáng hơn (tối) hoặc nhạt hơn (sáng) mặt đế một chút. |
+| `deck-trackpad-edge` | `#6b7077` | `#6a6f77` | `DeckColors.deckTrackpadEdge` (riêng của Vyu) | Viền trong 1 dp của trackpad. Đạt 3:1 so với `deck-surface` và `deck-trackpad`. |
+| `thumb-active` | = `primary` (#006a66) | = `primary` (#80d5cf) | `DeckColors.thumbActive` (riêng của Vyu) | Viền 2 dp quanh thumbnail của cửa sổ đang xem trên thanh Vyu. Bí danh của `primary`; luôn kèm vạch dưới (không chỉ dựa vào màu). |
+| `window-close` | `#ff5f57` | `#ff5f57` | `DeckColors.windowClose` (riêng của Vyu) | Nút đóng cửa sổ (đỏ), chỉ trong bộ ba nút cửa sổ. |
+| `on-window-close` | `#4d0000` | `#4d0000` | `DeckColors.onWindowClose` (riêng của Vyu) | Glyph × trên `window-close`. |
+| `window-minimize` | `#febc2e` | `#febc2e` | `DeckColors.windowMinimize` (riêng của Vyu) | Nút thu nhỏ (vàng), chỉ trong bộ ba nút cửa sổ. |
+| `on-window-minimize` | `#7a4500` | `#7a4500` | `DeckColors.onWindowMinimize` (riêng của Vyu) | Glyph − trên `window-minimize`. |
+| `window-zoom` | `#28c840` | `#28c840` | `DeckColors.windowZoom` (riêng của Vyu) | Nút toàn màn hình (xanh), chỉ trong bộ ba nút cửa sổ. |
+| `on-window-zoom` | `#00480a` | `#00480a` | `DeckColors.onWindowZoom` (riêng của Vyu) | Glyph mở rộng trên `window-zoom`. |
+| `window-light-edge` | `#00000059` | `#ffffff1f` | `DeckColors.windowLightEdge` (riêng của Vyu) | Viền 1 dp quanh mỗi nút cửa sổ, để vòng tròn tách khỏi nền sáng. Nghĩa của nút nằm ở glyph (luôn hiện), không ở màu. |
 | `spec-fold` | `#ff4d8d` | `#ff4d8d` | Không (chỉ mockup, redline) | Chỉ dùng trong mockup và redline: tô gạch dải nếp gập 24 dp. Không bao giờ xuất hiện trong app. |
 | `spec-redline` | `#ff3b30` | `#ff3b30` | Không (chỉ mockup, redline) | Chỉ dùng trong redline: đường kích thước và số đo. |
 
@@ -83,9 +83,9 @@ Thang chữ Material 3 cho các màn khung, đơn vị sp. Phóng to theo cỡ c
 |---|---|---|---|---|---|
 | `display-large` | 57 / 64 sp | 400 | -0.25px | `Typography.displayLarge` | Không dùng ở màn nào hiện nay; giữ cho đủ thang Compose. |
 | `display-medium` | 45 / 52 sp | 400 | 0 | `Typography.displayMedium` | Không dùng ở màn nào hiện nay. |
-| `display-small` | 36 / 44 sp | 400 | 0 | `Typography.displaySmall` | Tiêu đề 'Sill' ở màn kết nối, tư thế book. |
+| `display-small` | 36 / 44 sp | 400 | 0 | `Typography.displaySmall` | Tiêu đề 'Vyu' ở màn kết nối, tư thế book. |
 | `headline-large` | 32 / 40 sp | 400 | 0 | `Typography.headlineLarge` | Ít dùng; tiêu đề màn khung khi có nhiều chỗ. |
-| `headline-medium` | 28 / 36 sp | 400 | 0 | `Typography.headlineMedium` | Tiêu đề 'Sill' ở màn kết nối, tư thế laptop và màn ngoài. |
+| `headline-medium` | 28 / 36 sp | 400 | 0 | `Typography.headlineMedium` | Tiêu đề 'Vyu' ở màn kết nối, tư thế laptop và màn ngoài. |
 | `headline-small` | 24 / 32 sp | 400 | 0 | `Typography.headlineSmall` | Tiêu đề thẻ ghép đôi, dialog. |
 | `title-large` | 22 / 28 sp | 400 | 0 | `Typography.titleLarge` | Tiêu đề panel Settings, ngăn Apps, sheet. |
 | `title-medium` | 16 / 24 sp | 500 | 0.15px | `Typography.titleMedium` | Tên Mac trong hàng danh sách; tiêu đề nhóm trong Settings. |
@@ -94,19 +94,19 @@ Thang chữ Material 3 cho các màn khung, đơn vị sp. Phóng to theo cỡ c
 | `body-medium` | 14 / 20 sp | 400 | 0.25px | `Typography.bodyMedium` | Hướng dẫn, dòng trạng thái và lỗi dưới danh sách. |
 | `body-small` | 12 / 16 sp | 400 | 0.4px | `Typography.bodySmall` | Chú thích, dòng lỗi dưới ô nhập, footnote. |
 | `label-large` | 14 / 20 sp | 500 | 0.1px | `Typography.labelLarge` | Nhãn nút, tab. |
-| `label-medium` | 12 / 16 sp | 500 | 0.5px | `Typography.labelMedium` | Nhãn chip trạng thái, nhãn nút trên thanh Sill và hàng 1. |
+| `label-medium` | 12 / 16 sp | 500 | 0.5px | `Typography.labelMedium` | Nhãn chip trạng thái, nhãn nút trên thanh Vyu và hàng 1. |
 | `label-small` | 11 / 16 sp | 500 | 0.5px | `Typography.labelSmall` | Huy hiệu, chữ rất ngắn. |
 
 ### Đế
 
-Nhãn phím và thanh Sill. Không phóng to theo cỡ chữ hệ thống: phím có kích thước cố định như bàn phím thật.
+Nhãn phím và thanh Vyu. Không phóng to theo cỡ chữ hệ thống: phím có kích thước cố định như bàn phím thật.
 
 | Token | Cỡ / dòng | Độ đậm | Giãn chữ | Compose | Dùng cho |
 |---|---|---|---|---|---|
 | `key-letter` | 15 / 18 sp | 500 | 0 | `DeckType.keyLetter` | Chữ cái in hoa, căn giữa phím; ký tự đơn như ; ' , . /. |
 | `key-legend` | 12 / 14 sp | 500 | 0 | `DeckType.keyLegend` | Phím hai ký tự (! trên 1, { trên [): hai dòng, dòng trên `deck-key-label-muted`. |
 | `key-word` | 10 / 12 sp | 500 | 0 | `DeckType.keyWord` | Chữ dưới ký hiệu trên phím đặc biệt (command, option, control, shift, return, delete, tab, caps lock), căn trái dưới. |
-| `key-fn` | 12 / 16 sp | 500 | 0 | `DeckType.keyFn` | F1–F12 trên thanh Sill khi giữ fn; nhãn esc. |
+| `key-fn` | 12 / 16 sp | 500 | 0 | `DeckType.keyFn` | F1–F12 trên thanh Vyu khi giữ fn; nhãn esc. |
 
 ### Số
 
@@ -125,7 +125,7 @@ Số liệu và mã. Luôn bật chữ số cùng độ rộng (fontFeatureSetti
 | Token | Giá trị | Material 3 / Compose | Dùng cho |
 |---|---|---|---|
 | `space-1` | 4 dp | Không | Khe giữa các phím (`size-key-gap`), khe glyph và nhãn. |
-| `space-2` | 8 dp | Không | Đệm trong nút thanh Sill; khoảng giữa thanh Sill và bàn phím; lề hình ở màn ngoài. |
+| `space-2` | 8 dp | Không | Đệm trong nút thanh Vyu; khoảng giữa thanh Vyu và bàn phím; lề hình ở màn ngoài. |
 | `space-3` | 12 dp | Không | Khoảng giữa các hàng liên quan; lề dưới đế; nửa dải nếp gập. |
 | `space-4` | 16 dp | Không | Lề ngang của đế và của mọi màn khung; đệm panel. |
 | `space-5` | 20 dp | Không | Đệm trong thẻ lớn (thẻ ghép đôi). |
@@ -141,8 +141,8 @@ Kích thước bố cục ở Fold8 với mật độ giả định 2,625 (420 d
 |---|---|---|---|
 | `size-fold-half` | 12 dp | Không | Nửa dải nếp gập: không có gì chạm được và không có chữ trong 12 dp mỗi bên đường gập. |
 | `size-deck-margin` | 16 dp | Không | Lề trái phải của đế; giữ phím ngoài vùng vuốt Back của Android. |
-| `size-sill-bar` | 40 dp | Không | Chiều cao thanh Sill trên đế. |
-| `size-book-bar` | 56 dp | Không | Chiều cao thanh Sill nằm ngang ở tư thế book. |
+| `size-vyu-bar` | 40 dp | Không | Chiều cao thanh Vyu trên đế. |
+| `size-book-bar` | 56 dp | Không | Chiều cao thanh Vyu nằm ngang ở tư thế book. |
 | `size-key-height` | 38 dp | Không | Chiều cao mặt phím; cũng là cạnh nhỏ nhất cho phép của một phím. |
 | `size-key-gap` | 4 dp | Không | Khe giữa hai phím, ngang và dọc. |
 | `size-key-pitch-y` | 42 dp | Không | Bước dọc của hàng phím (phím 38 + khe 4). |
@@ -151,7 +151,7 @@ Kích thước bố cục ở Fold8 với mật độ giả định 2,625 (420 d
 | `size-trackpad-width` | 280 dp | Không | Chiều rộng trackpad ở Fold8 (≈46 mm), căn giữa. |
 | `size-trackpad-height` | 174 dp | Không | Chiều cao trackpad ở Fold8 (≈16:10). |
 | `size-panel-width` | 360 dp | Không | Chiều rộng panel Settings và ngăn Apps ở nửa trên. |
-| `size-thumb-height` | 28 dp | Không | Chiều cao thumbnail cửa sổ trong thanh Sill (rộng 45 dp, 16:10). |
+| `size-thumb-height` | 28 dp | Không | Chiều cao thumbnail cửa sổ trong thanh Vyu (rộng 45 dp, 16:10). |
 | `size-window-light` | 20 dp | Không | Đường kính một nút cửa sổ (đóng, thu nhỏ, toàn màn hình); vùng chạm 48 dp. |
 | `size-pill` | 36 dp | Không | Chiều cao viên thuốc trạng thái trên hình. |
 | `size-touch-min` | 48 dp | Không | Vùng chạm tối thiểu ở các màn khung. |
@@ -165,12 +165,12 @@ Thang hình dạng Material 3 cộng hai bán kính riêng của đế.
 | Token | Giá trị | Material 3 / Compose | Dùng cho |
 |---|---|---|---|
 | `radius-xs` | 4 dp | `Shapes.extraSmall` | Thumbnail cửa sổ, đèn caps lock, huy hiệu icon app trên thumbnail. |
-| `radius-sm` | 8 dp | `Shapes.small` | Nút trên thanh Sill, chip, menu. |
+| `radius-sm` | 8 dp | `Shapes.small` | Nút trên thanh Vyu, chip, menu. |
 | `radius-md` | 12 dp | `Shapes.medium` | Trackpad, thẻ danh sách Mac, ô nhập mã. |
 | `radius-lg` | 16 dp | `Shapes.large` | Panel Settings và ngăn Apps ở nửa trên. |
 | `radius-xl` | 28 dp | `Shapes.extraLarge` | Sheet từ dưới lên ở màn ngoài, dialog, thẻ ghép đôi. |
 | `radius-full` | 9999 dp | `CircleShape` / `RoundedCornerShape(50)` | Nút Material 3, viên thuốc trạng thái, nút cửa sổ, thanh trượt Aa. |
-| `radius-key` | 6 dp | `KeyShape` (riêng của Sill) | Mặt phím của bàn phím Mac và bàn phím số. |
+| `radius-key` | 6 dp | `KeyShape` (riêng của Vyu) | Mặt phím của bàn phím Mac và bàn phím số. |
 
 ## Độ nổi và bóng
 
@@ -181,9 +181,9 @@ Thang hình dạng Material 3 cộng hai bán kính riêng của đế.
 | `elevation-1` | `0 1px 2px #0000004d, 0 1px 3px 1px #00000026` | `0 1px 2px #0000004d, 0 1px 3px 1px #00000026` | Elevation level 1 | Thẻ danh sách Mac, nút nổi. |
 | `elevation-2` | `0 1px 2px #0000004d, 0 2px 6px 2px #00000026` | `0 1px 2px #0000004d, 0 2px 6px 2px #00000026` | Elevation level 2 | Viên thuốc trạng thái trên hình; thumbnail đang nhấc lên. |
 | `elevation-3` | `0 1px 3px #0000004d, 0 4px 8px 3px #00000026` | `0 1px 3px #0000004d, 0 4px 8px 3px #00000026` | Elevation level 3 | Panel Settings, ngăn Apps, bộ ba nút cửa sổ: mọi lớp đè lên hình. |
-| `key-rest` | `0 1px 1px #0000002e` | `0 1px 0 #000000b3` | Không (riêng của Sill) | Bóng nhẹ dưới mỗi phím đang nghỉ: phím rời, nổi khỏi mặt đế. |
-| `key-pressed` | `inset 0 1px 2px #00000033` | `inset 0 1px 2px #00000080` | Không (riêng của Sill) | Phím đang bấm: mất bóng ngoài, lún vào. |
-| `focus-ring` | `0 0 0 2px #f4fbf9, 0 0 0 4px #006a66` | `0 0 0 2px #0e1514, 0 0 0 4px #80d5cf` | Không (riêng của Sill) | Vòng focus bàn phím ở màn khung: khe 2 dp màu nền rồi 2 dp `primary` đặc (đạt 3:1 trên mọi `surface`). |
+| `key-rest` | `0 1px 1px #0000002e` | `0 1px 0 #000000b3` | Không (riêng của Vyu) | Bóng nhẹ dưới mỗi phím đang nghỉ: phím rời, nổi khỏi mặt đế. |
+| `key-pressed` | `inset 0 1px 2px #00000033` | `inset 0 1px 2px #00000080` | Không (riêng của Vyu) | Phím đang bấm: mất bóng ngoài, lún vào. |
+| `focus-ring` | `0 0 0 2px #f4fbf9, 0 0 0 4px #006a66` | `0 0 0 2px #0e1514, 0 0 0 4px #80d5cf` | Không (riêng của Vyu) | Vòng focus bàn phím ở màn khung: khe 2 dp màu nền rồi 2 dp `primary` đặc (đạt 3:1 trên mọi `surface`). |
 
 ## Độ mờ
 

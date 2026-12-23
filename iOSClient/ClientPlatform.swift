@@ -9,9 +9,9 @@ import SystemConfiguration
 #endif
 
 /// The few things the session code (StreamClient and its extensions, AudioOutput, ClientStatsReporter)
-/// needs from the platform, so the same files build the iOS app and Sill.app's client
-/// (Sources/SillClient, whose Shared folder links to these files; docs/superpowers/specs/
-/// 2026-11-04-mac-viewer-in-sill-app-design.md §4.3). On iOS each member is exactly what those files
+/// needs from the platform, so the same files build the iOS app and Vyu.app's client
+/// (Sources/VyuClient, whose Shared folder links to these files; docs/superpowers/specs/
+/// 2026-11-04-mac-viewer-in-vyu-app-design.md §4.3). On iOS each member is exactly what those files
 /// called before. On the Mac, sleep is the background: StreamClient's `cameForward` makes the browsers
 /// again only after one, and the automatic reconnect dials nothing while the Mac sleeps. Main thread
 /// unless a member says otherwise.
@@ -127,7 +127,7 @@ enum ClientPlatform {
         UIAccessibility.post(notification: .announcement, argument: text)
         #else
         // The key window, else the main one, else the app itself: a session that ends while no window of
-        // Sill's is open is still spoken.
+        // Vyu's is open is still spoken.
         guard let app = NSApp else { return }
         let element: Any = app.keyWindow ?? app.mainWindow ?? app
         NSAccessibility.post(element: element, notification: .announcementRequested,
@@ -281,7 +281,7 @@ enum ClientPlatform {
 
     /// Where the session code keeps its caches (a saved Mac's tile picture: StreamClient+Remote). iOS: the
     /// app's own Caches. The Mac: a folder in the user's Caches named for this bundle (the bare test
-    /// binary's for its process), so Sill.app and a test run never share, or prune, each other's files.
+    /// binary's for its process), so Vyu.app and a test run never share, or prune, each other's files.
     static var cachesDirectory: URL? {
         #if canImport(UIKit)
         return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
@@ -347,7 +347,7 @@ enum ClientPlatform {
     }
 
     /// The words a session ends with when this client must not view the Mac it reached, by the launch ID
-    /// in that Mac's window list; nil to go on. Never on iOS. On the Mac, the Mac itself: Sill.app's own
+    /// in that Mac's window list; nil to go on. Never on iOS. On the Mac, the Mac itself: Vyu.app's own
     /// host, reached by its own address or name (the viewer spec's §8). StreamClient ends the session as a
     /// Mac's notice would, with these words and no reconnect.
     static func refusal(ofHost launchID: String?) -> String? {
@@ -366,7 +366,7 @@ enum ClientPlatform {
     static var deviceKeyFile: DeviceKeyFile? { ClientHost.keyFile }
 
     /// What every query and add of the device key carries: the data-protection keychain and its group in
-    /// an entitled Sill.app; nothing for the login keychain.
+    /// an entitled Vyu.app; nothing for the login keychain.
     static var keychainAttributes: [String: Any] {
         guard case .keychain(let group?) = ClientHost.facts.deviceKeyStore else { return [:] }
         return [kSecUseDataProtectionKeychain as String: true, kSecAttrAccessGroup as String: group]

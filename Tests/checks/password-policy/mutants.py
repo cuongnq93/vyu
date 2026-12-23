@@ -2,8 +2,8 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import module
-OTP = "Sources/SillHost/OneTimePassword.swift"
-POL = "Sources/SillHost/PasswordPolicy.swift"
+OTP = "Sources/VyuHost/OneTimePassword.swift"
+POL = "Sources/VyuHost/PasswordPolicy.swift"
 M = [
     ('11 characters pass', POL, 'static let minimumLength = 12',
      'static let minimumLength = 11'),
@@ -17,7 +17,7 @@ M = [
      'static let strongBits = 60.0'),
     ('the list only as typed', POL, 'if CommonPasswords.list.contains(lower) || CommonPasswords.list.contains(core) { return true }',
      'if CommonPasswords.list.contains(lower) { return true }'),
-    ('sill allowed', POL, 'if lower.contains("password") || lower.contains("sill") { return true }',
+    ('vyu allowed', POL, 'if lower.contains("password") || lower.contains("vyu") { return true }',
      'if lower.contains("password") { return true }'),
     ("the Mac's name ignored", POL, 'if words.contains(where: { lower.contains($0) }) { return true }',
      ''),

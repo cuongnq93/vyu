@@ -1,38 +1,35 @@
 # Security
 
-Sill lets an iPhone or iPad see and control a Mac, so a flaw in it matters.
+Vyu lets an iPhone or iPad see and control a Mac, so a flaw in it matters.
 If you find one, please report it privately.
 
 ## Reporting a problem
 
-Email support@getsill.app. Say what you found, how to reproduce it, and which
-versions of Sill for Mac and of the iPhone and iPad app you tried (Sill for
-Mac's is at the foot of its Settings › General). Please don't open a public
-issue or pull request for it, and give a fix time to ship before you publish
-anything. You can also use "Report a vulnerability" on this repository's
-Security tab.
+Use **Report a vulnerability** on this repository's
+[Security tab](https://github.com/cuongnq93/vyu/security/advisories/new)
+(GitHub's private vulnerability reporting). Say what you found, how to
+reproduce it, and which versions of Vyu for Mac and of the iPhone and iPad app
+you tried (Vyu for Mac's is at the foot of its Settings › General). Please
+don't open a public issue or pull request for it, and give a fix time to ship
+before you publish anything.
 
-Fixes ship in the newest release: Sill for Mac from
-[getsill.app](https://getsill.app/download), whose update check tells everyone
-who has it, and the newest iPhone and iPad app.
+Fixes ship in the newest
+[release](https://github.com/cuongnq93/vyu/releases/latest).
 
 ## What is in scope
 
 - The connection on the Mac's own networks, over a USB cable and with Direct
-  Wireless Connection: what Sill for Mac accepts, and what a device can make
+  Wireless Connection: what Vyu for Mac accepts, and what a device can make
   it do.
 - A locked Mac, or one switched to another user: a device should see none of
   it, and nothing a device sends should act on it, but a paired device's typing
   at its own lock screen.
 - Remote Access's connection, and pairing, at home and away: the QR code, the
-  typed code, `sill://pair` links, a USB cable's automatic pairing, Require
-  pairing, and the paired devices and keys Sill for Mac keeps in the keychain.
-- What another app on the Mac can make Sill for Mac do by starting it, or a
+  typed code, `vyu://pair` links, a USB cable's automatic pairing, Require
+  pairing, and the paired devices and keys Vyu for Mac keeps in the keychain.
+- What another app on the Mac can make Vyu for Mac do by starting it, or a
   copy of it, with arguments and an environment of its own: it then runs with
-  Sill's Screen Recording and Accessibility permissions.
-- The update check, which asks GitHub's releases feed about once a day and
-  downloads nothing.
-- The website, getsill.app.
+  Vyu's Screen Recording and Accessibility permissions.
 
 Known, and by design: with Require pairing off (Settings › Devices), any
 device on the Mac's own networks, one nearby while Direct Wireless Connection
@@ -45,32 +42,32 @@ back only to the key it connected to, and a paired device checks the Mac's key
 every time. With Show the pairing window to screen sharing on (Settings ›
 Devices, off by default), Screen Sharing and other remote desktop apps show the
 pairing window, so anyone who can see the Mac's screen remotely can read its
-code. `SillHost`, the command-line host for development, keeps a plain home
-door, with no pairing and no encryption, unless it runs with `--pairing`. Sill
+code. `VyuHost`, the command-line host for development, keeps a plain home
+door, with no pairing and no encryption, unless it runs with `--pairing`. Vyu
 for Mac 0.3.1 and earlier had no pairing and no encryption at home: update to
 the newest release.
 
 Known, and not fixed yet:
 
-- Sill for Mac's list of the other Macs it connects to as a client, with the
+- Vyu for Mac's list of the other Macs it connects to as a client, with the
   keys it checks them by, lives in its preferences
-  (`io.github.cuongnq93.sill.mac`). It no longer takes that list from a launch argument,
+  (`io.github.cuongnq93.vyu.mac`). It no longer takes that list from a launch argument,
   but another app of the same user, unsandboxed, can rewrite it with
   `defaults write`, and so put a Mac with its own key under the name of one of
   yours. Keeping the list in the keychain would close this.
-- In builds of Sill for Mac signed without the Developer ID provisioning
+- In builds of Vyu for Mac signed without the Developer ID provisioning
   profile (development builds, and any release made without it), the Mac's
   identity, its paired devices and Require pairing live in the login keychain,
-  where another process of the same user can create those items before Sill
-  first does. The releases from getsill.app carry the profile and use the
-  data-protection keychain, where no other app can create or read them.
+  where another process of the same user can create those items before Vyu
+  first does. A release built with the profile uses the data-protection
+  keychain instead, where no other app can create or read them.
 
-The development builds made from source, `SillHost` and the bare `SillMenuBar`
+The development builds made from source, `VyuHost` and the bare `VyuMenuBar`
 binary that `swift build` makes, take test settings that change who gets in
-and what pairing needs (`SILL_TEST_…` variables, and the bare binary's
-`-Sill…After` arguments, `-requirePairing` and `-oneTimePassword`). Sill for
+and what pairing needs (`VYU_TEST_…` variables, and the bare binary's
+`-Vyu…After` arguments, `-requirePairing` and `-oneTimePassword`). Vyu for
 Mac takes none of them, whatever its folder is called and however it is
 started (a renamed copy, a link to its executable): it knows itself by its code
-signature and its bundle. Sill for Mac 0.4.0 to 0.5.1, and the nightly builds before the 0.6.0
+signature and its bundle. Vyu for Mac 0.4.0 to 0.5.1, and the nightly builds before the 0.6.0
 release, knew themselves by their folder's name and take them from a renamed
 copy or a link: update to the newest release.

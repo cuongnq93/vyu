@@ -1,7 +1,7 @@
 #!/bin/bash
-# TEST ONLY: the foldable emulator for the redesign's photographs: AVD sill_fold (Pixel Fold,
-# Android 15, arm64 google_apis), headless. It runs only Sill check (app.sill.android.check) and a
-# test SillHost on loopback through adb reverse, as the Nokia does; never Sill.app.
+# TEST ONLY: the foldable emulator for the redesign's photographs: AVD vyu_fold (Pixel Fold,
+# Android 15, arm64 google_apis), headless. It runs only Vyu check (io.github.cuongnq93.vyu.android.check) and a
+# test VyuHost on loopback through adb reverse, as the Nokia does; never Vyu.app.
 #
 #   tools/emu.sh install                      emulator + system image + the AVD (nothing if all exist)
 #   tools/emu.sh start                        boot headless, dismiss the keyguard, print the serial
@@ -20,7 +20,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 android="$(cd "$here/.." && pwd)"
 source "$android/env.sh"
 img="system-images;android-35;google_apis;arm64-v8a"
-avd=sill_fold
+avd=vyu_fold
 logdir="$android/build/emu"
 mkdir -p "$logdir" "$android/build/look"
 

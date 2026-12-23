@@ -1,26 +1,26 @@
 #!/bin/bash
-# TEST ONLY: Sill check (the app built with -Psill.testHooks=true, application ID
-# app.sill.android.check) on the Android device attached over USB, against a test SillHost on this
+# TEST ONLY: Vyu check (the app built with -Pvyu.testHooks=true, application ID
+# io.github.cuongnq93.vyu.android.check) on the Android device attached over USB, against a test VyuHost on this
 # Mac reached through adb reverse (the device's 127.0.0.1:PORT is the Mac's). It pairs with the code
-# the host prints, then checks what plans 2 and 3 built, step by step. Sill check's data is cleared first;
+# the host prints, then checks what plans 2 and 3 built, step by step. Vyu check's data is cleared first;
 # no other app on the device is touched. The host is lib/testhost.sh's: --synthetic, loopback only,
-# the software encoder, its input logged and never posted; never Sill.app.
+# the software encoder, its input logged and never posted; never Vyu.app.
 #   AndroidClient/tools/device-check.sh      (ANDROID_SERIAL picks the device when several are attached)
 # Screenshots go to AndroidClient/build/device-check/. It refuses to run while the device is locked
-# (SKIP, exit 2) and never tries to unlock it; it taps, swipes, types and photographs only while Sill
-# check owns the focused window (lib/device.sh), and Sill check is stopped however it ends.
+# (SKIP, exit 2) and never tries to unlock it; it taps, swipes, types and photographs only while Vyu
+# check owns the focused window (lib/device.sh), and Vyu check is stopped however it ends.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 android="$(cd "$here/.." && pwd)"
 root="$(cd "$android/.." && pwd)"
 source "$android/env.sh"
-app=app.sill.android.check
-activity="$app/app.sill.android.MainActivity"
+app=io.github.cuongnq93.vyu.check
+activity="$app/io.github.cuongnq93.vyu.android.MainActivity"
 shots="$android/build/device-check"
 mkdir -p "$shots"
 # device_ready, require_focus and app_nodes: look.sh's guards.
 source "$here/lib/device.sh"
-work="$(mktemp -d "${TMPDIR:-/tmp}/sill-device.XXXXXX")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/vyu-device.XXXXXX")"
 host_pid=""
 proxy_pid=""
 reversed=""
@@ -28,7 +28,7 @@ cleanup() {
     for p in $reversed; do adb reverse --remove "tcp:$p" >/dev/null 2>&1 || true; done
     if [ -n "$host_pid" ]; then kill "$host_pid" 2>/dev/null || true; fi
     if [ -n "$proxy_pid" ]; then kill "$proxy_pid" 2>/dev/null || true; fi
-    # Sill check would otherwise keep dialling a host that is gone.
+    # Vyu check would otherwise keep dialling a host that is gone.
     adb shell am force-stop "$app" >/dev/null 2>&1 || true
     rm -rf "$work"
 }
@@ -36,9 +36,9 @@ trap cleanup EXIT
 
 device_ready
 echo "device: $(adb get-serialno)"
-echo "Building SillHost and Sill check…"
-(cd "$root" && swift build -c release --product SillHost > "$work/build.log" 2>&1) || { cat "$work/build.log"; exit 1; }
-(cd "$android" && ./gradlew -q :app:assembleDebug -Psill.testHooks=true)
+echo "Building VyuHost and Vyu check…"
+(cd "$root" && swift build -c release --product VyuHost > "$work/build.log" 2>&1) || { cat "$work/build.log"; exit 1; }
+(cd "$android" && ./gradlew -q :app:assembleDebug -Pvyu.testHooks=true)
 adb install -r "$android/app/build/outputs/apk/debug/app-debug.apk" >/dev/null
 adb shell pm clear "$app" >/dev/null
 source "$here/lib/testhost.sh"
@@ -49,7 +49,7 @@ reverse() {
     case " $reversed " in *" $1 "*) ;; *) reversed="$reversed $1" ;; esac
 }
 
-applog() { adb logcat -d -s Sill:I; }
+applog() { adb logcat -d -s Vyu:I; }
 
 # wait_log PATTERN SECONDS [COUNT]: the app logs PATTERN COUNT times (1 by default) within SECONDS, else fail.
 wait_log() {
@@ -93,13 +93,13 @@ shot() {
 }
 
 # tap_xy X Y, swipe X1 Y1 X2 Y2 MS, type_text TEXT, key KEYCODE: input to the device, each only while
-# Sill check owns the focused window.
+# Vyu check owns the focused window.
 tap_xy() { require_focus; adb shell input tap "$1" "$2"; }
 swipe() { require_focus; adb shell input swipe "$@"; }
 type_text() { require_focus; adb shell input text "$1"; }
 key() { require_focus; adb shell input keyevent "$1"; }
 
-# wait_hold: Sill check logged that window commands are held (every launch against a test host waits for it).
+# wait_hold: Vyu check logged that window commands are held (every launch against a test host waits for it).
 wait_hold() { wait_log "test hooks: window picks, window commands and launches are held" 10; }
 
 # absent FILE PATTERN WHAT: FILE has no line with PATTERN, else print them and fail.
@@ -110,21 +110,21 @@ absent() {
     echo "  ok: $3"
 }
 
-# relaunch [EXTRA…]: Sill check started afresh against the ui host (paired in step 7), window
+# relaunch [EXTRA…]: Vyu check started afresh against the ui host (paired in step 7), window
 # commands held (the test host acts on them for real), with these extras; waits for the session.
 relaunch() {
     adb shell am force-stop "$app"
     adb logcat -c
-    adb shell am start -n "$activity" --es sillConnect "127.0.0.1:$home_port" --es sillCode "$code" --ez sillHoldCommands true --es sillOrient portrait "$@" >/dev/null
+    adb shell am start -n "$activity" --es vyuConnect "127.0.0.1:$home_port" --es vyuCode "$code" --ez vyuHoldCommands true --es vyuOrient portrait "$@" >/dev/null
     wait_hold
     wait_log "session: connected to" 30
     sleep 3
 }
 
-# ui_bounds TEXT: "left top right bottom" of the first element of Sill check's on the screen whose
+# ui_bounds TEXT: "left top right bottom" of the first element of Vyu check's on the screen whose
 # text, or content description (a window's lights, the trackpad), starts with TEXT, any case
 # (app_nodes: uiautomator's dump to the terminal, no file on the device); nothing when none. TEXT may
-# give the English and the Vietnamese words as "English|Tiếng Việt": Sill check follows the device's
+# give the English and the Vietnamese words as "English|Tiếng Việt": Vyu check follows the device's
 # language, and the Nokia's is Vietnamese (res/values-vi).
 ui_bounds() {
     local nodes alt found a
@@ -223,7 +223,7 @@ device_ready # again: the build took a while
 start_host home
 reverse "$home_port"
 adb logcat -c
-adb shell am start -n "$activity" --es sillConnect "127.0.0.1:$home_port" --es sillCode "$code" --ez sillHoldCommands true --es sillOrient portrait >/dev/null
+adb shell am start -n "$activity" --es vyuConnect "127.0.0.1:$home_port" --es vyuCode "$code" --ez vyuHoldCommands true --es vyuOrient portrait >/dev/null
 wait_hold
 wait_log "pairing: card for" 30
 wait_log "pairing: paired with" 30
@@ -252,7 +252,7 @@ check "$work/home.log" "Test input: left mouse drag" "a swipe dragged"
 swipe "$cx" "$cy" "$cx" "$cy" 900
 sleep 1
 check "$work/home.log" "Test input: right mouse down" "a press held still right-clicked"
-type_text sill
+type_text vyu
 sleep 1
 check "$work/home.log" "Test input: key" "typed text reached the Mac"
 shot 3-input
@@ -261,7 +261,7 @@ key KEYCODE_HOME
 wait_log "lifecycle: in the background" 10
 sleep 1
 check "$work/home.log" "Client left" "the host saw the session close"
-adb shell am start -n "$activity" --es sillOrient portrait >/dev/null
+adb shell am start -n "$activity" --es vyuOrient portrait >/dev/null
 wait_log "lifecycle: in front again" 10
 wait_log "session: connected to" 30 2
 sleep 3
@@ -279,14 +279,14 @@ shot 5-reconnected
 
 echo "6. The rows: the test host listed on this network, tapped (only when the device shares this Mac's Wi-Fi)"
 stop_host
-export SILL_TEST_SERVICE_TYPE=_silltest._tcp
+export VYU_TEST_SERVICE_TYPE=_vyutest._tcp
 HOST_DIR="$work/home" start_host rows
-unset SILL_TEST_SERVICE_TYPE
+unset VYU_TEST_SERVICE_TYPE
 reverse "$home_port"
 # The host listens on 127.0.0.1 alone, so its own registration is on lo0 alone (dns-sd -L says
 # "interface 1", 2026-10-26) and no device sees it. dns-sd registers a stand-in on every interface
-# for the rest of this step: the test type (never _sill._tcp), the host's port, and its own TXT
-# record (p, and r, so the row reads Paired). The device dials the row at 127.0.0.1 (sillDialLoopback),
+# for the rest of this step: the test type (never _vyu._tcp), the host's port, and its own TXT
+# record (p, and r, so the row reads Paired). The device dials the row at 127.0.0.1 (vyuDialLoopback),
 # which adb reverse takes to the host. The tag stays in $work: it is never printed.
 for _ in $(seq 1 20); do
     if grep -q 'Test service registered as' "$work/rows.log"; then break; fi
@@ -294,21 +294,21 @@ for _ in $(seq 1 20); do
 done
 service="$(sed -n 's/.*Test service registered as "\([^"]*\)".*/\1/p' "$work/rows.log" | head -1)"
 [ -n "$service" ] || { echo "FAIL: the test host did not register its test type"; cat "$work/rows.log"; exit 1; }
-dns-sd -L "$service" _silltest._tcp local > "$work/lookup.txt" 2>&1 &
+dns-sd -L "$service" _vyutest._tcp local > "$work/lookup.txt" 2>&1 &
 lookup_pid=$!
 sleep 2
 kill "$lookup_pid" 2>/dev/null || true
 tag="$(grep -o 'r=[A-Za-z0-9_-]*' "$work/lookup.txt" | head -1 | cut -c3- || true)"
 [ -n "$tag" ] || { echo "FAIL: no recognition tag in the test host's TXT record"; exit 1; }
-dns-sd -R "Sill test LAN" _silltest._tcp local "$home_port" p=1 "r=$tag" > "$work/proxy.log" 2>&1 &
+dns-sd -R "Vyu test LAN" _vyutest._tcp local "$home_port" p=1 "r=$tag" > "$work/proxy.log" 2>&1 &
 proxy_pid=$!
 adb shell am force-stop "$app"
 adb logcat -c
-adb shell am start -n "$activity" --es sillServiceType _silltest._tcp --ez sillDialLoopback true --es sillTapRow "'Sill test'" --ez sillHoldCommands true --es sillOrient portrait >/dev/null
+adb shell am start -n "$activity" --es vyuServiceType _vyutest._tcp --ez vyuDialLoopback true --es vyuTapRow "'Vyu test'" --ez vyuHoldCommands true --es vyuOrient portrait >/dev/null
 wait_hold
-if wait_quietly "found Sill test LAN" 20; then
+if wait_quietly "found Vyu test LAN" 20; then
     echo "  ok: the app listed the test host"
-    applog | grep -E '(nsd|mdns): found Sill test LAN' | sed 's/^/    /' || true
+    applog | grep -E '(nsd|mdns): found Vyu test LAN' | sed 's/^/    /' || true
     wait_log "session: dialing" 10
     wait_log "session: connected to" 30
     shot 6-row
@@ -323,7 +323,7 @@ start_host ui
 reverse "$home_port"
 adb shell pm clear "$app" >/dev/null
 adb logcat -c
-adb shell am start -n "$activity" --es sillConnect "127.0.0.1:$home_port" --es sillCode "$code" --ez sillHoldCommands true --es sillOpen settings --es sillOrient portrait >/dev/null
+adb shell am start -n "$activity" --es vyuConnect "127.0.0.1:$home_port" --es vyuCode "$code" --ez vyuHoldCommands true --es vyuOpen settings --es vyuOrient portrait >/dev/null
 wait_hold
 wait_log "pairing: paired with" 60
 wait_log "session: connected to" 30
@@ -341,7 +341,7 @@ check "$work/ui.log" "Settings from .*Retina → points" "Standard reached the M
 shot 7-standard
 
 echo "8. The Apps drawer: a tap on an app is held, nothing sent"
-relaunch --es sillOpen apps
+relaunch --es vyuOpen apps
 shot 8-apps
 tap_below "Open now|Đang mở" 60 || tap_below "All apps|Tất cả ứng dụng" 60 || { echo "FAIL: no app list on the screen"; exit 1; }
 wait_log "held: " 5
@@ -352,7 +352,7 @@ echo "9. A window's lights: a tap on one is held, nothing sent"
 if grep 'Catalog → ' "$work/ui.log" | tail -1 | grep -q ': 0 windows'; then
     echo "  SKIP: this Mac lists no window, so there is no thumbnail to hold"
 else
-    relaunch --es sillOpen lights
+    relaunch --es vyuOpen lights
     shot 9-lights
     # The lights' symbols are for the eye; TalkBack and uiautomator read their labels (Task 6).
     tap_text "Minimize window|Thu nhỏ cửa sổ"
@@ -361,7 +361,7 @@ else
 fi
 
 echo "10. Aa: a slide from the button across the stops to 1.5×"
-relaunch --es sillOrient portrait --es sillOpen aa
+relaunch --es vyuOrient portrait --es vyuOpen aa
 shot 10-aa
 # The hook's stops (open from the start) log where each one is; their spacing is the distance a finger
 # travels from the button for one detent (AaButton). The slide itself starts on a fresh screen, as a
@@ -372,7 +372,7 @@ read -r s0 s1 _ <<< "$(applog | grep -o 'aa: stops at [0-9 ]*' | tail -1 | sed '
 spacing=$((s1 - s0))
 [ "$spacing" -gt 0 ] || { echo "FAIL: the Aa stops' spacing reads $spacing px"; exit 1; }
 echo "  the stops are $spacing px apart"
-relaunch --es sillOrient portrait
+relaunch --es vyuOrient portrait
 aa="$(logged buttons | cut -d' ' -f2)"
 [ -n "$aa" ] || { echo "FAIL: the app logged no row 1 (is the phone arrangement on screen?)"; exit 1; }
 # The scale starts at 1×; 1.5× is two stops on (0.5, 0.75, 1, 1.25, 1.5): two spacings and a third of one
@@ -381,7 +381,7 @@ swipe "${aa%,*}" "${aa#*,}" $((${aa%,*} + 2 * spacing + spacing / 3)) "${aa#*,}"
 wait_log "scale 1.5" 5
 
 echo "11. The Mac's pointer over the picture"
-relaunch --es sillOrient portrait
+relaunch --es vyuOrient portrait
 shot 11-pointer
 
 echo "12. The phone held upright: a latched ⌘ on a key, then the trackpad"
@@ -407,33 +407,33 @@ sleep 1
 echo "  ok: a tap on the trackpad clicked, the latch spent"
 
 echo "13. The four arrangements"
-relaunch --es sillOrient portrait
+relaunch --es vyuOrient portrait
 wait_log "layout: CoverPortrait" 5
 shot 13-phone
-relaunch --es sillOrient landscape
+relaunch --es vyuOrient landscape
 wait_log "layout: CoverLandscape" 5
 shot 13-landscape
-relaunch --es sillOrient portrait --es sillLayout laptop
+relaunch --es vyuOrient portrait --es vyuLayout laptop
 wait_log "layout: Laptop(" 5
 shot 13-laptop
-relaunch --es sillOrient portrait --es sillLayout book
+relaunch --es vyuOrient portrait --es vyuLayout book
 wait_log "layout: Book(" 5
 shot 13-book
 echo "   A turn mid-session, then a fold: the picture stays (one SurfaceView for the session)"
-relaunch --es sillOrient portrait --ei sillTurnAfterMs 4000
+relaunch --es vyuOrient portrait --ei vyuTurnAfterMs 4000
 wait_log "hook: turn to landscape" 10
 wait_log "layout: CoverLandscape" 5
 sleep 1.5
 one_codec "the turn"
 picture_lit 13-turned
-relaunch --es sillOrient portrait --es sillLayout laptop --es sillLayoutAfter book --ei sillLayoutAfterMs 4000
+relaunch --es vyuOrient portrait --es vyuLayout laptop --es vyuLayoutAfter book --ei vyuLayoutAfterMs 4000
 wait_log "hook: layout to book" 10
 wait_log "layout: Book(" 5
 sleep 1.5
 one_codec "the fold"
 picture_lit 13-folded
 echo "14. The deck: typing on the Mac keyboard, and ⌘ twice to lock it"
-relaunch --es sillOrient portrait --es sillLayout laptop
+relaunch --es vyuOrient portrait --es vyuLayout laptop
 wait_log "layout: Laptop(" 5
 wait_log "deck: keys" 5
 deck_xy() { applog | grep -o 'deck: keys .*' | tail -1 | tr ' ' '\n' | grep "^$1@" | head -1 | sed 's/.*@//'; }
@@ -479,7 +479,7 @@ start_host pw --remote --password-file "$work/pw.txt" --one-time-password
 reverse "$home_port"
 adb shell pm clear "$app" >/dev/null
 adb logcat -c
-adb shell am start -n "$activity" --ez sillHoldCommands true --es sillOrient portrait --es sillAddMac "127.0.0.1:$home_port" --es sillPassword 'Harbor-Lamp-7-Quiet' >/dev/null
+adb shell am start -n "$activity" --ez vyuHoldCommands true --es vyuOrient portrait --es vyuAddMac "127.0.0.1:$home_port" --es vyuPassword 'Harbor-Lamp-7-Quiet' >/dev/null
 wait_for "$work/pw.log" 'paired with the unattended password' 30 "paired with the unattended password"
 wait_for "$work/pw.log" 'Client connected' 15 "the session after the password"
 if applog | grep -q 'pairing: K made in'; then echo "  K: $(applog | grep -o 'K made in [0-9]* ms' | tail -1)"; fi
@@ -487,27 +487,27 @@ if applog | grep -q 'Harbor'; then echo "FAIL: the password reached the log"; ex
 otp="$(one_time_password pw)"
 adb shell pm clear "$app" >/dev/null
 adb logcat -c
-adb shell am start -n "$activity" --ez sillHoldCommands true --es sillOrient portrait --es sillAddMac "127.0.0.1:$home_port" --es sillPassword "$otp" >/dev/null
+adb shell am start -n "$activity" --ez vyuHoldCommands true --es vyuOrient portrait --es vyuAddMac "127.0.0.1:$home_port" --es vyuPassword "$otp" >/dev/null
 wait_for "$work/pw.log" 'joined with the one-time password' 30 "let in as a guest"
 if applog | grep -q "$otp"; then echo "FAIL: the one-time password reached the log"; exit 1; fi
 if adb shell run-as "$app" ls files 2>/dev/null | grep -q saved-macs.json; then
     adb shell run-as "$app" cat files/saved-macs.json | grep -q '"macs":\[\]' || { echo "FAIL: a guest was saved"; exit 1; }
 fi
 echo "  ok: the guest was saved nowhere"
-echo "16. A sill://pair link from another app: a confirmation, nothing dialed until Pair"
+echo "16. A vyu://pair link from another app: a confirmation, nothing dialed until Pair"
 stop_host
 start_host link --remote
 reverse "$remote_port"
 adb shell pm clear "$app" >/dev/null
 adb logcat -c
-view_link() { adb shell am start -n "$activity" -a android.intent.action.VIEW -d "'$link'" --es sillServiceType _silltest._tcp --ez sillHoldCommands true --es sillOrient portrait >/dev/null; }
+view_link() { adb shell am start -n "$activity" -a android.intent.action.VIEW -d "'$link'" --es vyuServiceType _vyutest._tcp --ez vyuHoldCommands true --es vyuOrient portrait >/dev/null; }
 view_link
 wait_log "link: offered for" 15
 sleep 2
 shot 15-link-confirm
 absent "$work/link.log" "Client connected" "the link dialed nothing by itself"
 absent "$work/link.log" "Remote client connected" "the link reached the host's door no more than that"
-if applog | grep -q 'sill://'; then echo "FAIL: the link reached the log"; exit 1; fi
+if applog | grep -q 'vyu://'; then echo "FAIL: the link reached the log"; exit 1; fi
 echo "  ok: nothing of the link in the log"
 view_link   # again, while the dialog shows: onNewIntent, replacing the offer
 wait_log "link: offered for" 15 2

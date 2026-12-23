@@ -1,5 +1,5 @@
 #!/bin/bash
-# TailnetDiscovery (Sources/SillClient/Mac): the Discovered tab's second source, the Macs on this Mac's own
+# TailnetDiscovery (Sources/VyuClient/Mac): the Discovered tab's second source, the Macs on this Mac's own
 # Tailscale network. What `tailscale status --json` says, which peers are worth probing, where each is
 # dialled, which answered peers get a card beside the Bonjour rows, the tab's one line, and the two switches.
 # Compiled with the files in module.txt as one module (../module.py drops their `import StreamProtocol`).

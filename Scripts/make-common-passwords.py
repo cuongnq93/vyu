@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes Sources/SillHost/CommonPasswords.swift (PasswordPolicy's list) from SecLists' 1,000 most common
+"""Writes Sources/VyuHost/CommonPasswords.swift (PasswordPolicy's list) from SecLists' 1,000 most common
 passwords, at a pinned commit, so the file is the same whenever it is made again. Data only, MIT licensed:
 the file names the source and its licence. usage: Scripts/make-common-passwords.py [REPO_ROOT]"""
 import os, sys, urllib.request
@@ -45,6 +45,6 @@ enum CommonPasswords {{
     ]
 }}
 '''
-dest = os.path.join(root, "Sources/SillHost/CommonPasswords.swift")
+dest = os.path.join(root, "Sources/VyuHost/CommonPasswords.swift")
 open(dest, "w").write(out)
 print(f"wrote {dest}: {len(kept)} entries")

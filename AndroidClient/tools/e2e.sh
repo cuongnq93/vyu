@@ -1,18 +1,18 @@
 #!/bin/bash
-# End to end: the JVM client (AndroidClient/cli) against a real SillHost on loopback. Pairs at the
+# End to end: the JVM client (AndroidClient/cli) against a real VyuHost on loopback. Pairs at the
 # home door with the ask and the printed code, streams the test pattern and taps it; then pairs at
-# the remote door with the printed sill://pair link and streams again.
+# the remote door with the printed vyu://pair link and streams again.
 #
 # The host is a test host only: --synthetic (a test pattern, never this Mac's screen), loopback
 # only, the software encoder, no router, its own identity in a temporary folder, its input logged
-# and never posted. It never touches Sill.app.
+# and never posted. It never touches Vyu.app.
 #   AndroidClient/tools/e2e.sh
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 android="$(cd "$here/.." && pwd)"
 root="$(cd "$android/.." && pwd)"
 source "$android/env.sh"
-work="$(mktemp -d "${TMPDIR:-/tmp}/sill-e2e.XXXXXX")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/vyu-e2e.XXXXXX")"
 host_pid=""
 cleanup() {
     if [ -n "$host_pid" ]; then kill "$host_pid" 2>/dev/null || true; fi
@@ -20,10 +20,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "Building SillHost and the JVM client…"
-(cd "$root" && swift build -c release --product SillHost > "$work/build.log" 2>&1) || { cat "$work/build.log"; exit 1; }
+echo "Building VyuHost and the JVM client…"
+(cd "$root" && swift build -c release --product VyuHost > "$work/build.log" 2>&1) || { cat "$work/build.log"; exit 1; }
 (cd "$android" && ./gradlew -q :cli:installDist)
-cli="$android/cli/build/install/sill-cli/bin/sill-cli"
+cli="$android/cli/build/install/vyu-cli/bin/vyu-cli"
 source "$here/lib/testhost.sh"
 
 echo "1. Home door: the ask, the code, a session"
@@ -39,7 +39,7 @@ check "$work/session-home.out" '^SUMMARY ' "the session ran"
 check "$work/home.log" 'Test input: left mouse down' "the tap reached the host (logged, never posted)"
 stop_host
 
-echo "2. Remote door: the sill://pair link, a session"
+echo "2. Remote door: the vyu://pair link, a session"
 start_host remote --remote
 "$cli" pair-link "$link" --state "$work/device-remote" | tee "$work/pair-remote.out"
 check "$work/pair-remote.out" '^PAIRED ' "paired with the link"

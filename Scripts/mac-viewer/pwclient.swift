@@ -1,9 +1,9 @@
 // TEST ONLY (docs/superpowers/plans/2026-11-06-password-access-and-connect-window.md, Task 9): pairs with a
-// password and runs a session, as Scripts/sillclient.py's --pair-password and --pair-one-time do, on a Mac
-// whose Python has no TLS 1.3: Apple's python3 (3.9.6 with LibreSSL 2.8.3) stops sillclient.py's every TLS
+// password and runs a session, as Scripts/vyuclient.py's --pair-password and --pair-one-time do, on a Mac
+// whose Python has no TLS 1.3: Apple's python3 (3.9.6 with LibreSSL 2.8.3) stops vyuclient.py's every TLS
 // path at "Unsupported protocol version 0x304". It is built from StreamProtocol's own sources, as one module:
 // RemoteTLS (the TLS builder both doors' ends use), PasswordPairing and PairingProof (K and both proofs), so
-// what it sends is what a device sends. Its flags have sillclient.py's shape. It never prints a password or K.
+// what it sends is what a device sends. Its flags have vyuclient.py's shape. It never prints a password or K.
 //
 // Build (Scripts/mac-viewer/loopback.sh does it): Sources/StreamProtocol/*.swift with their
 // `import StreamProtocol` lines dropped, and this file as main.swift, through swiftc.
@@ -11,7 +11,7 @@
 //                [--set=K=V[,K=V]@T]... [--pairing-wanted@T]... [--device=NAME]
 //   --identity=DIR      this client's P-256 key (DIR/key) and the Mac it paired with (DIR/mac, the Mac's key's
 //                       fingerprint), 0600 in a 0700 folder, made on first use: pwclient's own files, not
-//                       sillclient.py's
+//                       vyuclient.py's
 //   --pair-password=P   first, kind 19 `password` at v 2 on a sill-pair/1 connection with no pin (the proofs
 //                       bind both keys); kind 20 printed; an ok has its proof_M and Mac ID checked, then the
 //                       Mac is saved
@@ -25,7 +25,7 @@
 //                       bitrate, captureScale, prioritizeSpeed, virtualDisplay, directWireless, sendAudio;
 //                       booleans take 1/0/true/false/on/off
 //   --pairing-wanted@T  a kind 21 ("show your pairing code", Pair This iPad…) T seconds into the session, as
-//                       sillclient.py's: a paired session's, and a guest's, is ignored by the Mac
+//                       vyuclient.py's: a paired session's, and a guest's, is ignored by the Mac
 //   --device=NAME       the name kind 19 gives (pwclient when left out; the model is always pwclient)
 // Exit: 0 when the pairing asked for was ok and the session asked for ran; 1 when the pairing was refused or
 // failed, or the session was refused; 2 for a bad argument.

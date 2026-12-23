@@ -28,7 +28,7 @@ import Foundation
 /// from the first public build speaks only `sill/1`, and hears kind 22 "update" only inside it, so a
 /// host that no longer serves it still completes that handshake, reads its hello through the gate
 /// and refuses it with "update".
-public enum SillProtocol {
+public enum VyuProtocol {
     public static let current = 1
 }
 
@@ -43,7 +43,7 @@ public enum SillProtocol {
 /// Compared part by part, a missing part counting as 0: "0.10" > "0.9", "1.0.1" > "1.0", and
 /// "v0.4.0" == "0.4". Shown with at least two parts and no trailing zeros beyond them: 0.4.0 is
 /// "0.4", 1 is "1.0", 1.0.1 is "1.0.1".
-public struct SillVersion: Comparable, Hashable, Sendable, CustomStringConvertible {
+public struct VyuVersion: Comparable, Hashable, Sendable, CustomStringConvertible {
     /// The parts, trailing zeros dropped, so "0.4" and "0.4.0" are equal; empty is 0.
     public let components: [Int]
 
@@ -78,7 +78,7 @@ public struct SillVersion: Comparable, Hashable, Sendable, CustomStringConvertib
     }
 
     /// 0: what a device that sends no version counts as.
-    public static let zero = SillVersion(components: [])
+    public static let zero = VyuVersion(components: [])
 
     public var description: String {
         var c = components
@@ -86,7 +86,7 @@ public struct SillVersion: Comparable, Hashable, Sendable, CustomStringConvertib
         return c.map(String.init).joined(separator: ".")
     }
 
-    public static func < (a: SillVersion, b: SillVersion) -> Bool {
+    public static func < (a: VyuVersion, b: VyuVersion) -> Bool {
         for i in 0..<max(a.components.count, b.components.count) {
             let x = i < a.components.count ? a.components[i] : 0
             let y = i < b.components.count ? b.components[i] : 0
@@ -107,7 +107,7 @@ public struct Hello: Codable, Sendable, Equatable {
     public var appVersion: String?
     /// CFBundleVersion: "42". Logged only.
     public var build: String?
-    /// SillProtocol.current: 1. Logged only in this build. The JSON key is "protocol".
+    /// VyuProtocol.current: 1. Logged only in this build. The JSON key is "protocol".
     public var `protocol`: Int?
     /// "iPad (iPad14,1)", as ClientStats.device. The host cleans it (SafeText.label).
     public var device: String?
