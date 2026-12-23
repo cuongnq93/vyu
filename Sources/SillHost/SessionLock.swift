@@ -31,7 +31,7 @@ import os
 /// TEST ONLY, on a test host only (DoorPolicy.isTestHost; TestHooks says elsewhere that each is ignored):
 /// SILL_TEST_LOCKED=1 (this session's screen locked for the run), SILL_TEST_LOCKED_FILE=<path> (read at
 /// each look: 1 screen locked, 2 off console, anything else nothing), SILL_TEST_LOCK_NOTIFY=<name> (the
-/// screen's lock state from a notify name of the test's own, under me.saffer.sill.test.),
+/// screen's lock state from a notify name of the test's own, under io.github.cuongnq93.sill.test.),
 /// SILL_TEST_LOCK_NOTE='<s> <name>[; …]' (notifications delivered to `note` on cue, nothing posted),
 /// SILL_TEST_LOCK_IGNORE_MAC=1 (this Mac's own witnesses read as unlocked and the session dictionary is
 /// never read, so the test's hooks alone decide: a live check runs while this Mac's screen is locked) and

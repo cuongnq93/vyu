@@ -130,7 +130,7 @@ private struct Phone {
 
 func launchModel() {
     typealias K = DeviceKeyPolicy
-    let realTag = Data("me.saffer.sill.device-key".utf8), seTag = Data("me.saffer.sill.device-key.se".utf8)
+    let realTag = Data("io.github.cuongnq93.sill.device-key".utf8), seTag = Data("io.github.cuongnq93.sill.device-key.se".utf8)
 
     // MARK: The rules, case by case
 

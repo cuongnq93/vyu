@@ -520,9 +520,9 @@ check(P.fileReading("1") == .screenLocked && P.fileReading("1\n") == .screenLock
 check(P.fileReading("2") == .offConsole && P.fileReading("2\n") == .offConsole, "the file: 2 is off console")
 check(P.fileReading("0") == nil && P.fileReading("") == nil && P.fileReading(nil) == nil && P.fileReading("yes") == nil
       && P.fileReading("11") == nil && P.fileReading("3") == nil && P.fileReading("12") == nil, "the file: anything else says nothing")
-check(P.testNotifyName("me.saffer.sill.test.lock.1") == "me.saffer.sill.test.lock.1", "a test notify name under the prefix")
-check(P.testNotifyName("com.apple.sessionagent.screenIsLocked") == nil && P.testNotifyName("me.saffer.sill.test.") == nil
-      && P.testNotifyName(nil) == nil && P.testNotifyName("me.saffer.sill.test." + String(repeating: "x", count: 120)) == nil,
+check(P.testNotifyName("io.github.cuongnq93.sill.test.lock.1") == "io.github.cuongnq93.sill.test.lock.1", "a test notify name under the prefix")
+check(P.testNotifyName("com.apple.sessionagent.screenIsLocked") == nil && P.testNotifyName("io.github.cuongnq93.sill.test.") == nil
+      && P.testNotifyName(nil) == nil && P.testNotifyName("io.github.cuongnq93.sill.test." + String(repeating: "x", count: 120)) == nil,
       "never a system name, an empty one or a long one")
 let notes = P.testNotes("3 screenIsLocked; 8.5 com.apple.screenIsUnlocked;10 sessionDidResignActive")
 check(notes?.count == 3 && notes?[0].at == 3 && notes?[0].name == "com.apple.screenIsLocked" && notes?[1].at == 8.5

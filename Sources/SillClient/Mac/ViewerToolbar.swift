@@ -12,7 +12,7 @@ final class ViewerToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate {
     enum Item: String, CaseIterable {
         case windows, apps, desktop, textSize, settings, disconnect
 
-        var identifier: NSToolbarItem.Identifier { NSToolbarItem.Identifier("me.saffer.sill.viewer.\(rawValue)") }
+        var identifier: NSToolbarItem.Identifier { NSToolbarItem.Identifier("io.github.cuongnq93.sill.viewer.\(rawValue)") }
 
         var title: String {
             switch self {
@@ -62,7 +62,7 @@ final class ViewerToolbar: NSObject, NSToolbarDelegate, NSMenuDelegate {
     }
     private static let needSession: Set<Item> = [.windows, .apps, .desktop, .settings]
 
-    let toolbar = NSToolbar(identifier: "me.saffer.sill.viewer")
+    let toolbar = NSToolbar(identifier: "io.github.cuongnq93.sill.viewer")
     private var buttons: [Item: NSButton] = [:]
     private var items: [Item: NSToolbarItem] = [:]
     private let textSize = NSPopUpButton(frame: .zero, pullsDown: true)

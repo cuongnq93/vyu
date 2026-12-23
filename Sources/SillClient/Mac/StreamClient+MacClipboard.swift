@@ -22,7 +22,7 @@ struct ClipboardReceipt: Equatable {
 /// The pasteboard the viewer shares (plan 3's ruling R7): this Mac's clipboard (`NSPasteboard.general`) only
 /// where Sill.app's own run says so (ClientHost.facts.realPasteboard); anywhere else, the bare SillMenuBar
 /// binary and the loopback test among them, a named test pasteboard, `-SillViewerPasteboard NAME` (a name under
-/// me.saffer.sill.test.), by default me.saffer.sill.test.viewer, so no test ever reads or writes the person's
+/// io.github.cuongnq93.sill.test.), by default io.github.cuongnq93.sill.test.viewer, so no test ever reads or writes the person's
 /// clipboard, nor asks macOS's paste privacy about it. The safe board is the default: a client made before
 /// SillMenuBar set the facts would get a test board, never the person's.
 ///
@@ -33,7 +33,7 @@ struct ClipboardReceipt: Equatable {
 /// it. What a call finds comes back on the main queue. `access` alone is asked on the main thread (below).
 final class MacBoard {
     static let shared = MacBoard()
-    static let testPrefix = "me.saffer.sill.test."
+    static let testPrefix = "io.github.cuongnq93.sill.test."
     /// Touched on `queue` alone.
     private let board: NSPasteboard
     /// A named test pasteboard: the bare binary's.

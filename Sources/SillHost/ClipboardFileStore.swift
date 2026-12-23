@@ -9,7 +9,7 @@ import StreamProtocol
 /// as it compiles the iOS session code, so there is one copy of it.
 ///
 /// Where the files that arrive go:
-/// `$TMPDIR/me.saffer.sill.clipboard/<launch>-<side>/<transfer>/<name>`. The side keeps the Mac being
+/// `$TMPDIR/io.github.cuongnq93.sill.clipboard/<launch>-<side>/<transfer>/<name>`. The side keeps the Mac being
 /// viewed and Sill.app's viewer apart: in Sill.app they are one process with one launch ID, and both
 /// take copies. Of one side's own folders the newest `keptTransfers` stay, because the pasteboard
 /// names the newest and a person may paste it minutes later; older ones go as each new copy lands.
@@ -39,7 +39,7 @@ final class ClipboardFileStore {
     /// "viewer", which in Sill.app share that ID.
     init(launch: String, side: String) {
         let base = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-            .appendingPathComponent("me.saffer.sill.clipboard", isDirectory: true)
+            .appendingPathComponent("io.github.cuongnq93.sill.clipboard", isDirectory: true)
         let safe = (launch.isEmpty ? "run" : launch).replacingOccurrences(of: "/", with: "-")
         root = base.appendingPathComponent("\(safe)-\(side)", isDirectory: true)
     }

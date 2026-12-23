@@ -126,7 +126,7 @@ check(decide(plain + [P.ownType, "org.nspasteboard.ConcealedType"], marker: "L0"
 // password plainly, and the look sent it to every device that shared the clipboard, a guest's among them.
 // Each write here is judged as the host's look judges it (HostClipboard.Board's reads, then hostDecides).
 // `.currentHostOnly` (Universal Clipboard stays off it) leaves no type a read can see: no case tells it apart.
-let ownBoard = NSPasteboard(name: NSPasteboard.Name("me.saffer.sill.test.check.\(getpid())"))
+let ownBoard = NSPasteboard(name: NSPasteboard.Name("io.github.cuongnq93.sill.test.check.\(getpid())"))
 func looked(at board: NSPasteboard, launch: String) -> P.HostDecision {
     let types = (board.pasteboardItems ?? []).flatMap { $0.types.map(\.rawValue) }
     return P.hostDecides(types: types, changeCount: board.changeCount, ownChangeCount: nil, launchID: launch,

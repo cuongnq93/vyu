@@ -442,8 +442,8 @@ struct ContentView: View {
 ///   `-Sill.macGroups` writes nothing back (`'{}'` empties). A launch argument outranks what the app
 ///   saves, so under `-Sill.connectionStyle` the switch beside the title changes nothing until the next
 ///   run: to try the switch, write the default instead (with Sill not running, `plutil -replace
-///   Sill.connectionStyle -string list "$(xcrun simctl get_app_container <udid> me.saffer.sill
-///   data)/Library/Preferences/me.saffer.sill.plist"`; a `simctl spawn … defaults write` never reaches
+///   Sill.connectionStyle -string list "$(xcrun simctl get_app_container <udid> io.github.cuongnq93.sill
+///   data)/Library/Preferences/io.github.cuongnq93.sill.plist"`; a `simctl spawn … defaults write` never reaches
 ///   the app), or let `-SillStyleToggleAt <s>[,<s>…]` toggle it at
 ///   those seconds after the connect screen shows, as the switch does (it stores the choice; the
 ///   console says "connect: tiles → list at 4.0 s, …", and "connect: tiles (Sill.connectionStyle unset)"

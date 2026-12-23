@@ -524,7 +524,7 @@ enum LockPolicy {
     /// SILL_TEST_LOCK_NOTIFY: a notify(3) name of the test's own for the screen's lock state, read in
     /// place of `screenStateName` so a test sets it (notify_set_state, notify_post); only a name under
     /// this prefix, never one another process listens to.
-    static let testNotifyPrefix = "me.saffer.sill.test."
+    static let testNotifyPrefix = "io.github.cuongnq93.sill.test."
     static func testNotifyName(_ raw: String?) -> String? {
         guard let raw, raw.hasPrefix(testNotifyPrefix), raw.count > testNotifyPrefix.count, raw.count <= 128 else { return nil }
         return raw
