@@ -9,6 +9,15 @@ build for App Store Connect (TestFlight, below).
 
 ## Placeholders
 
+This fork signs and releases under its own identity (2026-12-23): Apple team **XGUSCP933D**,
+bundle IDs `io.github.cuongnq93.sill.mac` and `io.github.cuongnq93.sill`, releases in
+**cuongnq93/sill**. The dated `[x]` records below (the Developer ID profile of 2026-09-27, the
+App Store Connect record of 2026-09-26, the TestFlight rehearsals) describe the upstream
+project's own certificate, profile and uploads, kept as history: none of them exists for this
+fork, so part 1 is done again from nothing, with the values above. The domain, the support
+address, the App Store record and the Homebrew tap are still upstream's and are not this fork's
+to use.
+
 The domain and the support address are Noah's (confirmed 2026-09-25), and the App Store address
 came with the App Store Connect record (2026-09-26). Each lives in the places listed.
 
@@ -38,7 +47,7 @@ Only the Account Holder can make one.
       developer.apple.com › Certificates, Identifiers & Profiles › + › Developer ID Application,
       with a certificate request from Keychain Access.)
 - [ ] Check: `security find-identity -v -p codesigning` lists
-      `Developer ID Application: … (9B2KKVM937)`.
+      `Developer ID Application: … (XGUSCP933D)`.
 - [ ] Back it up: Keychain Access › My Certificates › the certificate › Export… as a .p12 with a
       password, kept outside the repo. Apple limits how many you can make. Sill's designated
       requirement names the team, not the certificate, so a later certificate from the same team
@@ -57,7 +66,7 @@ Stored in your keychain under one profile name. Either:
       download it only once) and keep it outside the repo, then run
       `xcrun notarytool store-credentials sill-notary --key <path to AuthKey_KEYID.p8> --key-id <KEYID> --issuer <issuer ID>`.
 - [ ] Or an app-specific password: account.apple.com › Sign-In and Security › App-Specific
-      Passwords, then `xcrun notarytool store-credentials sill-notary --apple-id <your Apple ID> --team-id 9B2KKVM937`
+      Passwords, then `xcrun notarytool store-credentials sill-notary --apple-id <your Apple ID> --team-id XGUSCP933D`
       and paste the password when asked.
 
 Give both to the release command, never to your shell profile. `make-app.sh` signs every build
@@ -66,7 +75,7 @@ identity would re-sign your everyday Sill.app, and macOS would ask for Screen Re
 Accessibility again.
 
 ```
-SILL_SIGN_IDENTITY='Developer ID Application: … (9B2KKVM937)' SILL_NOTARY_PROFILE=sill-notary Scripts/release.sh --dry-run
+SILL_SIGN_IDENTITY='Developer ID Application: … (XGUSCP933D)' SILL_NOTARY_PROFILE=sill-notary Scripts/release.sh --dry-run
 ```
 
 To type them once, put the two lines `export SILL_SIGN_IDENTITY=…` and
@@ -228,7 +237,7 @@ write straight to the strong keychain and only your own dev Macs need the reset 
       names the app `Entitlements › com.apple.application-identifier` (`application-identifier` is
       the iOS key, and an app signed with it is killed at launch: docs/keychain-plan.md §9b).
       `make-app.sh --release` prints `identity keychain: data-protection keychain (access group
-      9B2KKVM937.me.saffer.sill.mac)`. It refuses, before it writes an app that macOS would kill
+      XGUSCP933D.io.github.cuongnq93.sill.mac)`. It refuses, before it writes an app that macOS would kill
       at launch, a profile that doesn't grant what `Packaging/SillRelease.entitlements` asks for
       (the application identifier, the team, the keychain group, and any entitlement added to
       that file later), doesn't list the certificate that signed the build, has expired, or
@@ -240,17 +249,17 @@ write straight to the strong keychain and only your own dev Macs need the reset 
       secure timestamp before then keeps launching (not something this Mac can test yet); a build
       after it needs a new Developer ID certificate (§1) and then the profile with it: on the
       developer site, edit "Sill Developer ID" to use the new certificate (or make a new Developer ID
-      profile for `me.saffer.sill.mac`), download it, and replace
+      profile for `io.github.cuongnq93.sill.mac`), download it, and replace
       `Packaging/embedded.provisionprofile` and the backups. Until then make-app.sh refuses: "lists
       the certificates […], not the one that signed this build".
 - To make one again from nothing (another team, a lost account): on developer.apple.com register
-      the explicit App ID `me.saffer.sill.mac`, then a provisioning profile of type Developer ID
+      the explicit App ID `io.github.cuongnq93.sill.mac`, then a provisioning profile of type Developer ID
       for macOS with that App ID and the Developer ID Application certificate, and download it. (The
       plan's other way, `xcodebuild -allowProvisioningUpdates` from a throwaway macOS target with
       Keychain Sharing, registers the same things from Xcode and may prompt for your Apple Account;
       a background or CI run must not do either.)
-- One team, two certificates: both identities on this Mac are team **9B2KKVM937** (the
-      Apple Development certificate's name ends in HG877AGTQ7, your own member ID, not a team). The
+- One team, two certificates: both identities on this Mac are team **XGUSCP933D** (the
+      Apple Development certificate's name ends in your own member ID, not a team). The
       profile lists only the Developer ID certificate, so only the Developer ID build carries the
       profile and the access group; a development build (make-app.sh's default) must **not** — it
       keeps `SillDebug.entitlements` and the login keychain. Signed with the Apple Development
@@ -271,7 +280,7 @@ write straight to the strong keychain and only your own dev Macs need the reset 
       key and Mac ID on its first hardened launch (any device paired to it re‑pairs). Remote access
       is off by default and home pairing has not shipped publicly, so this is near zero. To start
       clean, delete the legacy items by hand — `for a in recognition-key paired-devices
-      require-pairing; do security delete-generic-password -s me.saffer.sill.remote -a $a; done`, and
+      require-pairing; do security delete-generic-password -s io.github.cuongnq93.sill.remote -a $a; done`, and
       the "Sill Remote Access" key in Keychain Access — and re‑pair. On a Mac you own, never in CI.
 
 ### 6. Homebrew
@@ -284,7 +293,7 @@ comes later, when the cask qualifies (below).
       `saffsanity/sill`. It holds `Casks/sill.rb` (the release's `Sill.dmg` by its version and
       SHA-256, `depends_on arch: :arm64` and `depends_on macos: :sonoma` as the app's own
       Info.plist and binary say, a livecheck on the latest GitHub release, and a `zap` for
-      `~/Library/Logs/Sill` and `~/Library/Preferences/me.saffer.sill.mac.plist`, all Sill leaves
+      `~/Library/Logs/Sill` and `~/Library/Preferences/io.github.cuongnq93.sill.mac.plist`, all Sill leaves
       outside the keychain), a README and Sill's license. Its workflow is the one `brew tap-new`
       writes, for casks only (`brew test-bot --only-cleanup-before`, `--only-setup` and
       `--only-tap-syntax`: style, `readall` and `audit`), and `brew audit --cask --online
@@ -398,7 +407,7 @@ comes later, when the cask qualifies (below).
       (metadata §8).
 - [ ] Publish: `Scripts/release.sh --publish` (with the same two variables), or a pushed tag with
       the release workflow ("Releasing from GitHub Actions" below), creates the GitHub Release
-      `v<version>` in Saffsanity/sill with the assets `Sill.dmg`, `Sill.dmg.sha256`, `Sill.zip` and
+      `v<version>` in cuongnq93/sill with the assets `Sill.dmg`, `Sill.dmg.sha256`, `Sill.zip` and
       `Sill.zip.sha256`; before it builds, `--publish` checks that origin has the tag and that it
       names HEAD (the workflow's checkout is the commit its run was started for, with every tag,
       and it stops when the tag no longer names it). The site's Download button links
@@ -408,7 +417,7 @@ comes later, when the cask qualifies (below).
       Saffsanity/sill is since 2026-09-26. While it was private,
       `SILL_RELEASE_REPO=Saffsanity/sill-site` was the way out (with download.html's three GitHub
       links pointed there too); release.sh still warns that no Sill.app offers a release published
-      anywhere but Saffsanity/sill, so leave `SILL_RELEASE_REPO` unset (in `~/.sill-release` and as
+      anywhere but cuongnq93/sill, so leave `SILL_RELEASE_REPO` unset (in `~/.sill-release` and as
       a repository variable). One way or the other for a version: pushing the tag, which a local
       `--publish` needs first, also starts the release workflow. With `SILL_SIGN_IN_CI` set to
       `true` that run publishes the release once Noah approves it (Releasing from GitHub Actions ›
@@ -417,13 +426,13 @@ comes later, when the cask qualifies (below).
       way). Neither the variable nor any secret is set on 2026-09-27, so a pushed tag only verifies.
 - [ ] Release notes: `--publish` gives the release a one-line body (the version, the build and
       both SHA-256). Replace it with the release's notes, keeping that line as their last, with
-      `gh release edit v<version> --repo Saffsanity/sill --notes-file <notes>` (as for v0.3.0 and
+      `gh release edit v<version> --repo cuongnq93/sill --notes-file <notes>` (as for v0.3.0 and
       v0.3.1): what is new, the requirements, which device builds go with it, and how to check the
       download. The update check opens the release's page, so this is what every Sill.app that
       offers the update shows first.
 - [ ] Check what was published, signed out: `gh release view v<version> --json assets` lists the
       four assets; `curl -sSLo` each of Sill.dmg and Sill.zip from
-      `https://github.com/Saffsanity/sill/releases/latest/download/<name>`, `shasum -c` against its
+      `https://github.com/cuongnq93/sill/releases/latest/download/<name>`, `shasum -c` against its
       `.sha256`, `spctl -a -vv -t open --context context:primary-signature` on the image and
       `spctl -a -vv -t exec` on the Sill.app inside each ("Notarized Developer ID"), and the app's
       `CFBundleShortVersionString` and `CFBundleVersion`.
@@ -534,7 +543,7 @@ when asked):
 - [ ] The keychain profile in place: `Packaging/embedded.provisionprofile` (git-ignored; part 1 §5,
       "Sill Developer ID"). This release must be built with it: `make-app.sh --release`, which
       release.sh runs, prints `identity keychain: data-protection keychain (access group
-      9B2KKVM937.me.saffer.sill.mac)` and release.sh "Identity keychain: data-protection". Without
+      XGUSCP933D.io.github.cuongnq93.sill.mac)` and release.sh "Identity keychain: data-protection". Without
       it the build falls back to the login keychain and says so: stop, since the notes tell users
       their Mac's keys moved. The rehearsal (`release.sh --dry-run`) shows the same lines first.
 - [ ] Then `Scripts/release.sh --publish` from the same commit (part 1 §2's variables), the notes
@@ -584,7 +593,7 @@ come from the Mac).
       that). Its What to Test as soon as it shows.
 - [ ] The keychain profile in place and the rehearsal, as for the pairing release
       (`release.sh --dry-run` says "identity keychain: data-protection keychain (access group
-      9B2KKVM937.me.saffer.sill.mac)" and Sill 0.5.1), then `Scripts/release.sh --publish` from
+      XGUSCP933D.io.github.cuongnq93.sill.mac)" and Sill 0.5.1), then `Scripts/release.sh --publish` from
       the tag, the notes over its one-line body (`gh release edit v0.5.1 --notes-file …`), the
       site republished at once, and the check of what was published, signed out.
 - [ ] The App Store, once 0.5 is Ready for Distribution (App Store Connect adds a version only
@@ -617,7 +626,7 @@ App Store profile "iOS Team Store Provisioning Profile: me.saffer.sill". Then th
 | Platforms | iOS |
 | Name | `Sill – Mac Streaming`, with an en dash (metadata §2): "Sill" was taken, and the record, first "Sill – Window Streaming", has this name since 2026-09-26 (PR #28) |
 | Primary Language | English (U.S.) |
-| Bundle ID | `me.saffer.sill`, listed as "XC me saffer sill - me.saffer.sill" |
+| Bundle ID | `io.github.cuongnq93.sill`, listed as "XC io github cuongnq93 sill - io.github.cuongnq93.sill" |
 | SKU | `sill-ios` (never shown; can't change) |
 | User Access | Full Access |
 
@@ -692,7 +701,7 @@ Scripts/release-ios.sh --privacy-report   # what the archive's privacy manifest 
 
 - It needs Xcode 27.1 or a later Xcode 27 selected (it refuses any other: since the iPhone Duo's
   layouts, the app needs the iOS 27.1 SDK, and it checks that the .ipa's app was built with it,
-  docs/iphone-duo-plan.md) and the Apple Account of team 9B2KKVM937 in Xcode › Settings ›
+  docs/iphone-duo-plan.md) and the Apple Account of team XGUSCP933D in Xcode › Settings ›
   Accounts, which signs and uploads. Uploading takes Account Holder, Admin, App
   Manager or Developer; signing with the cloud-managed certificate takes Account Holder or Admin
   (or the permission Access to Cloud Managed Distribution Certificate in Users and Access). Or an
@@ -719,7 +728,7 @@ Scripts/release-ios.sh --privacy-report   # what the archive's privacy manifest 
   pull request with the next build number: the numbers keep counting across versions (0.5.1's
   first build is 4, after 0.5's 1 to 3) rather than starting again at 1.
 - The rehearsal on 2026-09-26 (main at 6f2a934, whose iOS app is 150f781's): archive and export in
-  49 s, Sill.ipa 2.0 MB, signed "Apple Distribution: NOAH WILLIAM SAFFER (9B2KKVM937)" (cloud
+  49 s, Sill.ipa 2.0 MB, signed "Apple Distribution: NOAH WILLIAM SAFFER (XGUSCP933D)" (cloud
   managed), the App Store profile until 2027-09-26, entitlements `application-identifier`
   9B2KKVM937.me.saffer.sill, `beta-reports-active` true, get-task-allow false, no keychain or
   Apple Account prompt. Again on 2026-09-27 (main at 643af6b, PRs #30 to #36 in): 46 s, Sill.ipa
@@ -877,7 +886,7 @@ What a nightly is:
   nightly was (by hand, 2026-10-29) and as every release is since 0.6.0 (Noah, 2026-11-02: "D1 -
   Universal"; release.yml's publish job sets it too; 0.5.1 and earlier were Apple silicon only); notarized and stapled, checked as Gatekeeper will check it, in a zip and a disk image
   named `Sill-nightly-<yyyymmdd>-<sha7>.dmg` and `.zip`, each with its `.sha256`, on the pre-release
-  [`nightly`](https://github.com/Saffsanity/sill/releases/tag/nightly). One pre-release for all
+  [`nightly`](https://github.com/cuongnq93/sill/releases/tag/nightly). One pre-release for all
   the nights: its tag `nightly` moves to each night's commit, its notes say what a nightly is, list the
   newest files with their SHA-256, give Sill for iPhone and iPad's public beta link (release.sh's
   `nightly_testflight_link`: every night's notes replace the last, so a new link is changed there
@@ -934,7 +943,7 @@ For a nightly tester:
 - Pairing: a nightly is signed by the same Developer ID team, with the same bundle ID and the same
   provisioning profile as the release, so it reads the same data-protection keychain items (part 1
   §5): the same Mac ID, key and paired devices. A device paired with the release stays paired with a
-  nightly, and back. The settings (`me.saffer.sill.mac`) and the Screen Recording and Accessibility
+  nightly, and back. The settings (`io.github.cuongnq93.sill.mac`) and the Screen Recording and Accessibility
   permissions (granted to the bundle ID and the designated requirement, which names the team) carry
   over too. That is why a nightly refuses to build without the profile.
 - The update check never offers a nightly: it reads only
@@ -1151,20 +1160,19 @@ step 4), in this order:
 1. The two environments, with their rules, then a look at them. With `gh` (written from GitHub's
    REST reference, "Create or update an environment" and "Create a deployment branch policy", on
    2026-10-29; not run here, as no repository was at hand to try them on), from the repository's
-   folder; 19507835 is Saffsanity's user ID (`gh api users/Saffsanity --jq .id`), and
-   `prevent_self_review` stays false because Noah is the one who pushes the tag and the one who
-   approves:
+   folder; put your own GitHub user ID in place of `<your user ID>` (`gh api user --jq .id`), and
+   `prevent_self_review` stays false because the same person pushes the tag and approves it:
 
    ```
-   gh api -X PUT repos/Saffsanity/sill/environments/release --input - <<'EOF'
-   {"prevent_self_review": false, "reviewers": [{"type": "User", "id": 19507835}],
+   gh api -X PUT repos/cuongnq93/sill/environments/release --input - <<'EOF'
+   {"prevent_self_review": false, "reviewers": [{"type": "User", "id": <your user ID>}],
     "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
    EOF
-   gh api -X POST repos/Saffsanity/sill/environments/release/deployment-branch-policies -f name='v*' -f type=tag
-   gh api -X PUT repos/Saffsanity/sill/environments/nightly --input - <<'EOF'
+   gh api -X POST repos/cuongnq93/sill/environments/release/deployment-branch-policies -f name='v*' -f type=tag
+   gh api -X PUT repos/cuongnq93/sill/environments/nightly --input - <<'EOF'
    {"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
    EOF
-   gh api -X POST repos/Saffsanity/sill/environments/nightly/deployment-branch-policies -f name=main -f type=branch
+   gh api -X POST repos/cuongnq93/sill/environments/nightly/deployment-branch-policies -f name=main -f type=branch
    ```
 
    Or by hand: Settings › Environments › New environment `release`, Required reviewers: Noah,
@@ -1173,12 +1181,12 @@ step 4), in this order:
    `main`. Either way, look:
 
    ```
-   gh api repos/Saffsanity/sill/environments --jq '.environments[] | {name, reviewers: [.protection_rules[] | select(.type == "required_reviewers") | .reviewers[].reviewer.login], refs: .deployment_branch_policy}'
-   gh api repos/Saffsanity/sill/environments/release/deployment-branch-policies --jq '.branch_policies[] | "\(.type) \(.name)"'
-   gh api repos/Saffsanity/sill/environments/nightly/deployment-branch-policies --jq '.branch_policies[] | "\(.type) \(.name)"'
+   gh api repos/cuongnq93/sill/environments --jq '.environments[] | {name, reviewers: [.protection_rules[] | select(.type == "required_reviewers") | .reviewers[].reviewer.login], refs: .deployment_branch_policy}'
+   gh api repos/cuongnq93/sill/environments/release/deployment-branch-policies --jq '.branch_policies[] | "\(.type) \(.name)"'
+   gh api repos/cuongnq93/sill/environments/nightly/deployment-branch-policies --jq '.branch_policies[] | "\(.type) \(.name)"'
    ```
 
-   `release` with the reviewer `Saffsanity`, `nightly` with none, both with
+   `release` with the reviewer `cuongnq93`, `nightly` with none, both with
    `"custom_branch_policies": true`; then `tag v*` alone, and `branch main` alone. A `refs` of `null`
    lets any branch or tag in: fix that before going on.
    A POST answered 404 found its environment without `custom_branch_policies` (the PUT before it

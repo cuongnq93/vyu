@@ -54,7 +54,7 @@ Known, and not fixed yet:
 
 - Sill for Mac's list of the other Macs it connects to as a client, with the
   keys it checks them by, lives in its preferences
-  (`me.saffer.sill.mac`). It no longer takes that list from a launch argument,
+  (`io.github.cuongnq93.sill.mac`). It no longer takes that list from a launch argument,
   but another app of the same user, unsandboxed, can rewrite it with
   `defaults write`, and so put a Mac with its own key under the name of one of
   yours. Keeping the list in the keychain would close this.

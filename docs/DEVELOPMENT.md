@@ -53,7 +53,7 @@ Scripts/make-app.sh --install --open
 ```
 
 That builds the `SillMenuBar` executable with SwiftPM, wraps it into
-`Sill.app` (bundle ID `me.saffer.sill.mac`, the icon compiled from
+`Sill.app` (bundle ID `io.github.cuongnq93.sill.mac`, the icon compiled from
 `design/AppIcon.svg`), signs it with your Apple Development identity, quits a
 running Sill (its streamed window goes home first), replaces
 `/Applications/Sill.app` and opens it. Run the same command after every change.
@@ -124,7 +124,7 @@ much): Low 4 Mbps (for a slow link away from home), Efficient 8, Balanced 15
 Extreme 150. Ultra and Extreme need the
 USB cable or very fast Wi-Fi; if the picture lags (the device's frame age in
 the menu climbs), step down. Any other value from 1 to 200 Mbps can be set by
-hand (quit Sill, `defaults write me.saffer.sill.mac bitrate -int 60000000`,
+hand (quit Sill, `defaults write io.github.cuongnq93.sill.mac bitrate -int 60000000`,
 open it again) and shows as Custom; a device can pick only the presets.
 
 Virtual Display is on by default (2026-10-27): on a Mac whose `virtualDisplay`
@@ -134,12 +134,12 @@ it was when it stops. The default is registered, never written
 (`HostConfig.app` in `HostSettings`), so a key set from the menu, Settings ›
 Virtual Display or a device always wins: a Mac that turned it off keeps it
 off. To go back to the default, quit Sill, run `defaults delete
-me.saffer.sill.mac virtualDisplay` and open it again. The command-line host
+io.github.cuongnq93.sill.mac virtualDisplay` and open it again. The command-line host
 keeps it off unless it runs with `--virtual-display`.
 
 The log: `tail -F ~/Library/Logs/Sill/Sill.log` (`-F`, not `-f`: at 10 MB the
 file moves to Sill.1.log and a new one starts), or Show Log… in the menu.
-Settings: `defaults read me.saffer.sill.mac`.
+Settings: `defaults read io.github.cuongnq93.sill.mac`.
 
 Updates: Sill checks for none. It asks no server whether a newer Sill exists,
 offers nothing in its menu or in Settings, and downloads and installs nothing
@@ -251,7 +251,7 @@ with the rate (the knob is per 60 fps, 1–200 Mbps).
    `NSBonjourServices = [_sill._tcp]`, the camera text for the pairing scanner
    and the `sill` URL scheme (a pairing link always asks before it pairs).
 2. Target → Signing & Capabilities → pick your team. Change the bundle
-   identifier if `me.saffer.sill` collides with something (it does on any team
+   identifier if `io.github.cuongnq93.sill` collides with something (it does on any team
    but the project's own).
 3. Run on a real device on the same Wi-Fi (or with Direct Wireless Connection
    on in Sill on the Mac). Tap the Mac's name; the first time, pair it (Pairing
@@ -470,9 +470,9 @@ the package reference. Nothing else. A new source file needs its four
 - Grants survive rebuilds because every build is signed with the same
   identity. If they ever go stale (the switch is on in System Settings but Sill
   still can't capture or click): quit Sill, run `tccutil reset ScreenCapture
-  me.saffer.sill.mac` and `tccutil reset Accessibility me.saffer.sill.mac`,
-  then `defaults delete me.saffer.sill.mac askedScreenRecording` and
-  `defaults delete me.saffer.sill.mac askedAccessibility`, open Sill again and
+  io.github.cuongnq93.sill.mac` and `tccutil reset Accessibility io.github.cuongnq93.sill.mac`,
+  then `defaults delete io.github.cuongnq93.sill.mac askedScreenRecording` and
+  `defaults delete io.github.cuongnq93.sill.mac askedAccessibility`, open Sill again and
   use Allow… in Settings › Permissions. The `defaults` step matters: Sill
   shows each system alert only once and remembers that it did, so without it
   Allow… only opens System Settings, where the reset has removed Sill from both
@@ -497,7 +497,7 @@ and its Settings window and menu show it; the change applies to every connected
 device, and a streaming setting restarts the stream for a moment. A device away
 from home sets the away quality instead (Remote access, below). To put one
 setting back to its default, quit Sill, run `defaults delete
-me.saffer.sill.mac <key>` (`bitrate`, `maxFPS`, `captureScale`, `awayBitrate`,
+io.github.cuongnq93.sill.mac <key>` (`bitrate`, `maxFPS`, `captureScale`, `awayBitrate`,
 `awayCaptureScale`, `prioritizeSpeed`, `virtualDisplay`, `sendAudio` or
 `directWireless`) and open Sill again.
 
@@ -523,7 +523,7 @@ sound's bytes count in remote pacing's backlog, which drops frames and never
 the sound. The log says what the sound is of ("Audio: capturing Safari's sound
 (every window of it).") and why it stops; the stats line gains `aud.in`,
 `aud.out`, `aud.sent`, `aud.drop` and `aud.gap` while it runs. `defaults
-delete me.saffer.sill.mac sendAudio` puts it back to off. docs/audio-plan.md
+delete io.github.cuongnq93.sill.mac sendAudio` puts it back to off. docs/audio-plan.md
 has the design.
 
 On the device, the Settings panel's Mute switch (right under Send Audio, off by default, for every
@@ -1197,13 +1197,13 @@ reads nothing, what is copied meanwhile is never sent, the log says so once,
 and Settings › General says why under the switch, with "Allow in System
 Settings…" (which, while macOS has not asked about Sill yet, makes one read on
 that click so macOS asks and lists Sill there). A device's text is still
-written. To try it with Sill.app: `defaults write me.saffer.sill.mac
+written. To try it with Sill.app: `defaults write io.github.cuongnq93.sill.mac
 EnablePasteboardPrivacyDeveloperPreview -bool yes`, relaunch Sill, and
-`defaults delete me.saffer.sill.mac EnablePasteboardPrivacyDeveloperPreview`
+`defaults delete io.github.cuongnq93.sill.mac EnablePasteboardPrivacyDeveloperPreview`
 after.
 
 A synthetic host never touches this Mac's clipboard: it shares a pasteboard of
-its own, `me.saffer.sill.test.<pid>`, or the one TEST ONLY
+its own, `io.github.cuongnq93.sill.test.<pid>`, or the one TEST ONLY
 `SILL_TEST_PASTEBOARD=<name>` names, which a test writes and reads with
 `NSPasteboard(name:)`; `SILL_TEST_CLIPBOARD_LOG=1` prints each decision ("change
 4 not sent (marked)") with sizes, never text; `SILL_TEST_CLIPBOARD_ACCESS` gives
@@ -1247,7 +1247,7 @@ goes as text. A folder or a package is not copied yet, and says so; a copy is
 restartable, not resumable, so a move or a lost connection ends it.
 
 The files that arrive go to
-`$TMPDIR/me.saffer.sill.clipboard/<launch>/<transfer>/` and onto the clipboard
+`$TMPDIR/io.github.cuongnq93.sill.clipboard/<launch>/<transfer>/` and onto the clipboard
 as file URLs; every other launch's folder goes when a copy arrives, and the
 newest two of this launch stay. While a copy crosses, the viewer's Settings
 popover shows how far it has got with a Cancel, and both Macs log one line at
@@ -1335,7 +1335,7 @@ Sill.app ignores each with a line):
   anything else nothing. `echo 1 > $F`, `echo 2 > $F`, `echo 0 > $F` lock,
   switch and unlock a running host.
 - `SILL_TEST_LOCK_NOTIFY=<name>`: the screen's lock state from a notify name of
-  your own, under `me.saffer.sill.test.`; set it with `notify_set_state` and
+  your own, under `io.github.cuongnq93.sill.test.`; set it with `notify_set_state` and
   `notify_post` (Python's ctypes has both) for the immediate path the CLI has.
 - `SILL_TEST_LOCK_NOTE='<s> <name>[; <s> <name>]'`: a notification delivered
   to the host's handler s seconds after it starts (`screenIsLocked`,
@@ -1350,7 +1350,7 @@ Sill.app ignores each with a line):
 `sillclient.py`'s window list line ends in `locked=1` (and `offConsole=1`)
 while the host says so; `--dump=DIR` saves what arrived when, the parameter
 sets and the keyframes; `--raw7` (an app launch, for a bundle under
-`me.saffer.sill.test.` only) and `--raw15` (a window's traffic light) send what
+`io.github.cuongnq93.sill.test.` only) and `--raw15` (a window's traffic light) send what
 a locked Mac refuses. `Scripts/lock-check/live.py OUT` runs a test host through
 locks, a switch, the unlock's settle, the flap and a start while locked, with
 clients reading frames, and decodes their keyframes
@@ -1497,7 +1497,7 @@ paired for Remote Access connects at home with no further step.
   the login keychain; remove devices in Settings › Devices. A Sill.app you build
   yourself without the Developer ID provisioning profile keeps them in Keychain
   Access › login (the key "Sill Remote Access" and the passwords of service
-  `me.saffer.sill.remote`); deleting those makes that build new to every
+  `io.github.cuongnq93.sill.remote`); deleting those makes that build new to every
   device, and every device pairs again. The two keychains are separate, so
   switching between the download and a build of your own also changes the
   Mac's key.
@@ -1525,7 +1525,7 @@ come later.
   both fields with four groups of four letters and digits and shows it, with
   Copy, to write down. The Mac keeps no password: it keeps K, the password's
   PBKDF2 (600,000 rounds, salted with the Mac's key), signed by the Mac's key,
-  in the keychain item of service `me.saffer.sill.remote`, account
+  in the keychain item of service `io.github.cuongnq93.sill.remote`, account
   `password-verifier` (in the data-protection keychain in the Sill for Mac you
   download, in the login keychain in a build of your own without the
   provisioning profile). A device that types it pairs as with the code, and
@@ -1707,12 +1707,12 @@ is the host to pair with for good.
 
 To start over on the Mac: quit Sill, then `for k in remoteAccess remotePort
 internetAccess remoteAddressName remoteDevicesSeen; do defaults delete
-me.saffer.sill.mac $k; done`. The downloaded Sill for Mac (0.4.0 and later)
+io.github.cuongnq93.sill.mac $k; done`. The downloaded Sill for Mac (0.4.0 and later)
 keeps the Mac's identity, its paired devices and Require pairing in the
 data-protection keychain, not the login keychain: remove devices in Settings ›
 Devices. A Sill.app you build yourself without the Developer ID provisioning
 profile keeps them in Keychain Access › login: the key "Sill Remote Access" and
-the passwords of service `me.saffer.sill.remote`. Deleting those makes that
+the passwords of service `io.github.cuongnq93.sill.remote`. Deleting those makes that
 build new to every device, which must pair again. On the device, a paired
 Mac's row has Forget in its menu (touch and hold).
 
@@ -1796,7 +1796,7 @@ window first draws its Macs group: no browsing, no socket, no CPU before that.
   and digits only), so "Noah's MacBook Pro" and "noahs-macbook-pro" are one. Names that differ in more than
   punctuation are two, and that Mac shows twice.
 
-Its settings are in Sill's domain, `me.saffer.sill.mac`: `Sill.savedMacs`, `Sill.shareClipboard`,
+Its settings are in Sill's domain, `io.github.cuongnq93.sill.mac`: `Sill.savedMacs`, `Sill.shareClipboard`,
 `Sill.captureSystemShortcuts`, `Sill.viewerFullWindow`, `Sill.soundMuted`, `Sill.clipboardHandled`,
 `Sill.discoverLocalNetwork`, `Sill.discoverTailnet`. Its device key is in the keychain
 the host's identity uses (the data-protection keychain for a build with the entitlement, else the login
@@ -1826,8 +1826,8 @@ this Mac's loopback:
   (loopback.sh's tailnet run: canned JSON naming a Mac at `127.0.0.1`, where a synthetic host's remote
   door listens on 7455). The probe itself is the real one. Sill.app ignores it.
 - `SILL_TEST_DEVICE_DIR=<dir>`: the device key in that folder (0600 in a 0700 folder), never a keychain.
-- `-SillViewerPasteboard <name>`: the client's clipboard, a pasteboard under `me.saffer.sill.test.` (default
-  `me.saffer.sill.test.viewer`); the bare binary never uses this Mac's clipboard.
+- `-SillViewerPasteboard <name>`: the client's clipboard, a pasteboard under `io.github.cuongnq93.sill.test.` (default
+  `io.github.cuongnq93.sill.test.viewer`); the bare binary never uses this Mac's clipboard.
 - `-Sill.soundMuted 1`: the client muted for the run.
 - `-SillViewerInputScript '<t> <step>; …'`, t seconds after the first picture, through the viewer's own entry
   points, refused unless the host is on loopback and gives no version: `move X,Y`, `click X,Y`, `rclick X,Y`,
@@ -1895,15 +1895,15 @@ both Macs, at home and through Tailscale:
 12. The clipboard: copy in TextEdit here, click the viewer, ⌘V there; copy there, ⌘V here; something copied before
     Connect never reaches the other Mac (⌘V there pastes what it had); a copy made here during a reconnect, with
     the viewer key, goes when the session comes back; Share Clipboard off and on; macOS's paste privacy (`defaults
-    write me.saffer.sill.mac EnablePasteboardPrivacyDeveloperPreview -bool yes`, then delete it): Settings says
+    write io.github.cuongnq93.sill.mac EnablePasteboardPrivacyDeveloperPreview -bool yes`, then delete it): Settings says
     why, Allow in System Settings… opens Paste from Other Apps; Universal Clipboard: text from the other Mac does
     not reach the iPhone; two Macs viewing each other echo neither clipboard nor input; known: text an iPad pasted
     on this Mac does not go on to the other Mac. With macOS's paste privacy on at the opening: `defaults write
-    me.saffer.sill.mac EnablePasteboardPrivacyDeveloperPreview -bool yes`, Quit Sill and open it again; copy
+    io.github.cuongnq93.sill.mac EnablePasteboardPrivacyDeveloperPreview -bool yes`, Quit Sill and open it again; copy
     something here, open the viewer, then Settings' Allow in System Settings… (answer macOS's alert, set Sill to
     Allow in Paste from Other Apps) and make the viewer key: what was copied before it opened does not arrive
     there (⌘V there pastes what it had), and the next copy here does once the viewer is key again; then `defaults
-    delete me.saffer.sill.mac EnablePasteboardPrivacyDeveloperPreview` and open Sill again.
+    delete io.github.cuongnq93.sill.mac EnablePasteboardPrivacyDeveloperPreview` and open Sill again.
 13. Sound: Send Audio on, the other Mac heard; Mute; headphones in and out; another output device.
 14. Sleep: this Mac sleeps with a session and wakes: the browser is made again and the session comes back by
     itself; a key held as it slept is not stuck there; the other Mac asleep; this Mac put to sleep and the
@@ -2197,7 +2197,7 @@ settings in the defaults domain `SillMenuBar` (delete it after), and takes:
 Sill.app itself ignores every `-Sill…After` argument, `-SillTestScreenHeight`,
 `-SillSettingsShot`, `-SillMainWindowShot` and `-requirePairing`, with one line each. Sill.app here is
 its code wherever it runs from, known by what it is, not by its folder's name
-(`AppIdentity`, `Tests/checks/test-host`): signed as `me.saffer.sill.mac` or
+(`AppIdentity`, `Tests/checks/test-host`): signed as `io.github.cuongnq93.sill.mac` or
 with any certificate (or a signature it can't read), a bundle whose identifier
 is Sill's, or a `.app`. Only the bare binary as `swift build` makes it (the
 linker's ad hoc signature, no Info.plist) takes the hooks; a copy of it in a
@@ -2205,7 +2205,7 @@ scratch bundle with Sill's Info.plist ignores them too. Sill.app's code in a
 folder that is not a `.app` (a renamed copy, a link to its executable, that
 scratch bundle) says why first, a renamed copy of Sill.app as: "Running from
 …/Sill.bin, which is not a .app, as Sill.app itself (signed
-me.saffer.sill.mac): it takes no test hook."
+io.github.cuongnq93.sill.mac): it takes no test hook."
 
 `--encoder-selftest` and `--virtual-display-selftest` work in the app too.
 
@@ -2256,7 +2256,7 @@ simulator:
   the list main showed by default before. A launch argument outranks the
   switch beside the title, so to try the switch write the default instead
   (with Sill not running, `plutil -replace Sill.connectionStyle -string list
-  "$(xcrun simctl get_app_container <udid> me.saffer.sill data)/Library/Preferences/me.saffer.sill.plist"`;
+  "$(xcrun simctl get_app_container <udid> io.github.cuongnq93.sill data)/Library/Preferences/io.github.cuongnq93.sill.plist"`;
   a `simctl spawn … defaults write` never reaches the app), or let `-SillStyleToggleAt <s>[,<s>…]` toggle
   it at those seconds after the connect screen shows, as the switch does (the
   choice is stored); the console says `connect: tiles (Sill.connectionStyle
@@ -2290,7 +2290,7 @@ simulator:
   (-65569), so the device makes it again after 1, 2, 4… s; the simulator's
   browsers use this Mac's own mDNSResponder, which never cuts them. Sending the
   app to the background and back (`xcrun simctl launch <udid>
-  com.apple.Preferences`, then `xcrun simctl launch <udid> me.saffer.sill`)
+  com.apple.Preferences`, then `xcrun simctl launch <udid> io.github.cuongnq93.sill`)
   makes the network browser again, and the nearby one if it runs. The console
   says "browser: …", and the automatic reconnect's dials "reconnect: …".
   `-SillConnectCase asleep` shows the connect screen's line after three dials
@@ -2673,9 +2673,9 @@ inside), and prints both files' paths and SHA-256. With `--publish` it then
 makes the GitHub Release (Sill.dmg, Sill.zip and their `.sha256` files),
 and refuses to start unless origin has the tag and it names HEAD (gh would
 otherwise make the tag from the default branch); a `SILL_RELEASE_REPO` other
-than Saffsanity/sill gets a warning, since no Sill.app offers a release
+than cuongnq93/sill gets a warning, since no Sill.app offers a release
 published there. It needs
-`SILL_SIGN_IDENTITY='Developer ID Application: … (9B2KKVM937)'` and
+`SILL_SIGN_IDENTITY='Developer ID Application: … (XGUSCP933D)'` and
 `SILL_NOTARY_PROFILE` (a profile saved with `xcrun notarytool
 store-credentials sill-notary`), and refuses to start without them. Give
 both on the release command itself, never in your shell profile: `make-app.sh`
@@ -2734,7 +2734,7 @@ trashes the running Sill's settings and log.
 
 The iOS app goes to App Store Connect (TestFlight, then the App Store) from
 `Scripts/release-ios.sh`: a Release archive signed by Xcode's automatic
-signing on team 9B2KKVM937, exported as `.build/ios/export/Sill.ipa` and
+signing on team XGUSCP933D, exported as `.build/ios/export/Sill.ipa` and
 checked (the version and build, the export compliance key, the Local Network
 and camera strings, the privacy manifest, an App Store signature and
 profile), and with `--upload` uploaded. `--bump` gives each upload of a

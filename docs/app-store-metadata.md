@@ -2,7 +2,7 @@
 
 Everything App Store Connect asks for the iOS app, in the order it asks, ready
 to paste, and what App Review needs to try it: the review notes, the demo video
-and the screenshots. Only the iOS app (bundle ID `me.saffer.sill`) goes through
+and the screenshots. Only the iOS app (bundle ID `io.github.cuongnq93.sill`) goes through
 App Store Connect. Sill for Mac ships outside it, as a Developer ID download.
 
 Every text block below was measured against its limit (see "Checked for this
@@ -126,7 +126,7 @@ Apps › + › New App:
 | Platforms | iOS |
 | Name | `Sill – Mac Streaming` (Noah’s pick on 2026-09-26; "Sill" was taken in App Store Connect; section 2) |
 | Primary Language | English (U.S.) |
-| Bundle ID | `me.saffer.sill` (Xcode's automatic signing on team 9B2KKVM937 should have registered it; if the menu lacks it, add it under Certificates, Identifiers & Profiles. It can't change after the first upload.) |
+| Bundle ID | `io.github.cuongnq93.sill` (Xcode's automatic signing on team XGUSCP933D should have registered it; if the menu lacks it, add it under Certificates, Identifiers & Profiles. It can't change after the first upload.) |
 | SKU | `sill-ios` (never shown; can't change) |
 | User Access | Full Access |
 
@@ -353,7 +353,7 @@ Your Mac, your network
 Private
 • No account, no ads, no tracking.
 • Sill has no servers and collects no data. The picture and what you type go between your devices and your Mac, and to no one else.
-• Sill is free and open source (Apache 2.0): https://github.com/Saffsanity/sill
+• Sill is free and open source (Apache 2.0): https://github.com/cuongnq93/sill
 
 Good to know
 • Sill shows one window, or the whole desktop, at a time.
@@ -719,7 +719,7 @@ screenshots.
    xcrun simctl status_bar "$SIM" override --time 9:41 --dataNetwork wifi --wifiMode active \
      --wifiBars 3 --cellularMode notSupported --batteryState discharging --batteryLevel 100
    xcrun simctl install "$SIM" "$APP"
-   xcrun simctl launch "$SIM" me.saffer.sill
+   xcrun simctl launch "$SIM" io.github.cuongnq93.sill
    ```
 
 4. Pair the simulator once. It runs on this Mac, and Sill for Mac never opens

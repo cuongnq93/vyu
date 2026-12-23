@@ -8,6 +8,45 @@ Formerly winstream; the folder still carries the old name.
 
 ## Current step
 
+**This fork's own signing identity (2026-12-23, branch `own-identity` from main at ec290166).** The repository
+signs and releases as its owner, not as upstream: Apple team **9B2KKVM937 → XGUSCP933D**, the Mac bundle ID
+**me.saffer.sill.mac → io.github.cuongnq93.sill.mac**, the iOS one **me.saffer.sill → io.github.cuongnq93.sill**,
+and `Scripts/release.sh` publishing to **cuongnq93/sill** (`feed_repo`; `nightly-notes.sh` and `asc.swift`'s
+nightly link too). Nothing on the wire moved: the `sill://` scheme, `_sill._tcp`, the ALPNs `sill/1` and
+`sill-pair/1`, the pairing labels and salts, and every message kind are untouched, so this build pairs with
+upstream's and with the Android client exactly as before. No migration: the Mac's identity, its paired devices,
+Require pairing and the unattended password live under the new keychain service, and macOS keys Screen Recording
+and Accessibility to the bundle ID and the designated requirement, so permissions, settings and pairings start
+over once.
+- Renamed with the IDs, so nothing collides with or adopts an item of upstream's app or an older build: the
+  keychain key tag and service (`io.github.cuongnq93.sill.remote…`, KeychainIdentityStore), the device key's tags
+  (DeviceIdentity), the keychain access group (`XGUSCP933D.io.github.cuongnq93.sill.mac`, and the suffix
+  `AppModel.entitledKeychainAccessGroup` matches), the clipboard's own-write type (`ClipboardPolicy.ownType`, a
+  local pasteboard type, never sent), the clipboard files' `$TMPDIR` folder, the viewer's toolbar identifiers, the
+  iPad bar's `UIMenu` identifiers, the URL type's name, the UserDefaults domain, the dmg's signing identifier, the
+  restore probe's and touch rig's bundle IDs, and every `…test.` test name (pasteboards, notify names, the
+  `--raw7` guard).
+- The one that decides, not cosmetic: `AppIdentity.sill` is the gate on every TEST ONLY hook that bears on who
+  gets in, so it holds the new ID and `Tests/checks/test-host`'s fixtures (its capitals and mixed-case cases
+  among them) follow it. A build of this branch is still recognised as Sill.app and still refuses the hooks.
+- Left as upstream's, by decision: `site/` whole, the domain getsill.app and `support@getsill.app`, the App Store
+  record (id6816359860), the Homebrew tap `Saffsanity/homebrew-sill`, GitHub Sponsors, README's CI badge,
+  `.github/FUNDING.yml` and the issue forms' link to upstream's security policy; AndroidClient's applicationId is
+  `app.sill.android`, upstream's own neither way. Dated history in the docs and in the entries below, and the
+  facts about upstream's own Developer ID certificate, profile and TestFlight uploads, are kept as history;
+  docs/release-checklist.md says so at its head. Known, older than this branch: release.sh and CLAUDE.md still
+  say a release feeds "the update check", which this fork removed (there is no `UpdatePolicy.swift`).
+- Verified: `swift build -c release`; `Tests/checks/run-all.sh` and the mutants of the checks whose sources moved;
+  the iOS app for the generic simulator with `CODE_SIGNING_ALLOWED=NO`; `Scripts/mac-viewer/loopback.sh`;
+  `Scripts/make-app.sh` (Apple Development, no `--install`) then `codesign -dvv`, which reads
+  `Identifier=io.github.cuongnq93.sill.mac` and `TeamIdentifier` of the signing certificate; `bash -n` on every
+  changed script and `plutil -lint` on every changed plist.
+- **Untested, for the owner:** anything that needs the owner's own Apple account — a Developer ID certificate and
+  notary profile for XGUSCP933D, the App ID and Developer ID provisioning profile for
+  `io.github.cuongnq93.sill.mac` (`Packaging/embedded.provisionprofile`, so `make-app.sh --release` reaches the
+  data-protection keychain), the App Store Connect record for `io.github.cuongnq93.sill`, a real notarized
+  release, and pairing a device with a build that carries the new keychain items.
+
 **Files on the clipboard between two Macs (2026-12-22, branch `clipboard-files` from main at 3abf7beb; issue
 #5).** Copying a file in the Finder on one Mac pasted only its name on the other, because kind 32 carries
 text alone. Now a copy's files cross on **kind 46** (`ClipboardFiles`, after the keyframe request's 44 and
@@ -7446,7 +7485,7 @@ good.
   disconnected; the test-only SILL_TEST_SERVICE_TYPE, SILL_TEST_SWAP_FAIL,
   SILL_TEST_PEER_TO_PEER_INTERFACE and SILL_TEST_LOOPBACK), `ClipboardFileSession` and `ClipboardFileStore` (files on the
   clipboard, kind 46, issue #5: one connection's copies both ways on a queue of its own, and the disk
-  side, a copy read out and the one that arrives written into `$TMPDIR/me.saffer.sill.clipboard`;
+  side, a copy read out and the one that arrives written into `$TMPDIR/io.github.cuongnq93.sill.clipboard`;
   Foundation only, compiled into Sill.app's client too through symlinks in `Sources/SillClient/Mac`),
   `ClientLink`
   (which route a client came by, from its endpoint's scope, and the menu card's
@@ -7705,7 +7744,7 @@ good.
   git-ignored; docs/keychain-plan.md), and `ExportOptions-appstore.plist`, how
   the iOS app's archive is exported for App Store Connect. `Scripts/release-ios.sh`
   makes the iOS app's build: the Release archive (automatic signing on team
-  9B2KKVM937, or none with `--sign-at-export` and `--unsigned`), the export
+  XGUSCP933D, or none with `--sign-at-export` and `--unsigned`), the export
   (destination export; `--upload` adds a second one whose destination is
   upload), the .ipa checked (version and build, the export compliance key,
   the Local Network, Bonjour and camera entries, the privacy manifest, an
@@ -7750,14 +7789,14 @@ good.
   the tag only warned about: it sets `SILL_RELEASE_DRY_RUN=1`, with which
   `make-app.sh --release` builds an untagged commit); it refuses a build
   without Assets.car and AppIcon.icns. `--publish` makes the GitHub Release in
-  `SILL_RELEASE_REPO` (default Saffsanity/sill, the only repository the update
+  `SILL_RELEASE_REPO` (default cuongnq93/sill, the only repository the update
   check reads), asks `gh api repos/<repo>` whether it can reach the repository
   (`gh auth status` asks GET /user, which the Actions token can't answer), and
   refuses to start unless origin's tag v‹version› names HEAD (gh would make a
   missing tag from the default branch's tip; not asked in the release
   workflow, whose checkout is the run's own commit with every tag, stopping
   when its tag moved, and keeps no credentials); in
-  Saffsanity/sill it passes gh `--verify-tag`, anywhere else it warns that no
+  cuongnq93/sill it passes gh `--verify-tag`, anywhere else it warns that no
   Sill.app will offer the release. It uploads `Sill.dmg`, `Sill.dmg.sha256`,
   `Sill.zip` and `Sill.zip.sha256` (the zip kept for older links: the download
   page names the image since 0.3.1). Sourced, it only defines its functions.
@@ -7794,7 +7833,7 @@ good.
   DMGLayout.swift) writes without Finder and reads back (`check`): 660 x 432
   points, the picture's 400 and macOS 27's 32-point title bar
   (`DMGLayout.titleBar`; `Tests/checks/dmg-layout` checks the writer); converted
-  to ULFO (LZFSE, read-only), signed (identifier `me.saffer.sill.dmg`, a
+  to ULFO (LZFSE, read-only), signed (identifier `io.github.cuongnq93.sill.dmg`, a
   timestamp unless ad hoc) and checked mounted (exactly five items at the
   root, the link, the layout, the app byte for byte). Mounts are `-nobrowse`
   in a new folder in `$TMPDIR`: mounted under the home folder, fseventsd
@@ -8424,13 +8463,13 @@ python3 Scripts/sillclient.py PORT 6 desktop --key=80,1.2@2   # ← held 1.2 s (
 python3 Scripts/sillclient.py PORT 8 none --gesture=swipeUp@3 --gesture=swipeDown@4   # a synthetic host logs "Gesture from …: swipe up → Mission Control (shortcut 108: key 160, fn) (not posted: a test host)"
 SILL_TEST_LOOPBACK=1 SILL_TEST_HOTKEYS='108=off,173=off' .build/release/SillHost --synthetic   # TEST ONLY: the gestures read this table (over macOS 27's own; `defaults` alone) instead of this Mac's shortcuts
 swift run -c release SillHost --no-clipboard  # share nothing of the clipboard with devices (on by default, as in Sill.app)
-SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 SILL_TEST_PASTEBOARD=me.saffer.sill.test.x SILL_TEST_CLIPBOARD_LOG=1 .build/release/SillHost --synthetic   # the clipboard on a pasteboard of its own (never this Mac's), each decision printed with sizes
+SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 SILL_TEST_PASTEBOARD=io.github.cuongnq93.sill.test.x SILL_TEST_CLIPBOARD_LOG=1 .build/release/SillHost --synthetic   # the clipboard on a pasteboard of its own (never this Mac's), each decision printed with sizes
 SILL_TEST_NO_SCREEN=1 SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 .build/release/SillHost --synthetic   # TEST ONLY: ScreenCaptureKit never asked (no window list, no thumbnails), so a host an agent runs asks macOS for no screen recording
 SILL_TEST_FIREWALL=executable SILL_TEST_NO_SCREEN=1 SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 .build/release/SillHost --synthetic   # TEST ONLY: the macOS firewall's answers canned (executable|bundle|both|all|off|allowed|unreadable, or a file holding one, read at each check): "Firewall: the macOS firewall blocks Sill’s executable, …"
 /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate; …/socketfilterfw --listapps; …/socketfilterfw --getappblocked PATH   # the firewall, read-only as any user; never --unblockapp, --add, --remove or --set* (they change it, with sudo)
 python3 Scripts/sillclient.py PORT 6 none --clipboard --copy=hello@2 --expect=clipboard=none   # subscribe, send text as a device's Paste does; each kind 32 printed
 swift run -c release SillHost --clipboard-file-limit=8388608   # files on the clipboard (kind 46, issue #5) held to 8 MB this run; 0 is Off, 1 GB at most, and the other Mac's own limit counts too
-$T/pasteboard writefiles me.saffer.sill.test.NAME FILE…; $T/pasteboard readfiles me.saffer.sill.test.NAME   # TEST ONLY: a Finder-shaped file copy on a test pasteboard, and what landed (Scripts/mac-viewer/pasteboard.swift)
+$T/pasteboard writefiles io.github.cuongnq93.sill.test.NAME FILE…; $T/pasteboard readfiles io.github.cuongnq93.sill.test.NAME   # TEST ONLY: a Finder-shaped file copy on a test pasteboard, and what landed (Scripts/mac-viewer/pasteboard.swift)
 Scripts/mac-viewer/loopback.sh                 # its runs 13 to 15: a copy's files both ways byte for byte, over the limit at each end, 200 MB through a shaped relay with the picture streaming, and a cancel
 SILL_TOUCHRIG_SIM='Sill touchrig' Tests/touchrig/run.sh new && Tests/touchrig/run.sh --rev origin/main base && Tests/touchrig/compare.py .build/touchrig/base.log .build/touchrig/new.log   # the surfaces under synthesized touches
 Tests/checks/run-all.sh                 # every pure check, as CI runs them (~5 min; --mutants adds the mutants, well over an hour)
@@ -8439,8 +8478,8 @@ SILL_TEST_LOOPBACK=1 SILL_TEST_SOFTWARE_ENCODER=1 SILL_TEST_NO_ROUTER=1 SILL_TES
 Scripts/make-app.sh                     # .build/Sill.app, signed with the Apple Development identity (~2 s unchanged)
 Scripts/make-app.sh --install --open    # Noah: replace /Applications/Sill.app (a running one quits first), launch it
 SILL_UNIVERSAL=1 Scripts/make-app.sh    # .build/Sill.app for Apple silicon and Intel (arm64 and x86_64), as releases are since 0.6.0 (#62): twice the build time
-SILL_SIGN_IDENTITY='Developer ID Application: … (9B2KKVM937)' Scripts/make-app.sh --release   # M6
-SILL_SIGN_IDENTITY='Developer ID Application: … (9B2KKVM937)' SILL_NOTARY_PROFILE=sill-notary Scripts/release.sh [--dry-run]   # M6: the notarized download (docs/release-checklist.md)
+SILL_SIGN_IDENTITY='Developer ID Application: … (XGUSCP933D)' Scripts/make-app.sh --release   # M6
+SILL_SIGN_IDENTITY='Developer ID Application: … (XGUSCP933D)' SILL_NOTARY_PROFILE=sill-notary Scripts/release.sh [--dry-run]   # M6: the notarized download (docs/release-checklist.md)
 Scripts/release-ios.sh                  # the iOS app for App Store Connect: archive, export .build/ios/export/Sill.ipa, check it; uploads nothing
 Scripts/release-ios.sh --bump --upload  # Noah: the next build to TestFlight (docs/release-checklist.md, TestFlight; --privacy-report, --print-version)
 Scripts/make-dmg.sh --sign - .build/Sill.app .build/Sill.dmg   # the download's disk image of any build, ad hoc (release.sh makes the real one)
@@ -8459,7 +8498,7 @@ First run prompts for Screen Recording: the CLI's belongs to Terminal (or
 whatever launched it), Sill.app's to Sill itself.
 Sill.app: the log is `~/Library/Logs/Sill/Sill.log` (`tail -F`, not `-f`: at
 10 MB it moves to Sill.1.log; Show Log… in the menu); settings are `defaults
-read me.saffer.sill.mac` (maxFPS, captureScale, bitrate, prioritizeSpeed,
+read io.github.cuongnq93.sill.mac` (maxFPS, captureScale, bitrate, prioritizeSpeed,
 virtualDisplay, directWireless, sendAudio, shareClipboard,
 showPairingWindowToScreenSharing), and a launch
 argument such as `-maxFPS 60` overrides one for one run. A device's change from its Settings panel is saved there too, like a
@@ -8594,7 +8633,7 @@ locked, `2` off console (another user), anything else nothing, so `echo 1 > $F`,
 (docs/locked-mac-plan.md: a black placeholder, no windows, apps, menus, gestures,
 sound, clipboard, pointer or cursor shape, input only from a paired session at a
 locked screen and from nobody off console, the unlock after a 2 s settle);
-`SILL_TEST_LOCK_NOTIFY=<me.saffer.sill.test.…>` reads the screen's lock state
+`SILL_TEST_LOCK_NOTIFY=<io.github.cuongnq93.sill.test.…>` reads the screen's lock state
 from a notify name of the test's own (set it with notify_set_state and
 notify_post: the CLI's immediate path), `SILL_TEST_LOCK_NOTE='<s> <name>; …'`
 delivers loginwindow's or NSWorkspace's notifications to SessionLock's handler on
@@ -8620,7 +8659,7 @@ log, line by line). Sill.app itself ignores every `-Sill…After` hook,
 can start it with arguments and its grants); `-SillRenderPreviews`,
 `-SillLogFile` and the encoder's variables still work there. Require pairing
 and the trust list live in the login keychain (service
-`me.saffer.sill.remote`, accounts `paired-devices` and `require-pairing`,
+`io.github.cuongnq93.sill.remote`, accounts `paired-devices` and `require-pairing`,
 beside the key "Sill Remote Access"), never in UserDefaults; Settings ›
 Devices' Remove forgets one device, and deleting those items makes this Mac
 new to every device. Two hosts under one Bonjour name (a Mac that took
@@ -8656,7 +8695,7 @@ failed: ‹words›", a guest's end "guest: no session with ‹Mac› for 60 s; 
 `-SillHomeDoor paired`, only while no Mac or two are saved (one saved is dialled pinned).
 `Scripts/mac-viewer/loopback.sh`'s runs 6 to 11 do all of it, oldhost against a host from `git archive
 4796b20`, otp with pwclient against a host whose one-time password is not fixed (`pwclient … --pairing-wanted@T`
-sends a guest's kind 21, which the host ignores). The unattended password's K is the keychain item of service `me.saffer.sill.remote`, account
+sends a guest's kind 21, which the host ignores). The unattended password's K is the keychain item of service `io.github.cuongnq93.sill.remote`, account
 `password-verifier`; deleting it removes the password.
 The Mac's menus, headless: `swiftc -O Scripts/menufixture.swift -o
 $T/menufixture -framework AppKit`, then `$T/menufixture serve $T/fixture.log
@@ -8686,7 +8725,7 @@ by a host that does not advertise, makes both doors of a test host listen on
 `127.0.0.1:PORT`); a device on this Mac, the simulator included, and the test
 clients reach it by 127.0.0.1. Reset the app's remote settings with
 `for k in remoteAccess remotePort internetAccess remoteAddressName
-remoteDevicesSeen; do defaults delete me.saffer.sill.mac $k; done`.
+remoteDevicesSeen; do defaults delete io.github.cuongnq93.sill.mac $k; done`.
 Debug harness (simulator; the iPhone Duo's from the iOS 27.1 runtime, folded
 by Tests/duorig): launch arguments `-SillLayout 951x669` (inner landscape) /
 `669x951` / `466x678` / `678x466` (the cover), each with the safe area its

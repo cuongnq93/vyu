@@ -30,7 +30,7 @@ and you can also build it from source (below).
 
 To try the next version before it ships: Sill for iPhone and iPad has a
 [public beta on TestFlight](https://testflight.apple.com/join/6v7nqyn3), and Sill for Mac
-has [nightly builds](https://github.com/Saffsanity/sill/releases/tag/nightly) on
+has [nightly builds](https://github.com/cuongnq93/sill/releases/tag/nightly) on
 GitHub, notarized like a release but not supported. Your devices stay paired
 (a nightly uses the release's identity), and Sill's update check never offers
 a nightly: the release above is the one to use.
@@ -180,7 +180,7 @@ connections on your local network, over the cable and over Direct Wireless
 Connection are not encrypted, and anything that reaches your Mac there can
 connect without pairing: update it.
 Nightly builds: every night main changes, a notarized Sill for Mac built from it
-goes to the [nightly pre-release](https://github.com/Saffsanity/sill/releases/tag/nightly),
+goes to the [nightly pre-release](https://github.com/cuongnq93/sill/releases/tag/nightly),
 and Sill for iPhone and iPad to TestFlight's testers. A nightly is tested less
 than a release and can break; Sill's update check never offers one, and going back
 from a nightly Sill for Mac to the release keeps its settings and paired devices.
@@ -228,7 +228,7 @@ The iPhone and iPad app:
 
 1. Open `iOSClient/Sill.xcodeproj`.
 2. In the Sill target's Signing & Capabilities, pick your team, and change the
-   bundle identifier `me.saffer.sill` to one of your own.
+   bundle identifier `io.github.cuongnq93.sill` to one of your own.
 3. Run it on an iPhone or iPad on the same network as your Mac, and tap your
    Mac. The first time, a Sill for Mac built from this repository asks you to
    pair: scan the code it shows, or connect the device with a USB cable.
