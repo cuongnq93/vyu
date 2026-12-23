@@ -28,12 +28,17 @@ struct MainWindowView: View {
         var copy: (String) -> Void = { _ in }
         var setOneTime: (Bool) -> Void = { _ in }
         var renewOneTime: () -> Void = {}
+        /// The release page of the version the update check found, in the browser.
+        var openUpdate: (URL) -> Void = { _ in }
     }
 
     let presentation: StatusPresentation
     let thisMac: MainWindowContent.ThisMac
     let devices: MainWindowContent.Group
     var password = PasswordStatus()
+    /// A newer Vyu the update check found (UpdateChecker.offer); nil while there is none, which is
+    /// almost always, and then the sidebar has no line for it.
+    var update: UpdatePolicy.Offer?
     /// The Macs this Mac can connect to (MacViewer.macList); nil where the viewer is not offered, and the
     /// pane is then a line saying so.
     var macs: AnyView?
@@ -72,6 +77,7 @@ struct MainWindowView: View {
                 .padding(.bottom, 18)
             }
             Divider()
+            if let update { updateLine(update) }
             foot
         }
         .frame(width: 300)
@@ -152,6 +158,30 @@ struct MainWindowView: View {
                     .disabled(!presentation.canPair)
                     .padding(.top, 4)
             }
+        }
+    }
+
+    /// A newer release, between the sidebar's groups and its foot: quiet (one small line in the accent
+    /// colour, no badge and no dot), and never in the way of what the foot says. A click opens the
+    /// release's page on GitHub, where the person downloads it; Vyu downloads and installs nothing.
+    private func updateLine(_ offer: UpdatePolicy.Offer) -> some View {
+        VStack(spacing: 0) {
+            Button { actions.openUpdate(offer.url) } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.down.circle")
+                    Text(UpdatePolicy.sidebarLine(offer)).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .font(.callout)
+                .foregroundStyle(Color.accentColor)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(UpdatePolicy.sidebarHelp(offer))
+            .accessibilityLabel(UpdatePolicy.sidebarHelp(offer))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            Divider()
         }
     }
 
@@ -290,7 +320,8 @@ struct LiveMainWindowView: View {
 
     var body: some View {
         MainWindowView(presentation: model.presentation, thisMac: MainWindowGroup.thisMac(model),
-                       devices: MainWindowGroup.of(model), password: MainWindowGroup.password(model), macs: macs,
+                       devices: MainWindowGroup.of(model), password: MainWindowGroup.password(model),
+                       update: model.updates.offer, macs: macs,
                        actions: MainWindowView.Actions(
                         pair: { model.pairDevice() },
                         settings: { model.showSettings?($0) },
@@ -302,7 +333,8 @@ struct LiveMainWindowView: View {
                         // shares the clipboard, a guest's included (OwnCopy).
                         copy: { OwnCopy.copyOnThisMacOnly($0) },
                         setOneTime: { model.settings.oneTimePassword = $0 },
-                        renewOneTime: { model.renewOneTimePassword() }))
+                        renewOneTime: { model.renewOneTimePassword() },
+                        openUpdate: { NSWorkspace.shared.open($0) }))
     }
 }
 
@@ -403,6 +435,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                                               attention: model.presentation.attention.map(\.title))
         out += "\(status.ok ? "●" : "⚠") \(status.text)\n"
         out += MainWindowContent.dump(MainWindowGroup.of(model))
+        if let offer = model.updates.offer { out += "↓ \(UpdatePolicy.sidebarLine(offer)) — \(offer.url.absoluteString)\n" }
         out += model.viewerOffered ? "[Macs]\n" : "[no Macs pane]\n"
         return out
     }

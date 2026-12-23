@@ -22,8 +22,10 @@ apply:
   is the download while the README is the support page. Every step about `site/`,
   `getsill.app`, a `sill-site` repository, Cloudflare, GitHub Pages and the download page's
   links is dead; so are the Homebrew tap, GitHub Sponsors and the App Store record, all Sill's.
-- Vyu has no update check, so wherever a step says a release "feeds the update check", it only
-  means the repository `release.sh --publish` writes to.
+- Vyu's update check is its own again (2026-12-23): it reads the latest published release of
+  `cuongnq93/vyu` and offers only a page under that repository, so wherever a step says a
+  release "feeds the update check", it means exactly that repository. The steps about
+  getsill.app's privacy and support pages are still dead.
 
 The paragraph that follows, and the table under it, are Sill's.
 

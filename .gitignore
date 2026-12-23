@@ -21,3 +21,6 @@ design/reel/
 
 # Python's bytecode caches (Tests/checks/module.py, which its checks' mutants.py import).
 __pycache__/
+
+# Worktrees of this repository (Scripts and agents put branches in .worktrees/<branch>).
+.worktrees/

@@ -20,6 +20,52 @@ instructions.
 
 ## Current step
 
+**The update check is back, reading Vyu's own releases (2026-12-23, branch
+`update-check` from `ec290166`).** Commit `f3e920ab` had removed it when the
+fork's source of releases was still upstream's; it is back before the first
+public release, reading **cuongnq93/vyu** alone. Once a day, and from Check
+Now, Vyu.app asks `https://api.github.com/repos/cuongnq93/vyu/releases/latest`
+whether a newer release is out, and offers it in three quiet places and one
+notification. It never downloads or installs anything: every way in opens the
+release's page on GitHub.
+
+- Where the person sees it: the status menu's "Vyu 0.8.0 Is Available…" with
+  "You have 0.7.1; opens its download page"; a small accent-coloured line
+  between the main window's sidebar groups and its foot; Settings › General's
+  Updates section (Check for updates automatically, on by default; the line;
+  Open Release Page…; Check Now); and one macOS notification per new version,
+  whose click opens the page. Notification permission is asked for at the
+  first release to announce, never at launch, and a refusal costs nothing: the
+  other three still say it. Vyu.app alone notifies (UNUserNotificationCenter
+  wants a bundle, and a test host must show nothing).
+- What goes out: a GET with `User-Agent: Vyu/‹version›`, GitHub's Accept and
+  API version headers, a fixed `Accept-Language: en`, and If-None-Match after
+  a first answer. An ephemeral URLSession with no cookies, no cache and no
+  credentials; redirects only within api.github.com; 1 MB and 10 s at most.
+  No token, no identifier, nothing about the Mac or its devices.
+- What is refused: drafts, prereleases, a tag that is no version, a release no
+  newer than what runs, and any `html_url` that is not `https://github.com/
+  cuongnq93/vyu/…` — another repository's page (upstream's included) is never
+  offered or opened, and a notification's URL is read through the same rule
+  again when it is clicked.
+- The words show the tag's own digits (`Offer.shown`: v0.8.0 reads 0.8.0),
+  while `VyuVersion`, which drops trailing zeros, does the comparing.
+- Where: `Sources/VyuMenuBar/UpdatePolicy.swift` (pure, `Tests/checks/
+  update-policy`, 153 checks and 28 of 28 mutants, in CI's matrix) and
+  `UpdateChecker.swift` with `UpdateNotifier`; `updateCheck` in HostSettings,
+  with `updateLastCheck`, `updateETag`, `updateLatestTag`, `updateLatestURL`
+  and `updateNotifiedTag` beside it; the `-VyuUpdate*` test hooks and the
+  update previews in DebugHooks; `Scripts/vyufeed.py`, the stand-in feed.
+- Verified: `swift build -c release`, no warning; the check and its mutants;
+  `Tests/checks/run-all.sh`; the bare binary against `vyufeed.py` on 127.0.0.1
+  (a newer release, the same one, an older one, a prerelease, a draft, 404, a
+  body that is not a release, a redirect elsewhere, a release page in another
+  repository); `-VyuRenderPreviews`.
+- **Untested, for the owner:** everything that needs a real Vyu.app — the
+  macOS notification itself (its permission prompt, its click, that it comes
+  once per version), the menu item and the sidebar line under a pointer, and a
+  real check against GitHub once a release exists there.
+
 **Vyu, the fork's own name and identity (2026-12-23, branch `own-identity`
 from `ec290166`).** Three commits set the Apple team, the two Apple bundle
 IDs, the keychain items, the pasteboard and temp names and the release
@@ -78,7 +124,9 @@ icon, which is still Sill's artwork.
   (whether a launch is Vyu.app itself, the one gate on every TEST ONLY hook),
   `HostSettings` (UserDefaults), `MainWindow`, `StatusItemController`,
   `SettingsWindow` and its panes, `PairDeviceWindow`, `Permissions`,
-  `LogWindow`, `DebugHooks`.
+  `LogWindow`, `DebugHooks`, and the update check: `UpdatePolicy` (pure, its
+  rules and words) with `UpdateChecker` and `UpdateNotifier` (the asking, the
+  timing and the one macOS notification per new version).
 - `Sources/VyuClient/` — Vyu.app as a client of another Mac. `Mac/` is the
   AppKit side (the viewer window, its toolbar and chrome, the connect pane,
   Tailscale discovery); `Shared/` is symlinks to the iOS app's session code,
@@ -100,10 +148,11 @@ icon, which is still Sill's artwork.
 - `Scripts/` — `make-app.sh` (build, iconize, sign, `--install`),
   `make-dmg.sh`, `release.sh` (notarize and publish), `release-ios.sh`,
   `asc.swift` (App Store Connect), `nightly-notes.sh`, `vyuclient.py` (the
-  wire-format test client), `vyurelay.py` (a shaping relay), and the
+  wire-format test client), `vyurelay.py` (a shaping relay), `vyufeed.py` (a
+  stand-in for GitHub's releases feed, for the update check's tests), and the
   harnesses `pacing/`, `audio/`, `encoder-check/`, `menu-check/`,
   `lock-check/`, `restore-probe/`, `mac-viewer/`.
-- `Tests/checks/` — 76 pure checks, a folder each (`main.swift`, `run.sh`,
+- `Tests/checks/` — 77 pure checks, a folder each (`main.swift`, `run.sh`,
   usually `mutants.py`). `run-all.sh [--mutants] [name…]` runs them, as CI
   does on every pull request. A change to a checked file updates its check,
   and any stale mutant pattern, in the same commit.
@@ -132,8 +181,16 @@ xcodebuild -project iOSClient/Vyu.xcodeproj -scheme Vyu -destination 'generic/pl
 ```
 
 Vyu.app's log is `~/Library/Logs/Vyu/Vyu.log` (Show Log… in its menu), its
-settings `defaults read io.github.cuongnq93.vyu.mac`, and a launch argument
-such as `-maxFPS 60` overrides one for a run. The bare
+settings `defaults read io.github.cuongnq93.vyu.mac` (the update check keeps
+`updateCheck` beside `updateLastCheck`, `updateETag`, `updateLatestTag`,
+`updateLatestURL` and `updateNotifiedTag`), and a launch argument such as
+`-maxFPS 60` or `-updateCheck 0` overrides one for a run. The update check,
+in the bare binary (which has no version and never checks without these) and
+in the app: `-VyuUpdateFeed http://127.0.0.1:P/latest` (a feed on this Mac
+only; `Scripts/vyufeed.py P` serves one), `-VyuUpdateVersion 0.7.1`,
+`-VyuUpdateNow 1` (one check at start, as Check Now) and
+`-VyuUpdateInterval <s>`. Never run a test against GitHub; the macOS
+notification is Vyu.app's alone. The bare
 `.build/release/VyuMenuBar` binary (defaults domain `VyuMenuBar`) is the one
 test host: it alone takes the `-Vyu…After` arguments, `-requirePairing` and
 the `VYU_TEST_*` variables, and Vyu.app refuses each with a line.
@@ -191,9 +248,6 @@ the pasteboard types — are **not** on the wire, and were all renamed.
 
 ## Known, and not done here
 
-- Vyu checks for no update: it asks no server whether a newer Vyu exists.
-  `release.sh` and `docs/release-checklist.md` still carry Sill's wording
-  about "the update check"; there is no `UpdatePolicy.swift`.
 - `docs/release-checklist.md` still describes Sill's website, Homebrew tap,
   App Store record and sponsors. Vyu has none of those: `site/` is gone, and
   the repository is both the download and the support page.
