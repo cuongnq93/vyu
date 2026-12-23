@@ -32,10 +32,12 @@ import VyuHostCore
 /// it, and so does Settings › Streaming's "Away from home" section. Until the first change the keys do
 /// not exist (`defaults read … awayBitrate` says so), which is how Low · Standard reads.
 ///
-/// `showPairingWindowToScreenSharing` (Settings › Devices, issue #108) is here too, outside
-/// HostConfig: it moves no listener and no pipeline. Only the pairing window reads it, never the
-/// host, and it lives here rather than beside Require pairing because it lets no device in
-/// (PairingWindowSharing).
+/// `updateCheck` (automatic update checks) is here too, outside HostConfig: it moves no listener and
+/// no pipeline. What the checks found is UpdateChecker's own (updateLastCheck, updateETag,
+/// updateLatestTag, updateLatestURL, updateNotifiedTag, in the same defaults). So is
+/// `showPairingWindowToScreenSharing` (Settings › Devices, issue #108): only the pairing window reads
+/// it, never the host, and it lives here rather than beside Require pairing because it lets no device
+/// in (PairingWindowSharing).
 @MainActor @Observable
 final class HostSettings {
     enum Key {
@@ -47,6 +49,7 @@ final class HostSettings {
         static let settingsTab = "settingsTab", permissionsOnboardingDismissed = "permissionsOnboardingDismissed"
         static let askedScreenRecording = "askedScreenRecording", askedAccessibility = "askedAccessibility"
         static let logShowsStats = "logShowsStats"
+        static let updateCheck = "updateCheck"
         static let shareClipboard = "shareClipboard"
         static let clipboardFileLimit = "clipboardFileLimit"
         static let sendAudio = "sendAudio"
@@ -85,6 +88,17 @@ final class HostSettings {
         }
     }
     @ObservationIgnored var onAddressNameChange: (@MainActor () -> Void)?
+    /// "Check for updates automatically" (Settings › General): once a day, GitHub's releases feed
+    /// (UpdateChecker). On by default; `-updateCheck 0` turns it off for one run without saving.
+    var updateCheck: Bool {
+        didSet {
+            guard updateCheck != oldValue else { return }
+            defaults.set(updateCheck, forKey: Key.updateCheck)
+            print("Update check: automatic checks \(updateCheck ? "on" : "off").")
+            onUpdateCheckChange?()
+        }
+    }
+    @ObservationIgnored var onUpdateCheckChange: (@MainActor () -> Void)?
     /// "Show the pairing window to screen sharing" (Settings › Devices; issue #108): Screen Sharing,
     /// Apple Remote Desktop and VNC apps show the pairing window, its QR code and its code, so a Mac
     /// used through them can pair (PairingWindowSharing). Off by default; a window already open
@@ -137,6 +151,8 @@ final class HostSettings {
             Key.remotePort: base.remotePort,
             Key.internetAccess: base.internetAccess,
             Key.remoteAddressName: "",
+            // On: a Mac told of a new release is a Mac that gets the fixes (UpdatePolicy).
+            Key.updateCheck: true,
             // On, like the CLI: each device has its own switch.
             Key.shareClipboard: base.shareClipboard,
             // 64 MB (ClipboardFiles.defaultLimit): modest over a remote link, enough for the documents
@@ -169,6 +185,7 @@ final class HostSettings {
                             clipboardFileLimit: defaults.integer(forKey: Key.clipboardFileLimit),
                             sendAudio: defaults.bool(forKey: Key.sendAudio)).validated()
         remoteAddressName = defaults.string(forKey: Key.remoteAddressName) ?? ""
+        updateCheck = defaults.bool(forKey: Key.updateCheck)
         showPairingWindowToScreenSharing = defaults.bool(forKey: Key.showPairingWindowToScreenSharing)
         // Its own domain, never the argument domain, in Vyu.app (the security review of 2026-11-08). No
         // bundle identifier (Vyu.app's executable through a link) reads as never saved: off.

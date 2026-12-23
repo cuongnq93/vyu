@@ -20,6 +20,8 @@ struct MenuEntry: Equatable {
         /// "‹device› Wants to Pair": the window that shows its code brought forward, else one
         /// opened on the Mac, asked by that device.
         case showPairingRequest(name: String, showing: Bool)
+        /// Vyu 0.8.0 Is Available…: the release's page on GitHub, in the browser (UpdateChecker).
+        case openUpdate(URL)
     }
 
     var kind: Kind
@@ -40,8 +42,13 @@ struct MenuEntry: Equatable {
 /// streaming knobs, Direct Wireless, Remote Access, Launch at Login, the permissions, Pair iPhone or
 /// iPad…, the one-time password, Show Log…), so a menu bar's worth of controls is one short menu.
 /// Titles are title case, subtitles sentence case.
+///
+/// `update`: a newer release the update check found, and this Vyu's version: one item after
+/// anything needing the user and before the way into the app. The glyph never changes for it: the
+/// attention glyph means Vyu needs the person before it can work, and an update needs nothing.
 enum MenuBuilder {
-    static func entries(presentation p: StatusPresentation) -> [MenuEntry] {
+    static func entries(presentation p: StatusPresentation,
+                        update: (offer: UpdatePolicy.Offer, running: VyuVersion)? = nil) -> [MenuEntry] {
         var menu: [MenuEntry] = []
         for a in p.attention {
             let action: MenuEntry.Action = switch a.action {
@@ -57,6 +64,11 @@ enum MenuBuilder {
                                   attention: true, action: action))
         }
         if !p.attention.isEmpty { menu.append(.separator) }
+        if let update {
+            menu.append(MenuEntry(kind: .item, title: UpdatePolicy.menuTitle(update.offer),
+                                  subtitle: UpdatePolicy.menuSubtitle(running: update.running), action: .openUpdate(update.offer.url)))
+            menu.append(.separator)
+        }
         menu.append(MenuEntry(kind: .item, title: "Open Vyu", action: .openMainWindow))
         menu.append(MenuEntry(kind: .item, title: "Settings…", key: ",", action: .showSettings))
         menu.append(.separator)
@@ -65,10 +77,11 @@ enum MenuBuilder {
     }
 
     /// The live menu for `model` as it would open now (the status item's rebuild, and
-    /// -VyuPrintMenuAfter).
+    /// -VyuPrintMenuAfter), with any update the check found.
     @MainActor
     static func entries(for model: AppModel) -> [MenuEntry] {
-        entries(presentation: model.presentation)
+        let update = model.updates.offer.flatMap { offer in model.updates.runningVersion.map { (offer: offer, running: $0) } }
+        return entries(presentation: model.presentation, update: update)
     }
 
     /// The menu as text, for the previews: "⚠" attention, "(off)" disabled.
@@ -179,6 +192,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         case .showSettings: model.showSettings?(nil)
         case .showSettingsTab(let tab): model.showSettings?(tab)
         case .showPairingRequest(let name, let showing): model.showPairingRequest(name: name, showing: showing)
+        case .openUpdate(let url): NSWorkspace.shared.open(url)   // the browser; no modal loop
         case .quit: NSApp.terminate(nil)
         }
     }

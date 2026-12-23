@@ -13,6 +13,10 @@ final class AppModel {
     let settings: HostSettings
     let permissions: PermissionsModel
     let loginItem = LoginItemModel()
+    /// The update check (GitHub's releases feed): the status menu's "Vyu 0.8.0 Is Available…", the
+    /// main window's sidebar line, Settings › General's section and one macOS notification per new
+    /// version. Started once the host has started, or could not.
+    let updates: UpdateChecker
     /// `--synthetic`: the Desktop streams a test pattern and the host stays off Bonjour, exactly
     /// as with the CLI's flag. No onboarding in this mode.
     let synthetic = CommandLine.arguments.contains("--synthetic")
@@ -79,6 +83,17 @@ final class AppModel {
         let settings = HostSettings()
         self.settings = settings
         permissions = PermissionsModel(settings: settings)
+        // Read again rather than through `self.synthetic`: no stored property is readable until
+        // every one of them is set, and `updates` is not yet.
+        let synthetic = CommandLine.arguments.contains("--synthetic")
+        let updates = UpdateChecker(configuration: DebugHooks.updateConfiguration(testPattern: synthetic,
+                                                                                  notifications: Self.bundled),
+                                    automatic: settings.updateCheck)
+        self.updates = updates
+        // The switch reaches the checker from launch on: Settings… is in the menu before the host
+        // is up (up to a second or more), and -VyuSetAfter counts from launch. Before `start()`
+        // the checker only records it.
+        settings.onUpdateCheckChange = { [settings, updates] in updates.setAutomatic(settings.updateCheck) }
         presentation = StatusText.present(snapshot: HostStatusSnapshot(),
                                           permissions: PermissionState(screenRecording: true, accessibility: true),
                                           startupError: nil, hasCoordinator: false)
@@ -153,7 +168,19 @@ final class AppModel {
                 startupError = "\(error)"
                 print("Vyu couldn’t start: \(error)")
             }
+            // Never before the host is up, and also when it could not start: a newer Vyu may be the fix.
+            startUpdates()
         }
+    }
+
+    // MARK: Updates
+
+    /// The update check's schedule and the Mac waking (its switch is wired from `init`).
+    private func startUpdates() {
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updates.systemDidWake() }
+        }
+        updates.start()
     }
 
     // MARK: The viewer
